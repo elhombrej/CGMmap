@@ -1,24 +1,24 @@
 // Bottom drawer with the Acyclica travel-times table (14 VMS routes, one value every 15 minutes).
 // It is opened from the "Tiempos de viaje" tile in the left sidebar (src/components/Sidebar.tsx),
-// and App keeps it mounted so the chosen day and range survive closing and reopening.
+// and App keeps it mounted so the chosen range and the last results survive closing and reopening.
 //
-// Data comes from Apps Script ?src=tt (see src/api.ts), which caches each day so many operators cause few Acyclica calls.
-// The default range is the evening shift; for today it grows one row per quarter hour, reloading itself
-// shortly after each boundary while the drawer is open.
+// Nothing is requested until the operator presses "Buscar": every day asked for costs one Apps Script
+// call (?src=tt, see src/api.ts), and a day not in Apps Script's cache costs 14 Acyclica calls. The form
+// starts on the evening shift of today (15:45 up to the quarter hour that has already started, see
+// src/travelTimes/timeWindow.ts), and a range may span several days, one request per day.
 
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { TravelTimeColumn, TravelTimeTable } from "../../shared/types";
 import { Icon } from "../icons";
 import { copyPlainText, formatClockTime } from "../format";
 import { fetchApiText } from "../api";
 import {
   SLOT_LABELS,
+  currentMontevideoSlot,
   defaultSlotRange,
   formatTravelTime,
-  millisecondsUntilNextSlot,
   montevideoToday,
   shiftDay,
-  type SlotRange,
 } from "../travelTimes/timeWindow";
 
 interface TravelTimesDrawerProps {
@@ -32,95 +32,157 @@ interface LoadStatus {
   isError: boolean;
 }
 
-// Wait this long after a quarter hour starts before reloading, so the new slot already has a reading.
-const RELOAD_DELAY_AFTER_BOUNDARY_MILLISECONDS: number = 30000;
+// One end of the searched range: a Montevideo day and a 15-minute slot of it.
+interface RangeEnd {
+  day: string;
+  slot: number;
+}
+
+// One table row: a slot of a day.
+interface ResultRow {
+  day: string;
+  slot: number;
+}
+
+// What the last "Buscar" returned: the rows to show and the loaded table of each day.
+interface SearchResult {
+  rows: ResultRow[];
+  tablesByDay: Map<string, TravelTimeTable>;
+  columns: TravelTimeColumn[];
+}
+
+// A wider range would quietly spend many API calls, so it is refused with a message instead.
+const MAXIMUM_SEARCH_DAYS: number = 7;
+
+// The evening shift of today, as the form's starting values.
+function eveningShiftRange(): { start: RangeEnd; end: RangeEnd } {
+  const today: string = montevideoToday();
+  const range = defaultSlotRange(today);
+  return { start: { day: today, slot: range.fromSlot }, end: { day: today, slot: range.toSlot } };
+}
+
+// Comparable number for a day + slot, so ranges can be checked and walked.
+function rangePosition(rangeEnd: RangeEnd): number {
+  return Date.parse(rangeEnd.day + "T00:00:00Z") / 86400000 * 96 + rangeEnd.slot;
+}
+
+// Lists every day from `firstDay` to `lastDay`, inclusive.
+function listDays(firstDay: string, lastDay: string): string[] {
+  const days: string[] = [];
+  for (let day: string = firstDay; day <= lastDay; day = shiftDay(day, 1)) days.push(day);
+  return days;
+}
 
 export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDrawerProps): ReactElement {
-  const [day, setDay] = useState<string>(montevideoToday());
-  const [table, setTable] = useState<TravelTimeTable | null>(null);
+  const [rangeStart, setRangeStart] = useState<RangeEnd>(() => eveningShiftRange().start);
+  const [rangeEnd, setRangeEnd] = useState<RangeEnd>(() => eveningShiftRange().end);
+  // Until the operator edits the form, it follows the clock (refreshed each time the drawer opens).
+  const [hasEditedRange, setHasEditedRange] = useState<boolean>(false);
+  const [result, setResult] = useState<SearchResult | null>(null);
   const [status, setStatus] = useState<LoadStatus>({ message: "", isError: false });
-  // null means "automatic": the range follows defaultSlotRange and the clock.
-  const [chosenFromSlot, setChosenFromSlot] = useState<number | null>(null);
-  const [chosenToSlot, setChosenToSlot] = useState<number | null>(null);
-  // Bumped at every quarter hour so the automatic range and the data move forward.
-  const [clockTick, setClockTick] = useState<number>(0);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  // Past days never change, so they are kept here and not asked for again in this session.
+  const pastDayTablesReference = useRef<Map<string, TravelTimeTable>>(new Map());
 
   const today: string = montevideoToday();
-  const isToday: boolean = day === today;
 
-  // The rows on screen: automatic defaults, overridden by whatever the user picked.
-  const slotRange: SlotRange = useMemo(() => {
-    const automaticRange: SlotRange = defaultSlotRange(day);
-    const fromSlot: number = chosenFromSlot ?? automaticRange.fromSlot;
-    const toSlot: number = Math.max(fromSlot, chosenToSlot ?? automaticRange.toSlot);
-    return { fromSlot, toSlot };
-    // clockTick is a dependency on purpose: it re-evaluates the time-based default every quarter hour.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, chosenFromSlot, chosenToSlot, clockTick]);
-
-  const visibleSlots: number[] = useMemo(
-    () => Array.from({ length: slotRange.toSlot - slotRange.fromSlot + 1 }, (_unused: unknown, offset: number) => slotRange.fromSlot + offset),
-    [slotRange],
-  );
-
-  // Loads one day. `forceRefresh` asks Apps Script to recompute instead of serving its cached copy.
-  const loadTable = useCallback(async (requestedDay: string, forceRefresh: boolean): Promise<void> => {
-    setStatus({ message: "Cargando…", isError: false });
-    try {
-      const text: string = await fetchApiText("tt", forceRefresh ? { day: requestedDay, refresh: "1" } : { day: requestedDay });
-      const loadedTable: TravelTimeTable = JSON.parse(text);
-      // The render only uses a table whose day matches the selected day, so a slow answer for an old day is harmless.
-      setTable(loadedTable);
-      const failedColumns: TravelTimeColumn[] = loadedTable.columns.filter((column: TravelTimeColumn) => column.error);
-      setStatus({
-        message:
-          `${loadedTable.columns.length - failedColumns.length}/${loadedTable.columns.length} rutas · actualizado ${formatClockTime(loadedTable.generatedAt)}` +
-          (failedColumns.length ? " · " + failedColumns.map((column: TravelTimeColumn) => `${column.code}: ${column.error}`).join(", ") : ""),
-        isError: failedColumns.length === loadedTable.columns.length,
-      });
-    } catch (error) {
-      setStatus({ message: "No se pudo cargar: " + (error instanceof Error ? error.message : String(error)), isError: true });
-    }
-  }, []);
-
-  // Load when the drawer opens or the day changes.
+  // Opening the drawer moves an untouched form to the current evening shift. It does not fetch anything.
   useEffect(() => {
-    if (isOpen) void loadTable(day, false);
-  }, [isOpen, day, loadTable]);
+    if (!isOpen || hasEditedRange) return;
+    const shift = eveningShiftRange();
+    setRangeStart(shift.start);
+    setRangeEnd(shift.end);
+  }, [isOpen, hasEditedRange]);
 
-  // While open on today, wake up just after each quarter hour: move the automatic range and fetch new data.
-  useEffect(() => {
-    if (!isOpen || !isToday) return;
-    const timer: number = window.setTimeout(() => {
-      setClockTick((previous: number) => previous + 1);
-      void loadTable(day, true);
-    }, millisecondsUntilNextSlot() + RELOAD_DELAY_AFTER_BOUNDARY_MILLISECONDS);
-    return () => window.clearTimeout(timer);
-  }, [isOpen, isToday, day, clockTick, loadTable]);
-
-  // Changing the day resets the range to automatic and clears the old table so stale numbers never show.
-  const changeDay = (nextDay: string): void => {
-    setDay(nextDay > today ? today : nextDay);
-    setChosenFromSlot(null);
-    setChosenToSlot(null);
-    setTable(null);
+  const updateStart = (changes: Partial<RangeEnd>): void => {
+    setRangeStart((previous: RangeEnd) => ({ ...previous, ...changes }));
+    setHasEditedRange(true);
+  };
+  const updateEnd = (changes: Partial<RangeEnd>): void => {
+    setRangeEnd((previous: RangeEnd) => ({ ...previous, ...changes }));
+    setHasEditedRange(true);
+  };
+  const resetToEveningShift = (): void => {
+    const shift = eveningShiftRange();
+    setRangeStart(shift.start);
+    setRangeEnd(shift.end);
+    setHasEditedRange(false);
   };
 
-  const dayLabel: string = day.replace(/-/g, "/");
-  const columns: TravelTimeColumn[] = table && table.day === day ? table.columns : [];
+  // Checks the form and returns a reason it cannot be searched, or null when it is fine.
+  const validationMessage: string | null = useMemo(() => {
+    if (!rangeStart.day || !rangeEnd.day) return "Elegí fecha de inicio y de fin.";
+    if (rangeStart.day > today || rangeEnd.day > today) return "No hay datos de días futuros.";
+    if (rangePosition(rangeEnd) < rangePosition(rangeStart)) return "El fin tiene que ser después del inicio.";
+    if (listDays(rangeStart.day, rangeEnd.day).length > MAXIMUM_SEARCH_DAYS) return `Elegí como máximo ${MAXIMUM_SEARCH_DAYS} días.`;
+    return null;
+  }, [rangeStart, rangeEnd, today]);
 
-  // Copies the visible rows for Excel: rich HTML whose cells are marked as text (so "25:41" is not
+  // Loads each day of the range (past days from memory when possible), then builds the rows.
+  // Rows of today stop at the quarter hour that has already started, because later slots have no data yet.
+  const search = async (): Promise<void> => {
+    if (validationMessage) return setStatus({ message: validationMessage, isError: true });
+    const days: string[] = listDays(rangeStart.day, rangeEnd.day);
+    const tablesByDay: Map<string, TravelTimeTable> = new Map();
+    setIsSearching(true);
+    try {
+      for (const [dayIndex, day] of days.entries()) {
+        const rememberedTable: TravelTimeTable | undefined = pastDayTablesReference.current.get(day);
+        if (rememberedTable) {
+          tablesByDay.set(day, rememberedTable);
+          continue;
+        }
+        setStatus({ message: days.length > 1 ? `Cargando día ${dayIndex + 1} de ${days.length}…` : "Cargando…", isError: false });
+        const loadedTable: TravelTimeTable = JSON.parse(await fetchApiText("tt", { day }));
+        tablesByDay.set(day, loadedTable);
+        if (day < today) pastDayTablesReference.current.set(day, loadedTable);
+      }
+    } catch (error) {
+      setIsSearching(false);
+      return setStatus({ message: "No se pudo cargar: " + (error instanceof Error ? error.message : String(error)), isError: true });
+    }
+    setIsSearching(false);
+
+    const lastAvailableSlot: number = currentMontevideoSlot();
+    const rows: ResultRow[] = [];
+    days.forEach((day: string) => {
+      const firstSlot: number = day === rangeStart.day ? rangeStart.slot : 0;
+      let lastSlot: number = day === rangeEnd.day ? rangeEnd.slot : SLOT_LABELS.length - 1;
+      if (day === today) lastSlot = Math.min(lastSlot, lastAvailableSlot);
+      for (let slot: number = firstSlot; slot <= lastSlot; slot += 1) rows.push({ day, slot });
+    });
+    const columns: TravelTimeColumn[] = tablesByDay.get(days[0])?.columns ?? [];
+    setResult({ rows, tablesByDay, columns });
+
+    const failedColumns: TravelTimeColumn[] = columns.filter((column: TravelTimeColumn) => column.error);
+    const newestTable: TravelTimeTable | undefined = tablesByDay.get(days[days.length - 1]);
+    setStatus({
+      message:
+        `${rows.length} filas · ${columns.length - failedColumns.length}/${columns.length} rutas` +
+        (newestTable ? ` · datos de ${formatClockTime(newestTable.generatedAt)}` : "") +
+        (failedColumns.length ? " · " + failedColumns.map((column: TravelTimeColumn) => `${column.code}: ${column.error}`).join(", ") : ""),
+      isError: columns.length > 0 && failedColumns.length === columns.length,
+    });
+  };
+
+  // The value of one route in one row, matched by route code because each day has its own table.
+  const readValue = (row: ResultRow, column: TravelTimeColumn): number | null | undefined =>
+    result?.tablesByDay.get(row.day)?.columns.find((dayColumn: TravelTimeColumn) => dayColumn.code === column.code)?.values[row.slot];
+
+  const formatRowLabel = (row: ResultRow): string => `${SLOT_LABELS[row.slot]} ${row.day.replace(/-/g, "/")}`;
+
+  // Copies the rows for Excel: rich HTML whose cells are marked as text (so "25:41" is not
   // turned into a clock time) plus tab-separated plain text as a fallback.
   const copyTable = async (): Promise<void> => {
-    if (!columns.length) return onNotify("No hay datos para copiar", false);
-    const plainText: string = visibleSlots
-      .map((slot: number) => `${SLOT_LABELS[slot]} ${dayLabel}\t` + columns.map((column: TravelTimeColumn) => formatTravelTime(column.values[slot])).join("\t"))
+    if (!result || !result.rows.length) return onNotify("Primero buscá un rango", false);
+    const plainText: string = result.rows
+      .map((row: ResultRow) => `${formatRowLabel(row)}\t` + result.columns.map((column: TravelTimeColumn) => formatTravelTime(readValue(row, column))).join("\t"))
       .join("\n");
     const textCell = (text: string, alignment: string): string => `<td style="mso-number-format:'\\@';text-align:${alignment}">${text}</td>`;
     const html: string =
       "<table><tbody>" +
-      visibleSlots
-        .map((slot: number) => "<tr>" + textCell(`${SLOT_LABELS[slot]} ${dayLabel}`, "left") + columns.map((column: TravelTimeColumn) => textCell(formatTravelTime(column.values[slot]), "right")).join("") + "</tr>")
+      result.rows
+        .map((row: ResultRow) => "<tr>" + textCell(formatRowLabel(row), "left") + result.columns.map((column: TravelTimeColumn) => textCell(formatTravelTime(readValue(row, column)), "right")).join("") + "</tr>")
         .join("") +
       "</tbody></table>";
     let isCopied: boolean = false;
@@ -135,10 +197,25 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
       isCopied = false;
     }
     if (!isCopied) isCopied = await copyPlainText(plainText);
-    onNotify(isCopied ? `Tabla copiada (${visibleSlots.length} filas)` : "No se pudo copiar", isCopied);
+    onNotify(isCopied ? `Tabla copiada (${result.rows.length} filas)` : "No se pudo copiar", isCopied);
   };
 
-  const isAutomatic: boolean = chosenFromSlot === null && chosenToSlot === null;
+  // Date input plus quarter-hour select, used for both ends of the range.
+  const renderRangeEnd = (label: string, value: RangeEnd, onChange: (changes: Partial<RangeEnd>) => void): ReactElement => (
+    <div className="control">
+      <span className="field-label">{label}</span>
+      <div className="range-end">
+        <input className="text-input" type="date" value={value.day} max={today} onChange={(changeEvent) => onChange({ day: changeEvent.target.value })} aria-label={`${label}: fecha`} />
+        <select className="select-input" value={value.slot} onChange={(changeEvent) => onChange({ slot: Number(changeEvent.target.value) })} aria-label={`${label}: hora`}>
+          {SLOT_LABELS.map((slotLabel: string, slot: number) => (
+            <option key={slotLabel} value={slot}>{slotLabel}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+
+  const isSingleDay: boolean = rangeStart.day === rangeEnd.day;
 
   return (
     <section className={`bottom-drawer ${isOpen ? "" : "is-hidden"}`} aria-label="Tiempos de viaje" aria-hidden={!isOpen}>
@@ -154,63 +231,41 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
             <Icon name="x" size={20} />
           </button>
         </div>
-        <div className="travel-controls">
-          <div className="control">
-            <span className="field-label">Día</span>
-            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              <button className="icon-button" onClick={() => changeDay(shiftDay(day, -1))} title="Día anterior" aria-label="Día anterior">
-                <Icon name="chevron-left" size={18} />
-              </button>
-              <input className="text-input" type="date" value={day} max={today} onChange={(changeEvent) => changeEvent.target.value && changeDay(changeEvent.target.value)} />
-              <button className="icon-button" onClick={() => changeDay(shiftDay(day, 1))} disabled={isToday} title="Día siguiente" aria-label="Día siguiente">
-                <Icon name="chevron-right" size={18} />
-              </button>
-            </div>
-          </div>
-          <label className="control">
-            <span className="field-label">Desde</span>
-            <select className="select-input" value={slotRange.fromSlot} onChange={(changeEvent) => setChosenFromSlot(Number(changeEvent.target.value))}>
-              {SLOT_LABELS.map((label: string, slot: number) => (
-                <option key={label} value={slot}>{label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="control">
-            <span className="field-label">Hasta</span>
-            <select className="select-input" value={slotRange.toSlot} onChange={(changeEvent) => setChosenToSlot(Number(changeEvent.target.value))}>
-              {SLOT_LABELS.map((label: string, slot: number) => (
-                <option key={label} value={slot} disabled={slot < slotRange.fromSlot}>{label}</option>
-              ))}
-            </select>
-          </label>
-          {!isAutomatic && (
-            <button className="text-link" onClick={() => { setChosenFromSlot(null); setChosenToSlot(null); }}>
-              Turno tarde
+        <form
+          className="travel-controls"
+          onSubmit={(submitEvent) => {
+            submitEvent.preventDefault();
+            void search();
+          }}
+        >
+          {renderRangeEnd("Desde", rangeStart, updateStart)}
+          {renderRangeEnd("Hasta", rangeEnd, updateEnd)}
+          {hasEditedRange && (
+            <button type="button" className="text-link" onClick={resetToEveningShift}>
+              Turno tarde de hoy
             </button>
           )}
           <span className="grow" />
-          {!isToday && (
-            <button className="button" onClick={() => changeDay(today)}>Hoy</button>
-          )}
-          <button className="button" onClick={() => void loadTable(day, true)}>
-            <Icon name="refresh-cw" size={14} /> Actualizar
+          <button type="submit" className="button primary with-brackets" disabled={isSearching || validationMessage !== null}>
+            <Icon name="search" size={14} /> {isSearching ? "Buscando…" : "Buscar"} <span className="arrow">→</span>
           </button>
-          <button className="button primary with-brackets" onClick={() => void copyTable()}>
-            <Icon name="copy" size={14} /> Copiar tabla <span className="arrow">→</span>
+          <button type="button" className="button" onClick={() => void copyTable()} disabled={!result || !result.rows.length}>
+            <Icon name="copy" size={14} /> Copiar tabla
           </button>
-        </div>
-        <div className={`status-line ${status.isError ? "is-error" : status.message && !status.message.startsWith("Cargando") ? "is-ok" : ""}`}>
-          {status.message || " "}
-          {isAutomatic && isToday && <span className="muted"> · se extiende cada 15 min</span>}
+        </form>
+        <div className={`status-line ${status.isError || validationMessage ? "is-error" : status.message && !isSearching ? "is-ok" : ""}`}>
+          {validationMessage ??
+            (status.message ||
+              `Elegí el rango y tocá Buscar. ${isSingleDay ? "Es 1 consulta" : `Son ${listDays(rangeStart.day, rangeEnd.day).length} consultas, una por día`}.`)}
         </div>
       </header>
       <div className="travel-scroll">
-        {columns.length > 0 && (
+        {result && result.columns.length > 0 && (
           <table className="travel-table">
             <thead>
               <tr>
                 <th>Hora</th>
-                {columns.map((column: TravelTimeColumn) => (
+                {result.columns.map((column: TravelTimeColumn) => (
                   <th key={column.code} className={column.error ? "is-error" : ""} title={column.error || column.name}>
                     <b>{column.code}</b>
                     {(column.name || "").replace(/^VMS\s*\S+\s*/i, "")}
@@ -219,13 +274,13 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
               </tr>
             </thead>
             <tbody>
-              {visibleSlots.map((slot: number) => (
-                <tr key={slot} className={isAutomatic && isToday && slot === slotRange.toSlot ? "is-latest" : ""}>
+              {result.rows.map((row: ResultRow) => (
+                <tr key={`${row.day}-${row.slot}`}>
                   <td>
-                    {SLOT_LABELS[slot]} <span className="muted small">{dayLabel}</span>
+                    {SLOT_LABELS[row.slot]} <span className="muted small">{row.day.replace(/-/g, "/")}</span>
                   </td>
-                  {columns.map((column: TravelTimeColumn) => {
-                    const value: number | null | undefined = column.values[slot];
+                  {result.columns.map((column: TravelTimeColumn) => {
+                    const value: number | null | undefined = readValue(row, column);
                     return (
                       <td key={column.code} className={value === null || value === undefined ? "is-empty" : ""}>
                         {formatTravelTime(value)}

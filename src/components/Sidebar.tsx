@@ -1,4 +1,4 @@
-// Left sidebar: who is using the app, camera search, layer switches, base map, and the tile that
+// Left sidebar: who is using the app, camera search (src/components/CameraSearch.tsx), layer switches, base map, and the tile that
 // opens the travel-times drawer. Config cards from the old page (Waze sources, refresh intervals,
 // manual My Maps refresh) are gone: the server polls Waze for everyone, and My Maps loads on open.
 // src/App.tsx renders this component and owns all the state it displays.
@@ -9,6 +9,8 @@ import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
+import { CameraSearch } from "./CameraSearch";
+import type { CameraFeature } from "../map/parseKml";
 
 export interface LoadStatus {
   message: string;
@@ -21,6 +23,9 @@ interface SidebarProps {
   updateSettings: UpdateSettings;
   cameraSearchText: string;
   onCameraSearchChange: (text: string) => void;
+  cameras: CameraFeature[];
+  // Called when a camera is chosen from the search dropdown; App flies there and opens its popup.
+  onPickCamera: (camera: CameraFeature) => void;
   cameraCount: number;
   wazeAlertCount: number;
   cameraStatus: LoadStatus;
@@ -59,17 +64,12 @@ export function Sidebar(props: SidebarProps): ReactElement {
 
       <div className="panel-scroll">
         <section className="panel-section">
-          <div className="search-field">
-            <Icon name="search" size={16} />
-            <input
-              className="text-input"
-              type="search"
-              placeholder="Buscar cámara por nombre"
-              value={props.cameraSearchText}
-              onChange={(changeEvent) => props.onCameraSearchChange(changeEvent.target.value)}
-              aria-label="Buscar cámara"
-            />
-          </div>
+          <CameraSearch
+            cameras={props.cameras}
+            searchText={props.cameraSearchText}
+            onSearchChange={props.onCameraSearchChange}
+            onPickCamera={props.onPickCamera}
+          />
         </section>
 
         <section className="panel-section">

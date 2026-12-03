@@ -143,8 +143,24 @@ button, input, select { font: inherit; color: inherit; }
 .select-input { cursor: pointer; }
 .select-input option { background: var(--adg-card); color: var(--adg-fg); }
 .search-field { position: relative; }
-.search-field .icon { position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--adg-muted-fg); }
+.search-field > .icon { position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--adg-muted-fg); }
 .search-field .text-input { padding-left: 28px; }
+/* Camera search dropdown: a flat card under the input, one row per match (src/components/CameraSearch.tsx). */
+.camera-suggestions {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 0; list-style: none;
+  background: var(--adg-card); border: 1px solid var(--adg-border); box-shadow: var(--adg-shadow-hover); max-height: 320px; overflow-y: auto;
+}
+.camera-suggestion {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font-size: 14px;
+  border-left: 2px solid transparent; transition: background .2s var(--adg-ease), border-color .2s var(--adg-ease);
+}
+.camera-suggestion + .camera-suggestion { border-top: 1px solid var(--adg-border); }
+.camera-suggestion .small { display: block; margin-top: 2px; }
+.camera-suggestion > .icon { color: var(--adg-muted-fg); }
+.camera-suggestion.is-highlighted { background: var(--adg-muted); border-left-color: var(--adg-teal); }
+.camera-suggestion.is-highlighted .camera-suggestion-name, .camera-suggestion.is-highlighted > .icon { color: var(--adg-teal-ink); }
+.camera-suggestion.is-empty { cursor: default; color: var(--adg-muted-fg); }
+.camera-suggestion-mark { width: 10px; height: 10px; flex: none; background: #287c8a; border: 1.5px solid #fff; box-shadow: 0 0 0 1px var(--adg-border); }
 
 /* Toggle rows (layer switches, watch settings) */
 .toggle-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; cursor: pointer; font-size: 14px; }
@@ -240,14 +256,16 @@ button, input, select { font: inherit; color: inherit; }
 .event-badge.is-confirmed { box-shadow: 0 0 0 3px var(--review-confirmed); }
 .event-badge.is-not-found { box-shadow: 0 0 0 3px var(--review-not-found); }
 
-/* ---------- Map pins ---------- */
+/* ---------- Map pins ----------
+   Flat, ADG-style markers. Cameras and regular Waze reports are small squares (context);
+   accidents and stopped vehicles are the only round pins, so the events that need a person stand out. */
 .map-pin {
-  position: relative; display: grid; place-items: center; border-radius: 50%;
-  background: var(--pin-color, #12a8e8); color: #fff; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+  position: relative; display: grid; place-items: center; border-radius: 0;
+  background: var(--pin-color, #57534e); color: #fff; border: 1.5px solid #fff; box-shadow: 0 1px 2px rgba(18, 18, 18, .25);
 }
-.map-pin.is-camera { border-width: 2px; }
+.map-pin.is-camera { border-width: 1.5px; }
 /* Unreviewed accidents and stopped vehicles blink with an expanding ring. */
-.map-pin.is-priority { border-width: 3px; box-shadow: 0 3px 10px rgba(0, 0, 0, .45); }
+.map-pin.is-priority { border-radius: 50%; border-width: 2.5px; box-shadow: 0 2px 6px rgba(18, 18, 18, .35); }
 .map-pin.is-priority.is-pending::after {
   content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 3px solid var(--pin-color);
   animation: pin-pulse 1.6s ease-out infinite; pointer-events: none;
@@ -262,11 +280,15 @@ button, input, select { font: inherit; color: inherit; }
 @keyframes pin-pulse { 0% { transform: scale(.6); opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
 
 .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
+/* "Papel": OpenStreetMap drained of colour and warmed slightly, so the streets read like a flat printed
+   plan and the coloured pins carry all the meaning. In dark mode the same tiles become a charcoal sheet. */
+.paper-tiles { filter: grayscale(1) sepia(.12) brightness(1.04) contrast(.86); }
+:root[data-theme="dark"] .paper-tiles { filter: grayscale(1) invert(1) brightness(.82) contrast(.9); }
 
 /* Buses: arrows instead of round pins so they never read as Waze events. */
 .bus-marker { position: relative; color: #fff; }
-.bus-marker.is-camera { --bus-color: #0f9d8a; width: 30px; height: 30px; }
-.bus-marker.is-other { --bus-color: #8b98a8; width: 20px; height: 20px; }
+.bus-marker.is-camera { --bus-color: #287c8a; width: 30px; height: 30px; }
+.bus-marker.is-other { --bus-color: #8a8a8a; width: 20px; height: 20px; }
 .bus-arrow { width: 100%; height: 100%; transform-origin: 50% 50%; transition: transform .8s ease-out; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
 .bus-arrow svg { width: 100%; height: 100%; display: block; }
 .bus-arrow .head { fill: var(--bus-color); stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
@@ -341,6 +363,7 @@ button, input, select { font: inherit; color: inherit; }
 .travel-controls .control { display: flex; flex-direction: column; }
 .travel-controls .select-input, .travel-controls .text-input { width: auto; min-width: 92px; padding: 4px 0; }
 .travel-controls .grow { flex: 1; }
+.travel-controls .range-end { display: flex; align-items: center; gap: 8px; }
 .travel-scroll { flex: 1; overflow: auto; }
 .travel-table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; user-select: text; }
 .travel-table th, .travel-table td { padding: 7px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--adg-border); }

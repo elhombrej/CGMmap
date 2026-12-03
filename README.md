@@ -22,7 +22,7 @@ Browser (React, src/, hosted on GitHub Pages)  --polling-->  Apps Script (apps-s
 
 GitHub Pages only serves static files and Apps Script cannot hold a WebSocket open, so the app polls:
 
-- `?src=state` every 10 seconds: tracked accidents and stopped vehicles with their reviews, and who is online.
+- `?src=state` every 5 seconds: tracked accidents and stopped vehicles with their reviews, and who is online.
 - `?src=waze` every 60 seconds: the raw Waze feed, parsed in the browser (`shared/wazeParser.ts`).
 - `POST` with `{"action":"review", ...}` when someone clicks Visto or No ubicable. It is sent as
   `text/plain` so the browser makes no CORS preflight.

@@ -6,17 +6,40 @@ import L from "leaflet";
 import type { ReviewStatus } from "../../shared/types";
 import { iconSvgMarkup } from "../icons";
 
-// [tile URL, attribution, extra CSS class for the tile layer]. None of these need an API key.
-export const BASE_MAPS: Record<string, [string, string, string]> = {
-  "OpenStreetMap": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap", ""],
-  "Oscuro (OSM invertido)": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap", "dark-tiles"],
-  "Satélite (Esri)": ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "© Esri", ""],
+// One base map choice. None of these need an API key, so the app stays free to run.
+export interface BaseMap {
+  tileUrl: string;
+  attribution: string;
+  // Extra CSS class on the tile layer, used to restyle OpenStreetMap tiles (see .paper-tiles in theme.css).
+  className: string;
+  // Deepest zoom the tile server actually has; Leaflet scales those tiles up beyond it.
+  maxNativeZoom: number;
+  // Optional transparent layer drawn on top, for maps whose street names come separately.
+  labelsUrl?: string;
+}
+
+const OPENSTREETMAP_TILES: string = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const ESRI_TILES: string = "https://server.arcgisonline.com/ArcGIS/rest/services";
+
+// The sidebar lists these names in this order; MapView draws the chosen one.
+export const BASE_MAPS: Record<string, BaseMap> = {
+  "Papel": { tileUrl: OPENSTREETMAP_TILES, attribution: "© OpenStreetMap", className: "paper-tiles", maxNativeZoom: 19 },
+  "Gris liso (Esri)": {
+    tileUrl: `${ESRI_TILES}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+    labelsUrl: `${ESRI_TILES}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+    attribution: "© Esri, HERE, OpenStreetMap",
+    className: "",
+    maxNativeZoom: 16,
+  },
+  "OpenStreetMap": { tileUrl: OPENSTREETMAP_TILES, attribution: "© OpenStreetMap", className: "", maxNativeZoom: 19 },
+  "Oscuro (OSM invertido)": { tileUrl: OPENSTREETMAP_TILES, attribution: "© OpenStreetMap", className: "dark-tiles", maxNativeZoom: 19 },
+  "Satélite (Esri)": { tileUrl: `${ESRI_TILES}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, attribution: "© Esri", className: "", maxNativeZoom: 19 },
 };
 
-export const DEFAULT_BASE_MAP: string = "OpenStreetMap";
+export const DEFAULT_BASE_MAP: string = "Papel";
 
-// Muted slate: cameras are context, Waze events are the focus.
-export const CAMERA_COLOR: string = "#3d5a73";
+// ADG teal ink: cameras are the centre's own equipment, so they carry the brand accent.
+export const CAMERA_COLOR: string = "#287c8a";
 
 // Visual weight of each marker family. Higher z-index offsets draw on top.
 const PIN_SIZES = { camera: 18, report: 24, priority: 36 } as const;

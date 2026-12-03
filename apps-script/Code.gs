@@ -295,15 +295,17 @@ function refreshSharedEventsTrigger() {
 function refreshSharedEventsIfStale() {
   const cache = CacheService.getScriptCache();
   if (Date.now() - Number(cache.get(EVENT_TRACKED_AT_CACHE_KEY) || 0) < EVENT_REFRESH_MS) return;
+  // Download Waze before taking the lock: the lock then only covers the quick read-modify-write, so a
+  // "Visto" / "No ubicable" click (doPost) never waits seconds behind a Waze download.
+  let wazeText = readCache("waze");
+  if (wazeText === null) {
+    wazeText = fetchPlainFeed("waze");
+    writeCache("waze", wazeText, CACHE_SECONDS.waze);
+  }
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;   // another request is already refreshing
   try {
     if (Date.now() - Number(cache.get(EVENT_TRACKED_AT_CACHE_KEY) || 0) < EVENT_REFRESH_MS) return;
-    let wazeText = readCache("waze");
-    if (wazeText === null) {
-      wazeText = fetchPlainFeed("waze");
-      writeCache("waze", wazeText, CACHE_SECONDS.waze);
-    }
     const now = Date.now();
     const alerts = (JSON.parse(wazeText).alerts || []).filter(isPriorityAlert);
     const events = readSharedEvents();

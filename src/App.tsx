@@ -195,6 +195,14 @@ export function App(): ReactElement {
     if (isNarrowScreen()) setIsAlertsDrawerOpen(false);
   }, [eventsByIdentifier, alertsByIdentifier]);
 
+  // A camera chosen in the sidebar search: fly there and open its popup. On a phone the sidebar covers
+  // the map, so it closes to show the camera.
+  const pickCamera = useCallback((camera: CameraFeature): void => {
+    setSelection({ kind: "camera", identifier: camera.identifier });
+    setFocusRequest({ coordinates: camera.coordinates, requestNumber: Date.now() });
+    if (isNarrowScreen()) setIsSidebarOpen(false);
+  }, []);
+
   // Unread = active, followed events this browser has not seen in the drawer yet.
   const seenIdentifiers: Set<string> = useMemo(() => new Set(settings.seenEventIdentifiers), [settings.seenEventIdentifiers]);
   const unreadIdentifiers: Set<string> = useMemo(
@@ -275,6 +283,8 @@ export function App(): ReactElement {
         updateSettings={updateSettings}
         cameraSearchText={cameraSearchText}
         onCameraSearchChange={setCameraSearchText}
+        cameras={cameras}
+        onPickCamera={pickCamera}
         cameraCount={cameras.length}
         wazeAlertCount={sharedState.wazeSnapshot?.alerts.length ?? 0}
         cameraStatus={cameraStatus}

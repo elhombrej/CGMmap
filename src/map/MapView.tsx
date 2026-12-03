@@ -14,7 +14,7 @@ import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, createPinMarker } from "./mapLayers";
+import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, createPinMarker, type BaseMap } from "./mapLayers";
 import { describeEvent } from "../format";
 
 // What the user clicked. `event` is a tracked event opened from the drawer history (it may no longer be in the feed).
@@ -100,10 +100,15 @@ export function MapView(props: MapViewProps): ReactElement {
   // Base map switch.
   useEffect(() => {
     if (!map) return;
-    const [tileUrl, attribution, className] = BASE_MAPS[props.baseMapName] ?? BASE_MAPS[DEFAULT_BASE_MAP];
-    const tileLayer: L.TileLayer = L.tileLayer(tileUrl, { attribution, maxZoom: 19, className }).addTo(map);
+    const baseMap: BaseMap = BASE_MAPS[props.baseMapName] ?? BASE_MAPS[DEFAULT_BASE_MAP];
+    const tileOptions: L.TileLayerOptions = { maxZoom: 19, maxNativeZoom: baseMap.maxNativeZoom };
+    const tileLayers: L.TileLayer[] = [
+      L.tileLayer(baseMap.tileUrl, { ...tileOptions, attribution: baseMap.attribution, className: baseMap.className }),
+    ];
+    if (baseMap.labelsUrl) tileLayers.push(L.tileLayer(baseMap.labelsUrl, tileOptions));
+    tileLayers.forEach((tileLayer: L.TileLayer) => tileLayer.addTo(map));
     return () => {
-      map.removeLayer(tileLayer);
+      tileLayers.forEach((tileLayer: L.TileLayer) => map.removeLayer(tileLayer));
     };
   }, [map, props.baseMapName]);
 
@@ -143,7 +148,14 @@ export function MapView(props: MapViewProps): ReactElement {
     wazeGroup.clearLayers();
     if (!props.showWaze || !props.wazeSnapshot) return;
     props.wazeSnapshot.lines.forEach((line: WazeLineFeature) => {
-      const polyline: L.Polyline = L.polyline(line.coordinates, { color: line.color, weight: 4, opacity: 0.8, lineCap: "round" });
+      // Irregularities are dashed so they never read as a jam level colour.
+      const polyline: L.Polyline = L.polyline(line.coordinates, {
+        color: line.color,
+        weight: 4,
+        opacity: 0.8,
+        lineCap: "round",
+        dashArray: line.layer === "irregularities" ? "6 8" : undefined,
+      });
       polyline.bindTooltip(line.name, { sticky: true });
       polyline.on("click", () => onSelectReference.current({ kind: "line", identifier: line.identifier }));
       wazeGroup.addLayer(polyline);

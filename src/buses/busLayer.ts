@@ -34,6 +34,15 @@ export const CAMERA_BUS_KEYS: Set<string> = new Set(
   Object.entries(CAMERA_BUS_NUMBERS).flatMap(([company, fleetNumbers]) => fleetNumbers.map((fleetNumber: number) => `${company}-${fleetNumber}`)),
 );
 
+// The camera list uses short company names; the feed uses the full ones (for example "COMESA" for "COME").
+const CAMERA_LIST_COMPANY_ALIASES: Record<string, string> = { COMESA: "COME" };
+
+// The company name as the camera list writes it.
+function cameraListCompanyName(company: string): string {
+  const upperCaseName: string = company.toUpperCase();
+  return CAMERA_LIST_COMPANY_ALIASES[upperCaseName] ?? upperCaseName;
+}
+
 const MINIMUM_MOVE_METERS: number = 15; // ignore GPS jitter when computing direction
 const COMPASS_NAMES: string[] = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 
@@ -77,6 +86,8 @@ export function parseBusFeed(data: unknown): ParsedBusFeed {
     );
     const busNumber = (source.busId ?? source.id ?? source.vehicleId ?? source.identifier ?? recordIndex) as string | number;
     const speedValue = source.speed ?? source.velocidad;
+    // The feed now sends busId as "bus:<company id>:<fleet number>"; the fleet number is the last part.
+    const fleetNumber: number = Number(String(busNumber).split(":").pop());
     const bus: BusPosition = {
       identifier: `${company.toUpperCase()}-${busNumber}`, // busId alone repeats across companies
       busNumber,
@@ -88,7 +99,7 @@ export function parseBusFeed(data: unknown): ParsedBusFeed {
       subline: String(source.subline ?? ""),
       speed: speedValue === undefined || speedValue === null ? null : Number(speedValue),
       reportedAt: parseBusTime(source.timestamp ?? source.time ?? source.lastUpdate),
-      hasCamera: CAMERA_BUS_KEYS.has(`${company.toUpperCase()}-${Number(busNumber)}`),
+      hasCamera: CAMERA_BUS_KEYS.has(`${cameraListCompanyName(company)}-${fleetNumber}`),
       heading: null,
     };
     const previous: BusPosition | undefined = newestByIdentifier.get(bus.identifier);

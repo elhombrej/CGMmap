@@ -5,15 +5,17 @@
 
 import type { LatitudeLongitude, PriorityEventKind, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "./types.js";
 
-// Icon name, colour and Spanish label for each Waze alert type.
+// Icon name, colour and Spanish label for each Waze alert type. The colours follow the app's
+// ADG palette: regular reports are quiet graphite and slate tones so the map stays calm, road
+// closures are near-black, and only accidents and stopped vehicles (PRIORITY_COLORS) are strong.
 const ALERT_TYPE_STYLES: Record<string, [string, string, string]> = {
-  ACCIDENT: ["car-front", "#f2545b", "Accidente"],
-  JAM: ["turtle", "#ff8a3d", "Tráfico"],
-  HAZARD: ["triangle-alert", "#f5a524", "Peligro"],
-  ROAD_CLOSED: ["octagon-x", "#b42318", "Vía cerrada"],
-  WEATHERHAZARD: ["cloud-rain", "#2db3e6", "Clima"],
-  POLICE: ["siren", "#2f6bff", "Policía"],
-  MISC: ["circle-help", "#7a8699", "Otro"],
+  ACCIDENT: ["car-front", "#e5252f", "Accidente"],
+  JAM: ["turtle", "#8a7350", "Tráfico"],
+  HAZARD: ["triangle-alert", "#57534e", "Peligro"],
+  ROAD_CLOSED: ["octagon-x", "#121212", "Vía cerrada"],
+  WEATHERHAZARD: ["cloud-rain", "#5f7f8c", "Clima"],
+  POLICE: ["siren", "#3f5873", "Policía"],
+  MISC: ["circle-help", "#8a8a8a", "Otro"],
 };
 
 // More specific icon and label for subtypes that matter to operators.
@@ -129,7 +131,7 @@ export function parseWazeFeed(rawFeed: RawWazeFeed, fetchedAt: number): WazeSnap
       identifier: readText(rawIrregularity.id) || `irregularity-${irregularityIndex}`,
       layer: "irregularities",
       name: "Irregularidad · " + (readText(rawIrregularity.street) || ""),
-      color: "#9333ea",
+      color: "#8a8a8a",
       street: readText(rawIrregularity.street),
       city: readText(rawIrregularity.city),
       coordinates,

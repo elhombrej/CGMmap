@@ -16,13 +16,15 @@ export interface UserSettings {
   playSound: boolean;
   browserNotifications: boolean;
   seenEventIdentifiers: string[];
+  // Set once the "Papel" base map was introduced to this browser (see loadSettings).
+  hasSeenPaperMap: boolean;
 }
 
 const STORAGE_KEY: string = "cgm-map-settings-v2";
 
 const DEFAULT_SETTINGS: UserSettings = {
   userName: "",
-  baseMapName: "OpenStreetMap",
+  baseMapName: "Papel",
   // Light (white) theme by default; dark is a choice in the sidebar.
   isDarkMode: false,
   mapView: null,
@@ -33,13 +35,19 @@ const DEFAULT_SETTINGS: UserSettings = {
   playSound: false,
   browserNotifications: false,
   seenEventIdentifiers: [],
+  hasSeenPaperMap: true,
 };
 
 // Reads the saved settings, falling back to defaults when storage is empty, blocked or corrupt.
 function loadSettings(): UserSettings {
   try {
     const saved: Partial<UserSettings> | null = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved) return { ...DEFAULT_SETTINGS, ...saved };
+    if (saved) {
+      // Browsers saved before the "Papel" map existed carry the old default; move them to the new one
+      // once. Anyone who picks OpenStreetMap again afterwards keeps it, because the flag is then saved.
+      if (!saved.hasSeenPaperMap) saved.baseMapName = saved.baseMapName === "OpenStreetMap" ? "Papel" : saved.baseMapName;
+      return { ...DEFAULT_SETTINGS, ...saved, hasSeenPaperMap: true };
+    }
   } catch {
     // Private window or blocked storage: use defaults.
   }
