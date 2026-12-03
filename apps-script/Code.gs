@@ -24,17 +24,48 @@ function doGet(event) {
     try { return jsonOutput(handleSharedState(event)); } catch (error) { return jsonOutput({ error: error.message }); }
   }
   if (!CACHE_SECONDS[sourceName]) return textOutput("unknown source");
-
-  let body = readCache(sourceName);
-  if (body === null) {
-    try {
-      body = sourceName === "bus" ? fetchBuses() : fetchPlainFeed(sourceName);
-    } catch (error) {
-      return textOutput("ERROR: " + error.message);   // plain text so the page can show it
-    }
-    writeCache(sourceName, body, CACHE_SECONDS[sourceName]);
+  try {
+    return textOutput(readFeed(sourceName, true));
+  } catch (error) {
+    return textOutput("ERROR: " + error.message);   // plain text so the page can show it
   }
-  return textOutput(body);
+}
+
+// ---- One download at a time ------------------------------------------------
+// The Waze feed sometimes hangs for a minute or more, and UrlFetchApp has no timeout. Without care every
+// poll that finds the cache expired starts its own download, the hung downloads pile up, and Apps Script's
+// limit on simultaneous runs then delays everything else (My Maps, reviews). So:
+//   - only one request downloads a feed at a time (a short "<source>_fetching" marker in the cache);
+//   - every other request gets the last good copy ("<source>_last", kept longer) right away;
+//   - if a download fails and a last good copy exists, that copy is served instead of an error.
+// `allowStale` false (the shared-events refresh) returns null instead of an old copy, so events are only
+// ever compared against a fresh feed.
+const STALE_COPY_SECONDS = { waze: 1800, kml: 21600, bus: 60 };
+const FETCH_MARKER_SECONDS = 120;
+
+function readFeed(sourceName, allowStale) {
+  const fresh = readCache(sourceName);
+  if (fresh !== null) return fresh;
+  const cache = CacheService.getScriptCache();
+  const markerKey = sourceName + "_fetching";
+  const lastGood = allowStale ? readCache(sourceName + "_last") : null;
+  if (cache.get(markerKey)) {
+    if (!allowStale) return null;               // someone else is downloading: skip this refresh
+    if (lastGood !== null) return lastGood;     // serve the previous copy instead of waiting
+  }
+  cache.put(markerKey, "1", FETCH_MARKER_SECONDS);
+  let body;
+  try {
+    body = sourceName === "bus" ? fetchBuses() : fetchPlainFeed(sourceName);
+  } catch (error) {
+    if (lastGood !== null) return lastGood;
+    throw error;
+  } finally {
+    cache.remove(markerKey);
+  }
+  writeCache(sourceName, body, CACHE_SECONDS[sourceName]);
+  writeCache(sourceName + "_last", body, STALE_COPY_SECONDS[sourceName]);
+  return body;
 }
 
 function textOutput(text) {
@@ -255,7 +286,8 @@ function jsonOutput(value) {
 
 // GET ?src=state&user=Name -> { events, onlineUserNames, serverTime }
 function handleSharedState(event) {
-  refreshSharedEventsIfStale();
+  // A failed Waze download must not hide the stored events and reviews: they are answered anyway.
+  try { refreshSharedEventsIfStale(); } catch (error) { console.warn("event refresh failed: " + error.message); }
   const userName = String(event.parameter.user || "").trim().slice(0, 40);
   return { events: readSharedEvents(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
 }
@@ -309,12 +341,10 @@ function refreshSharedEventsIfStale() {
   const cache = CacheService.getScriptCache();
   if (Date.now() - Number(cache.get(EVENT_TRACKED_AT_CACHE_KEY) || 0) < EVENT_REFRESH_MS) return;
   // Download Waze before taking the lock: the lock then only covers the quick read-modify-write, so a
-  // "Visto" / "No ubicable" click (doPost) never waits seconds behind a Waze download.
-  let wazeText = readCache("waze");
-  if (wazeText === null) {
-    wazeText = fetchPlainFeed("waze");
-    writeCache("waze", wazeText, CACHE_SECONDS.waze);
-  }
+  // "Visto" / "No ubicable" click (doPost) never waits seconds behind a Waze download. While another
+  // request is already downloading, this poll skips the refresh and answers with the stored list at once.
+  const wazeText = readFeed("waze", false);
+  if (wazeText === null) return;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;   // another request is already refreshing
   try {

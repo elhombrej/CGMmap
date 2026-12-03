@@ -28,7 +28,7 @@ try {
 }
 
 const DEFAULT_APPS_SCRIPT_URL: string =
-  "https://script.google.com/macros/s/AKfycbz3m8V-HLQSPZlPvDbll87xmoB1nmq2fZ2zftiQIMjhgAP9EESgJWNEzoapau7qhKQ_/exec";
+  "https://script.google.com/macros/s/AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5/exec";
 const APPS_SCRIPT_URL: string = process.env.APPS_SCRIPT_URL || DEFAULT_APPS_SCRIPT_URL;
 // API_PORT rather than PORT, because dev tools often set PORT for the web server itself.
 const PORT: number = Number(process.env.API_PORT) || 8787;

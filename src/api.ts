@@ -7,7 +7,7 @@
 
 // The Apps Script deployment (ends in /exec). Override at build time with VITE_API_URL if it changes.
 const APPS_SCRIPT_URL: string =
-  "https://script.google.com/macros/s/AKfycbz3m8V-HLQSPZlPvDbll87xmoB1nmq2fZ2zftiQIMjhgAP9EESgJWNEzoapau7qhKQ_/exec";
+  "https://script.google.com/macros/s/AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5/exec";
 
 export const API_BASE_URL: string = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "/api/gas" : APPS_SCRIPT_URL);
 
@@ -18,8 +18,20 @@ export function buildApiUrl(source: string, parameters: Record<string, string> =
 }
 
 // Fetches a source as text. Apps Script reports failures as text starting with "ERROR:", so those become errors too.
-export async function fetchApiText(source: string, parameters: Record<string, string> = {}): Promise<string> {
-  const response: Response = await fetch(buildApiUrl(source, parameters), { cache: "no-store" });
+// `timeoutMilliseconds` (used by the regular polls in useSharedState) gives up on a request that hangs, so a
+// stuck Apps Script run cannot leave the page waiting forever; slow one-off loads such as travel times omit it.
+export async function fetchApiText(source: string, parameters: Record<string, string> = {}, timeoutMilliseconds?: number): Promise<string> {
+  const abortController: AbortController = new AbortController();
+  const timer: number | undefined = timeoutMilliseconds ? window.setTimeout(() => abortController.abort(), timeoutMilliseconds) : undefined;
+  let response: Response;
+  try {
+    response = await fetch(buildApiUrl(source, parameters), { cache: "no-store", signal: abortController.signal });
+  } catch (error) {
+    if (abortController.signal.aborted) throw new Error(`el servidor no respondió en ${Math.round((timeoutMilliseconds ?? 0) / 1000)} s`);
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
   const text: string = await response.text();
   if (!response.ok) throw new Error(text.slice(0, 160) || `HTTP ${response.status}`);
   if (text.startsWith("ERROR:")) throw new Error(text.slice(6, 200).trim());

@@ -41,6 +41,8 @@ export interface SharedState {
 
 const STATE_POLL_MILLISECONDS: number = 5000;
 const WAZE_POLL_MILLISECONDS: number = 60000;
+// A poll that has not answered by then is dropped; the next one starts on schedule.
+const POLL_TIMEOUT_MILLISECONDS: number = 25000;
 const NEW_EVENT_WINDOW_MILLISECONDS: number = 3 * 60000;
 // A click that the backend never confirms (lost request) stops overriding the shared list after this long.
 const PENDING_REVIEW_LIFETIME_MILLISECONDS: number = 30000;
@@ -135,9 +137,16 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
     knownIdentifiersReference.current = new Set(events.map((trackedEvent: TrackedEvent) => trackedEvent.identifier));
   }, [overlayPendingReviews]);
 
+  // True while a poll is waiting for its answer, so a slow Apps Script never gets a second copy of the
+  // same request stacked on top (each waiting run counts against its limit of simultaneous runs).
+  const isStatePollRunningReference = useRef<boolean>(false);
+  const isWazePollRunningReference = useRef<boolean>(false);
+
   const pollState = useCallback(async (): Promise<void> => {
+    if (isStatePollRunningReference.current) return;
+    isStatePollRunningReference.current = true;
     try {
-      const response: SharedStateResponse = JSON.parse(await fetchApiText("state", { user: userNameReference.current }));
+      const response: SharedStateResponse = JSON.parse(await fetchApiText("state", { user: userNameReference.current }, POLL_TIMEOUT_MILLISECONDS));
       if (response.error) throw new Error(response.error);
       applyEvents(response.events ?? [], response.serverTime);
       setOnlineUserNames(response.onlineUserNames ?? []);
@@ -145,17 +154,23 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
     } catch (error) {
       setConnectionState("offline");
       console.warn("[shared state] poll failed:", error);
+    } finally {
+      isStatePollRunningReference.current = false;
     }
   }, [applyEvents]);
 
   const pollWaze = useCallback(async (): Promise<void> => {
+    if (isWazePollRunningReference.current) return;
+    isWazePollRunningReference.current = true;
     try {
-      const snapshot: WazeSnapshot = parseWazeFeed(JSON.parse(await fetchApiText("waze")), Date.now());
+      const snapshot: WazeSnapshot = parseWazeFeed(JSON.parse(await fetchApiText("waze", {}, POLL_TIMEOUT_MILLISECONDS)), Date.now());
       setWazeSnapshot(snapshot);
     } catch (error) {
       // Keep the last good alerts on screen and only report the problem.
       const errorMessage: string = error instanceof Error ? error.message : String(error);
       setWazeSnapshot((previous) => (previous ? { ...previous, errorMessage } : { fetchedAt: Date.now(), alerts: [], lines: [], errorMessage }));
+    } finally {
+      isWazePollRunningReference.current = false;
     }
   }, []);
 
