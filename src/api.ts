@@ -7,7 +7,7 @@
 
 // The Apps Script deployment (ends in /exec). Override at build time with VITE_API_URL if it changes.
 const APPS_SCRIPT_URL: string =
-  "https://script.google.com/macros/s/AKfycbwf2rN-sZKsm8jjibgSz04qRWFpKwvOS72yjbn9p0HSQLpqZoXbtdd6ujsw52rFLWYr/exec";
+  "https://script.google.com/macros/s/AKfycbz3m8V-HLQSPZlPvDbll87xmoB1nmq2fZ2zftiQIMjhgAP9EESgJWNEzoapau7qhKQ_/exec";
 
 export const API_BASE_URL: string = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "/api/gas" : APPS_SCRIPT_URL);
 
