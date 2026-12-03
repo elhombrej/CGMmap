@@ -57,6 +57,13 @@ export interface EventReview {
   reviewedAt: number;
 }
 
+// Someone who opened the event's popup. The first time each person opens it is kept, and the map
+// draws a light blue ring around events that were opened but not yet marked "Visto" / "No ubicable".
+export interface EventViewer {
+  userName: string;
+  viewedAt: number;
+}
+
 // An accident or stopped vehicle that the backend keeps for 24 hours
 // after it was last seen in the feed. This is both the "active" list and the shared history.
 export interface TrackedEvent {
@@ -75,9 +82,11 @@ export interface TrackedEvent {
   isActive: boolean;
   endedAt: number | null;
   review: EventReview | null;
+  // Optional because events stored before this field existed do not have it.
+  viewers?: EventViewer[];
 }
 
-// Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 10 seconds.
+// Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.
 export interface SharedStateResponse {
   events?: TrackedEvent[];
   onlineUserNames?: string[];
@@ -90,6 +99,14 @@ export interface ReviewRequest {
   action: "review";
   eventIdentifier: string;
   status: ReviewStatus | null;
+  userName: string;
+}
+
+// Body of the "opened" POST, sent once per person when they open a tracked event's popup.
+// The answer has the same shape as a review answer.
+export interface ViewRequest {
+  action: "view";
+  eventIdentifier: string;
   userName: string;
 }
 

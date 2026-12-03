@@ -4,11 +4,13 @@
 // For accidents and stopped vehicles the popup shows two shared actions, "Visto" (found on camera)
 // and "No ubicable" (cannot be found). Clicking one calls `onReview`, which App forwards to the
 // backend through useSharedState; the backend stores who did it for 24 hours and every user sees it on their next poll (about 5 s).
+// The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import type { ReactElement } from "react";
-import type { ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
-import { CAMERA_COLOR } from "../map/mapLayers";
+import type { ResolvedPlace } from "../geocoding/ideUruguay";
+import { CAMERA_COLOR, type PinRingState } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
 
@@ -17,12 +19,14 @@ interface PopupHeaderProps {
   color: string;
   title: string;
   eyebrow: string;
-  reviewStatus?: ReviewStatus | null;
+  // Ring around the badge, the same states as the map pin (see PinRingState in src/map/mapLayers.ts).
+  ringState?: PinRingState;
 }
 
 // Round badge plus eyebrow and title, shared by every popup variant.
-function PopupHeader({ iconName, color, title, eyebrow, reviewStatus = null }: PopupHeaderProps): ReactElement {
-  const ringClass: string = reviewStatus === "confirmed" ? "is-confirmed" : reviewStatus === "not_found" ? "is-not-found" : "";
+function PopupHeader({ iconName, color, title, eyebrow, ringState = null }: PopupHeaderProps): ReactElement {
+  const ringClass: string =
+    ringState === "confirmed" ? "is-confirmed" : ringState === "not_found" ? "is-not-found" : ringState === "viewed" ? "is-viewed" : "";
   return (
     <div className="popup-head">
       <span className={`event-badge ${ringClass}`} style={{ ["--pin-color" as string]: color }}>
@@ -51,6 +55,25 @@ function DetailTable({ rows }: { rows: Array<[string, string]> }): ReactElement 
         ))}
       </tbody>
     </table>
+  );
+}
+
+// Who opened this event, in the order they first opened it. Shared through the backend like the reviews.
+function ViewersLine({ viewers }: { viewers: EventViewer[] }): ReactElement | null {
+  if (viewers.length === 0) return null;
+  return (
+    <div className="viewers-line">
+      <Icon name="eye" size={14} />
+      <span>
+        <span className="viewers-label">Abierto por</span>{" "}
+        {viewers.map((viewer: EventViewer, viewerIndex: number) => (
+          <span key={viewer.userName}>
+            {viewerIndex > 0 && ", "}
+            <strong>{viewer.userName}</strong> <span className="muted">{formatClockTime(viewer.viewedAt)}</span>
+          </span>
+        ))}
+      </span>
+    </div>
   );
 }
 
@@ -123,6 +146,8 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview }: AlertPop
   const source = alert ?? trackedEvent;
   if (!source) return null;
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
+  const viewers: EventViewer[] = trackedEvent?.viewers ?? [];
+  const ringState: PinRingState = trackedEvent?.review?.status ?? (viewers.length > 0 ? "viewed" : null);
   const eyebrow: string = trackedEvent
     ? trackedEvent.isActive
       ? `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · activo`
@@ -130,7 +155,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview }: AlertPop
     : "Reporte Waze";
   return (
     <div className="popup">
-      <PopupHeader iconName={source.iconName} color={source.color} title={describeEvent(source)} eyebrow={eyebrow} reviewStatus={trackedEvent?.review?.status ?? null} />
+      <PopupHeader iconName={source.iconName} color={source.color} title={describeEvent(source)} eyebrow={eyebrow} ringState={ringState} />
       <DetailTable
         rows={[
           ["Calle", source.street],
@@ -141,6 +166,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview }: AlertPop
           ["Votos", alert ? String(alert.thumbsUpCount) : ""],
         ]}
       />
+      {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
     </div>
   );
@@ -175,6 +201,51 @@ export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | unde
           }}
         >
           <Icon name="copy" size={14} /> Copiar nombre
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// One camera near a searched place, with its distance.
+export interface NearbyCamera {
+  camera: CameraFeature;
+  distanceMeters: number;
+}
+
+interface PlacePopupProps {
+  place: ResolvedPlace | null;
+  nearbyCameras: NearbyCamera[];
+  onPickCamera: (camera: CameraFeature) => void;
+  onClear: () => void;
+}
+
+// The place picked in the top-bar search (src/components/GlobalSearch.tsx): its name, the closest
+// cameras (clicking one opens it through App's pickCamera) and a button that removes the pin.
+export function PlacePopup({ place, nearbyCameras, onPickCamera, onClear }: PlacePopupProps): ReactElement | null {
+  if (!place) return null;
+  return (
+    <div className="popup">
+      <PopupHeader iconName={place.streetLines.length ? "route" : "map-pin"} color="#121212" title={place.title} eyebrow={place.subtitle} />
+      <div className="eyebrow" style={{ marginTop: 12 }}>Cámaras cercanas</div>
+      {nearbyCameras.length === 0 ? (
+        <p className="small muted">No hay cámaras a menos de 1 km.</p>
+      ) : (
+        <ul className="nearby-cameras">
+          {nearbyCameras.map(({ camera, distanceMeters }: NearbyCamera) => (
+            <li key={camera.identifier}>
+              <button className="nearby-camera" onClick={() => onPickCamera(camera)}>
+                <span className="camera-suggestion-mark" aria-hidden="true" />
+                <span className="grow">{camera.name}</span>
+                <span className="small muted">{distanceMeters < 1000 ? `${Math.round(distanceMeters / 10) * 10} m` : `${(distanceMeters / 1000).toFixed(1)} km`}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="popup-actions">
+        <button className="text-link" onClick={onClear}>
+          Quitar del mapa
         </button>
       </div>
     </div>

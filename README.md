@@ -3,6 +3,11 @@
 React + Leaflet map of CCTV cameras (Google My Maps), Waze reports, live Montevideo buses and Acyclica
 travel times. Operators share one live view: when someone marks an accident or stopped vehicle as
 **Visto** or **No ubicable**, everyone sees who did it, the pin stops blinking and gets a green or red ring.
+Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
+ring until someone decides, and the popup lists who opened it ("Abierto por").
+The search box in the top bar finds streets, street numbers, corners ("Rivera y Artigas") and places in
+Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
+cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
 ## Run locally
 
@@ -24,6 +29,7 @@ GitHub Pages only serves static files and Apps Script cannot hold a WebSocket op
 
 - `?src=state` every 5 seconds: tracked accidents and stopped vehicles with their reviews, and who is online.
 - `?src=waze` every 60 seconds: the raw Waze feed, parsed in the browser (`shared/wazeParser.ts`).
+- `POST` with `{"action":"view", ...}` the first time each person opens an event's popup.
 - `POST` with `{"action":"review", ...}` when someone clicks Visto or No ubicable. It is sent as
   `text/plain` so the browser makes no CORS preflight.
 

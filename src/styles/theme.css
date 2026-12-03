@@ -23,6 +23,7 @@
   --review-confirmed: #16a34a;
   --review-not-found: #db2424;
   --review-pending: #f5a524;
+  --review-viewed: #4aa8e8;   /* opened by someone, not decided yet: light blue */
 
   --sidebar-width: 340px;
   --drawer-width: 380px;
@@ -56,7 +57,72 @@ button, input, select { font: inherit; color: inherit; }
 .icon svg { display: block; }
 
 /* ---------- Layout ---------- */
-.app-shell { position: relative; height: 100%; overflow: hidden; }
+.app-shell { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+/* Everything below the top bar; panels, drawers and toasts are absolutely positioned inside it. */
+.app-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+
+/* ---------- Top bar (SharePoint-style suite bar, src/components/TopBar.tsx) ---------- */
+.top-bar {
+  position: relative; z-index: 1100; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
+  align-items: center; gap: 16px; height: 52px; padding: 0 12px; background: #121212; color: #fafafa;
+  border-bottom: 1px solid #2e2e2e;
+}
+.top-bar-start, .top-bar-end { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.top-bar-end { justify-content: flex-end; }
+.top-bar-button {
+  position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none;
+  border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer;
+  transition: border-color .3s var(--adg-ease), color .3s var(--adg-ease), background .3s var(--adg-ease);
+}
+.top-bar-button:hover { border-color: #38adc2; color: #38adc2; }
+.top-bar-button.is-active { background: #242424; color: #38adc2; }
+.top-bar .badge-count { top: -2px; right: -2px; }
+.top-bar-title { font-size: 15px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-bar-title-light { font-style: italic; font-weight: 300; opacity: .7; }
+.top-bar-user {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 220px; height: 40px; padding: 0 10px;
+  border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer;
+  font-size: 11px; font-weight: 500; letter-spacing: .15em; text-transform: uppercase;
+}
+.top-bar-user:hover { border-color: #38adc2; color: #38adc2; }
+.top-bar-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The search box sits light on the dark bar, like SharePoint's, and the results open as a flat card under it. */
+.global-search { position: relative; display: flex; align-items: center; height: 36px; background: #fafafa; color: #121212; }
+.global-search > .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #666; pointer-events: none; }
+.global-search-input { width: 100%; height: 100%; padding: 0 12px 0 38px; border: 1px solid transparent; background: transparent; color: inherit; font-size: 14px; outline: none; }
+.global-search-input:focus { border-color: #38adc2; box-shadow: inset 0 -2px 0 #38adc2; }
+.search-results {
+  position: absolute; z-index: 1200; left: 0; right: 0; top: calc(100% + 4px); max-height: min(70vh, 560px); overflow-y: auto;
+  background: var(--adg-card); color: var(--adg-fg); border: 1px solid var(--adg-border); box-shadow: var(--adg-shadow-float);
+}
+.search-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--adg-border); }
+.search-chip {
+  padding: 5px 12px; border: 1px solid var(--adg-border); background: transparent; color: inherit; cursor: pointer;
+  font-size: 12px; font-weight: 500; transition: border-color .3s var(--adg-ease), background .3s var(--adg-ease), color .3s var(--adg-ease);
+}
+.search-chip:hover { border-color: var(--adg-teal); }
+.search-chip.is-selected { background: var(--adg-teal); border-color: var(--adg-teal); color: #121212; }
+.search-section + .search-section { border-top: 1px solid var(--adg-border); }
+.search-section { padding-bottom: 6px; }
+.search-section-title { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 6px; }
+.search-see-all {
+  margin-left: auto; padding: 2px 4px; border: 0; border-bottom: 1px solid currentColor; background: none; cursor: pointer;
+  color: var(--adg-teal-ink); font-size: 11px; font-weight: 500; letter-spacing: .15em; text-transform: uppercase;
+}
+.search-see-all.is-highlighted, .search-see-all:hover { color: var(--adg-fg); }
+.search-event-dot { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--adg-border); }
+.search-row {
+  display: flex; align-items: center; gap: 12px; padding: 9px 14px; cursor: pointer; font-size: 14px;
+  border-left: 2px solid transparent; transition: background .2s var(--adg-ease), border-color .2s var(--adg-ease);
+}
+.search-row .small { display: block; margin-top: 1px; }
+.search-row > .icon { color: var(--adg-muted-fg); }
+.search-row.is-camera { padding-left: 22px; }
+.search-row.is-highlighted { background: var(--adg-muted); border-left-color: var(--adg-teal); }
+.search-row.is-highlighted .search-row-title, .search-row.is-highlighted > .icon { color: var(--adg-teal-ink); }
+.search-row.is-empty { cursor: default; color: var(--adg-muted-fg); font-size: 13px; }
+.search-row.is-error { color: var(--adg-danger); }
 .map-canvas { position: absolute; inset: 0; background: var(--adg-muted); }
 .leaflet-container { font-family: inherit; background: var(--adg-muted); }
 
@@ -145,21 +211,16 @@ button, input, select { font: inherit; color: inherit; }
 .search-field { position: relative; }
 .search-field > .icon { position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--adg-muted-fg); }
 .search-field .text-input { padding-left: 28px; }
-/* Camera search dropdown: a flat card under the input, one row per match (src/components/CameraSearch.tsx). */
-.camera-suggestions {
-  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 0; list-style: none;
-  background: var(--adg-card); border: 1px solid var(--adg-border); box-shadow: var(--adg-shadow-hover); max-height: 320px; overflow-y: auto;
-}
-.camera-suggestion {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font-size: 14px;
-  border-left: 2px solid transparent; transition: background .2s var(--adg-ease), border-color .2s var(--adg-ease);
-}
-.camera-suggestion + .camera-suggestion { border-top: 1px solid var(--adg-border); }
-.camera-suggestion .small { display: block; margin-top: 2px; }
-.camera-suggestion > .icon { color: var(--adg-muted-fg); }
-.camera-suggestion.is-highlighted { background: var(--adg-muted); border-left-color: var(--adg-teal); }
-.camera-suggestion.is-highlighted .camera-suggestion-name, .camera-suggestion.is-highlighted > .icon { color: var(--adg-teal-ink); }
-.camera-suggestion.is-empty { cursor: default; color: var(--adg-muted-fg); }
+/* Top-bar search: the loading icon spins (the svg inside, since the wrapper is already positioned with a transform). */
+.icon.is-spinning svg { animation: icon-spin 1s linear infinite; }
+@keyframes icon-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon.is-spinning svg { animation: none; } }
+.nearby-cameras { list-style: none; margin: 6px 0 0; padding: 0; }
+.nearby-camera { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--adg-border); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.nearby-camera:hover, .nearby-camera:focus-visible { background: var(--adg-muted); color: var(--adg-teal-ink); }
+/* The place picked in the address search: a dark square pin with a teal edge, and the street drawn in teal. */
+.map-pin.is-place { background: #121212; border: 2px solid var(--adg-teal); box-shadow: 0 2px 8px rgba(18, 18, 18, .35); }
+/* Small teal square that stands for a camera in search results and in the place popup. */
 .camera-suggestion-mark { width: 10px; height: 10px; flex: none; background: #287c8a; border: 1.5px solid #fff; box-shadow: 0 0 0 1px var(--adg-border); }
 
 /* Toggle rows (layer switches, watch settings) */
@@ -244,6 +305,8 @@ button, input, select { font: inherit; color: inherit; }
 .tag.is-active { border-color: var(--adg-teal); color: var(--adg-teal-ink); }
 .tag.is-confirmed { border-color: var(--review-confirmed); color: var(--review-confirmed); }
 .tag.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }
+.tag.is-viewed { border-color: var(--review-viewed); color: #2a7fb8; }
+:root[data-theme="dark"] .tag.is-viewed { color: var(--review-viewed); }
 .tag.is-pending { border-color: var(--review-pending); color: #a16207; }
 :root[data-theme="dark"] .tag.is-pending { color: var(--review-pending); }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--adg-muted-fg); }
@@ -255,6 +318,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 .event-badge.is-confirmed { box-shadow: 0 0 0 3px var(--review-confirmed); }
 .event-badge.is-not-found { box-shadow: 0 0 0 3px var(--review-not-found); }
+.event-badge.is-viewed { box-shadow: 0 0 0 3px var(--review-viewed); }
 
 /* ---------- Map pins ----------
    Flat, ADG-style markers. Cameras and regular Waze reports are small squares (context);
@@ -277,6 +341,25 @@ button, input, select { font: inherit; color: inherit; }
 }
 .map-pin.is-not-found::after { border-color: var(--review-not-found); background: rgba(219, 36, 36, .12); }
 .map-pin.is-not-found { opacity: .85; }
+/* Opened by someone but not decided yet: no blinking, a steady light blue circle. */
+.map-pin.is-viewed::after {
+  content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 4px solid var(--review-viewed);
+  background: rgba(74, 168, 232, .14); pointer-events: none;
+}
+/* Less clutter when zoomed out. MapView puts detail-far / detail-mid / detail-near on the map container
+   from the zoom level. Cameras and regular reports shrink (far away they become plain dots without an icon),
+   traffic lines thin out, and accidents and stopped vehicles keep their full size so they stay obvious.
+   Only the drawing shrinks: the click area stays the full pin size, so small dots are still easy to hit. */
+.map-pin.is-report, .map-pin.is-camera { transition: transform .25s var(--adg-ease), opacity .25s var(--adg-ease); }
+.detail-mid .map-pin.is-report { transform: scale(.72); opacity: .85; }
+.detail-mid .map-pin.is-camera { transform: scale(.8); }
+.detail-far .map-pin.is-report { transform: scale(.45); opacity: .75; box-shadow: none; }
+.detail-far .map-pin.is-camera { transform: scale(.55); box-shadow: none; }
+.detail-far .map-pin.is-report svg, .detail-far .map-pin.is-camera svg { visibility: hidden; }
+.leaflet-marker-icon:hover .map-pin.is-report, .leaflet-marker-icon:hover .map-pin.is-camera { transform: none; opacity: 1; }
+.leaflet-marker-icon:hover .map-pin svg { visibility: visible; }
+.detail-mid .waze-line { stroke-width: 3px; stroke-opacity: .6; }
+.detail-far .waze-line { stroke-width: 2.5px; stroke-opacity: .45; }
 @keyframes pin-pulse { 0% { transform: scale(.6); opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
 
 .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
@@ -336,6 +419,10 @@ button, input, select { font: inherit; color: inherit; }
 .review-button.is-confirm:hover, .review-button.is-confirm.is-selected { background: var(--review-confirmed); color: #fff; }
 .review-button.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }
 .review-button.is-not-found:hover, .review-button.is-not-found.is-selected { background: var(--review-not-found); color: #fff; }
+.viewers-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--review-viewed); background: var(--adg-muted); font-size: 13px; line-height: 1.5; }
+.viewers-line > .icon, .viewers-line > svg { flex: none; margin-top: 3px; color: var(--review-viewed); }
+.viewers-label { text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 500; color: var(--adg-muted-fg); }
+.viewers-line strong { font-weight: 600; }
 .review-banner { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-left: 3px solid; background: var(--adg-muted); }
 .review-banner.is-confirmed { border-color: var(--review-confirmed); }
 .review-banner.is-not-found { border-color: var(--review-not-found); }
@@ -403,4 +490,8 @@ button, input, select { font: inherit; color: inherit; }
   .side-panel.left.is-hidden, .side-panel.right.is-hidden { transform: translateY(105%); }
   .app-shell.has-sidebar .map-canvas, .app-shell.has-drawer .map-canvas { left: 0; right: 0; }
   .bottom-drawer, .app-shell.has-drawer .bottom-drawer { left: 0; right: 0; height: 75%; }
+  /* The bar keeps the toggle, the search and the bell; the title and the name text step aside. */
+  .top-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 6px; }
+  .top-bar-title, .top-bar-user-name { display: none; }
+  .top-bar-user { padding: 0 10px; }
 }

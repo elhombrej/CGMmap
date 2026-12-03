@@ -5,6 +5,7 @@
 // (vite.config.ts), and this server answers the same requests the same way:
 //   GET  /api/gas?src=state&user=Name  -> shared accidents / stopped vehicles with reviews, and who is online
 //   POST /api/gas  {"action":"review",…} -> stores a "Visto" / "No ubicable" review
+//   POST /api/gas  {"action":"view",…}   -> records who opened an event (light blue ring)
 //   GET  /api/gas?src=waze|kml|bus|tt…  -> forwarded to the real Apps Script with short shared caches
 //
 // Like Apps Script, it refreshes the event list from Waze once a minute and keeps every event for
@@ -15,7 +16,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { resolve } from "node:path";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
-import type { ReviewRequest, ReviewResponse, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import type { ReviewRequest, ReviewResponse, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { SharedCache } from "./sharedCache.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
 
@@ -133,21 +134,27 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
   }
 }
 
-// POST requests, mirroring doPost in Code.gs: a review click arrives as JSON in a text/plain body.
+// POST requests, mirroring doPost in Code.gs: a review click or an "opened" notice arrives as JSON in a text/plain body.
 async function handlePost(request: IncomingMessage, response: ServerResponse): Promise<void> {
   let rawBody: string = "";
   for await (const chunk of request) rawBody += chunk;
-  let reviewRequest: ReviewRequest;
+  let reviewRequest: ReviewRequest | ViewRequest;
   try {
-    reviewRequest = JSON.parse(rawBody) as ReviewRequest;
+    reviewRequest = JSON.parse(rawBody) as ReviewRequest | ViewRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);
   }
-  if (reviewRequest.action !== "review") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
+  if (reviewRequest.action !== "review" && reviewRequest.action !== "view") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
   const reviewerName: string = String(reviewRequest.userName || "").trim().slice(0, 40);
   if (!reviewerName) return sendJson(response, { error: "Ingresá tu nombre antes de marcar un evento." } satisfies ReviewResponse);
-  const status = reviewRequest.status === "confirmed" || reviewRequest.status === "not_found" ? reviewRequest.status : null;
-  const events: TrackedEvent[] | null = eventTracker.setReview(String(reviewRequest.eventIdentifier), status, reviewerName);
+  const eventIdentifier: string = String(reviewRequest.eventIdentifier);
+  let events: TrackedEvent[] | null;
+  if (reviewRequest.action === "view") {
+    events = eventTracker.addViewer(eventIdentifier, reviewerName);
+  } else {
+    const status = reviewRequest.status === "confirmed" || reviewRequest.status === "not_found" ? reviewRequest.status : null;
+    events = eventTracker.setReview(eventIdentifier, status, reviewerName);
+  }
   sendJson(response, (events ? { events, serverTime: Date.now() } : { error: "Ese evento ya no está en el historial." }) satisfies ReviewResponse);
 }
 

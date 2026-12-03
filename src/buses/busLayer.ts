@@ -5,6 +5,7 @@
 
 import L from "leaflet";
 import { iconSvgMarkup } from "../icons";
+import { distanceMeters } from "../map/geometry";
 
 export interface BusPosition {
   identifier: string;
@@ -106,11 +107,6 @@ export function parseBusFeed(data: unknown): ParsedBusFeed {
     if (!previous || bus.reportedAt >= previous.reportedAt) newestByIdentifier.set(bus.identifier, bus);
   });
   return { buses: [...newestByIdentifier.values()], rawCount: list.length, invalidPositionCount, sampleKeys: list[0] ? Object.keys(list[0]) : [] };
-}
-
-function distanceMeters([latitude1, longitude1]: [number, number], [latitude2, longitude2]: [number, number]): number {
-  const metersPerDegree: number = 111320;
-  return Math.hypot((latitude2 - latitude1) * metersPerDegree, (longitude2 - longitude1) * metersPerDegree * Math.cos((latitude1 * Math.PI) / 180));
 }
 
 // Compass bearing from one point to another: 0 = north, clockwise.

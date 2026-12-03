@@ -1,7 +1,7 @@
 // The Leaflet map. It owns the Leaflet instance imperatively (Leaflet is not React) and redraws
-// two layer groups from props: cameras from My Maps and the Waze feed. Priority events take their
-// ring state from the shared tracked events, so when anyone marks an event "Visto" or "No ubicable"
-// the server broadcast reaches every browser and this component restyles the pin.
+// three layer groups from props: cameras from My Maps, the Waze feed, and the place picked in the
+// address search. Priority events take their ring state from the shared tracked events, so when anyone
+// opens an event or marks it "Visto" or "No ubicable", the next poll restyles the pin in every browser.
 //
 // src/App.tsx renders this component, passes the data from useSharedState and loadCameras, and
 // supplies `popupContent`; MapView renders that React content into a single Leaflet popup through a
@@ -12,29 +12,37 @@ import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
+import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, createPinMarker, type BaseMap } from "./mapLayers";
+import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, createPinMarker, type BaseMap, type PinRingState } from "./mapLayers";
 import { describeEvent } from "../format";
+import type { ResolvedPlace } from "../geocoding/ideUruguay";
 
 // What the user clicked. `event` is a tracked event opened from the drawer history (it may no longer be in the feed).
 export type MapSelection =
   | { kind: "alert"; identifier: string }
   | { kind: "event"; identifier: string }
   | { kind: "line"; identifier: string }
-  | { kind: "camera"; identifier: string };
+  | { kind: "camera"; identifier: string }
+  | { kind: "place"; identifier: string };
 
-// A request from outside the map (drawer row, toast) to fly to a place. `requestNumber` makes repeated requests distinct.
+// A request from outside the map (drawer row, toast, camera search) to move to a place. `requestNumber`
+// makes repeated requests distinct. `shouldKeepZoom` pans at the operator's current zoom instead of zooming in;
+// events opened from a notification or the drawer use it, the camera search zooms in to find the camera.
 export interface FocusRequest {
   coordinates: LatitudeLongitude;
   requestNumber: number;
+  shouldKeepZoom: boolean;
+  // When given (a whole street from the address search), the map frames all these points instead.
+  bounds?: LatitudeLongitude[];
 }
 
 interface MapViewProps {
   wazeSnapshot: WazeSnapshot | null;
   trackedEvents: TrackedEvent[];
   cameras: CameraFeature[];
-  cameraSearchText: string;
+  // The place picked in the address search, drawn as a pin (and the street line for a whole street).
+  pickedPlace: ResolvedPlace | null;
   showCameras: boolean;
   showWaze: boolean;
   baseMapName: string;
@@ -50,11 +58,23 @@ interface MapViewProps {
 
 const MONTEVIDEO_CENTER: [number, number, number] = [-34.88, -56.16, 12];
 
+// How much detail the context layers show at a zoom level. theme.css reads the class on the map container:
+// far away, cameras and regular Waze reports shrink to small dots and traffic lines go thin and pale, so the
+// accidents and stopped vehicles (which never shrink) are what the eye finds first; close up, everything is full size.
+type DetailLevel = "detail-far" | "detail-mid" | "detail-near";
+const DETAIL_LEVELS: DetailLevel[] = ["detail-far", "detail-mid", "detail-near"];
+function detailLevelForZoom(zoom: number): DetailLevel {
+  if (zoom <= 13) return "detail-far";
+  if (zoom <= 15) return "detail-mid";
+  return "detail-near";
+}
+
 export function MapView(props: MapViewProps): ReactElement {
   const containerReference = useRef<HTMLDivElement | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const cameraGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const wazeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const placeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
   const popupReference = useRef<L.Popup | null>(null);
   // Callbacks change on every App render; refs let the Leaflet handlers always call the latest one.
@@ -71,6 +91,14 @@ export function MapView(props: MapViewProps): ReactElement {
     L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
     cameraGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
+    placeGroupReference.current.addTo(leafletMap);
+    const container: HTMLElement = leafletMap.getContainer();
+    const applyDetailLevel = (): void => {
+      const level: DetailLevel = detailLevelForZoom(leafletMap.getZoom());
+      DETAIL_LEVELS.forEach((candidate: DetailLevel) => container.classList.toggle(candidate, candidate === level));
+    };
+    applyDetailLevel();
+    leafletMap.on("zoomend", applyDetailLevel);
     leafletMap.on("moveend", () => {
       const center: L.LatLng = leafletMap.getCenter();
       onViewChangeReference.current([center.lat, center.lng, leafletMap.getZoom()]);
@@ -120,25 +148,45 @@ export function MapView(props: MapViewProps): ReactElement {
     return () => resizeObserver.disconnect();
   }, [map]);
 
-  // Cameras: redrawn when the list, the search text or the switch change.
+  // Cameras: redrawn when the list or the switch change. (Searching no longer hides pins: the top-bar
+  // search lists matches in its dropdown instead, see src/components/GlobalSearch.tsx.)
   useEffect(() => {
     const cameraGroup: L.LayerGroup = cameraGroupReference.current;
     cameraGroup.clearLayers();
     if (!props.showCameras) return;
-    const query: string = props.cameraSearchText.trim().toLowerCase();
-    props.cameras
-      .filter((camera: CameraFeature) => !query || `${camera.name} ${camera.extraFields.map(([, value]) => value).join(" ")}`.toLowerCase().includes(query))
-      .forEach((camera: CameraFeature) => {
+    props.cameras.forEach((camera: CameraFeature) => {
         const marker: L.Marker = createPinMarker(camera.coordinates, "cctv", CAMERA_COLOR, "camera");
         marker.bindTooltip(camera.name, { direction: "top", offset: [0, -8] });
         marker.on("click", () => onSelectReference.current({ kind: "camera", identifier: camera.identifier }));
         cameraGroup.addLayer(marker);
       });
-  }, [props.cameras, props.cameraSearchText, props.showCameras]);
+  }, [props.cameras, props.showCameras]);
 
-  // Review status per event, so priority pins can show their ring.
-  const reviewStatusByIdentifier: Map<string, ReviewStatus | null> = useMemo(
-    () => new Map(props.trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.review?.status ?? null])),
+  // The address search result: the street in teal under a dark pin. Clicking the pin reopens its popup.
+  useEffect(() => {
+    const placeGroup: L.LayerGroup = placeGroupReference.current;
+    placeGroup.clearLayers();
+    const place: ResolvedPlace | null = props.pickedPlace;
+    if (!place) return;
+    place.streetLines.forEach((streetLine: LatitudeLongitude[]) => {
+      placeGroup.addLayer(L.polyline(streetLine, { color: "#38adc2", weight: 7, opacity: 0.55, lineCap: "round", interactive: false }));
+    });
+    const marker: L.Marker = createPinMarker(place.coordinates, place.streetLines.length ? "route" : "map-pin", "#121212", "place");
+    marker.bindTooltip(place.title, { direction: "top", offset: [0, -14] });
+    marker.on("click", () => onSelectReference.current({ kind: "place", identifier: "place" }));
+    placeGroup.addLayer(marker);
+  }, [props.pickedPlace]);
+
+  // Ring state per event, so priority pins can show it: a review decision wins, then "viewed" when anyone
+  // opened the popup, otherwise null (blinking).
+  const ringStateByIdentifier: Map<string, PinRingState> = useMemo(
+    () =>
+      new Map(
+        props.trackedEvents.map((trackedEvent: TrackedEvent): [string, PinRingState] => [
+          trackedEvent.identifier,
+          trackedEvent.review?.status ?? ((trackedEvent.viewers ?? []).length > 0 ? "viewed" : null),
+        ]),
+      ),
     [props.trackedEvents],
   );
 
@@ -154,6 +202,8 @@ export function MapView(props: MapViewProps): ReactElement {
         weight: 4,
         opacity: 0.8,
         lineCap: "round",
+        // theme.css thins and fades these when zoomed out (see DetailLevel).
+        className: "waze-line",
         dashArray: line.layer === "irregularities" ? "6 8" : undefined,
       });
       polyline.bindTooltip(line.name, { sticky: true });
@@ -162,13 +212,13 @@ export function MapView(props: MapViewProps): ReactElement {
     });
     props.wazeSnapshot.alerts.forEach((alert: WazeAlertFeature) => {
       const marker: L.Marker = alert.priorityKind
-        ? createPinMarker(alert.coordinates, alert.iconName, alert.color, "priority", reviewStatusByIdentifier.get(alert.identifier) ?? null)
+        ? createPinMarker(alert.coordinates, alert.iconName, alert.color, "priority", ringStateByIdentifier.get(alert.identifier) ?? null)
         : createPinMarker(alert.coordinates, alert.iconName, alert.color, "report");
       marker.bindTooltip(describeEvent(alert), { direction: "top", offset: [0, -14] });
       marker.on("click", () => onSelectReference.current({ kind: "alert", identifier: alert.identifier }));
       wazeGroup.addLayer(marker);
     });
-  }, [props.wazeSnapshot, props.showWaze, reviewStatusByIdentifier]);
+  }, [props.wazeSnapshot, props.showWaze, ringStateByIdentifier]);
 
   // Opens the shared popup wherever the current selection is, and closes it when the selection clears.
   useEffect(() => {
@@ -187,11 +237,14 @@ export function MapView(props: MapViewProps): ReactElement {
     popupReference.current?.update();
   }, [props.popupContent]);
 
-  // Fly to a place requested from the drawer or a toast. The fly animation cancels Leaflet's own
-  // popup auto-pan, so once it ends the map is nudged until the whole popup is visible.
+  // Fly to a place requested from the drawer, a toast or the camera search. The fly animation cancels
+  // Leaflet's own popup auto-pan, so once it ends the map is nudged until the whole popup is visible.
   useEffect(() => {
     if (!map || !props.focusRequest) return;
-    map.flyTo(props.focusRequest.coordinates, Math.max(map.getZoom(), 17), { duration: 0.8 });
+    // Keeping the zoom is a plain pan: flyTo would still zoom out and back in on the way.
+    if (props.focusRequest.bounds?.length) map.flyToBounds(L.latLngBounds(props.focusRequest.bounds), { padding: [60, 60], maxZoom: 17, duration: 0.8 });
+    else if (props.focusRequest.shouldKeepZoom) map.panTo(props.focusRequest.coordinates, { animate: true, duration: 0.6 });
+    else map.flyTo(props.focusRequest.coordinates, Math.max(map.getZoom(), 17), { duration: 0.8 });
     const keepPopupInView = (): void => {
       const popupElement: HTMLElement | undefined = popupReference.current?.getElement();
       if (!popupElement || !map.hasLayer(popupReference.current!)) return;

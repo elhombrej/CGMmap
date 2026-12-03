@@ -26,9 +26,11 @@ interface IconProps {
   name: string;
   size?: number;
   strokeWidth?: number;
+  // Extra class on the wrapper, for example "is-spinning" while something loads.
+  className?: string;
 }
 
 // React wrapper around `iconSvgMarkup`. The markup only ever comes from the fixed table above, never from user data.
-export function Icon({ name, size = 18, strokeWidth = 1.75 }: IconProps): ReactElement {
-  return <span className="icon" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: iconSvgMarkup(name, size, strokeWidth) }} />;
+export function Icon({ name, size = 18, strokeWidth = 1.75, className = "" }: IconProps): ReactElement {
+  return <span className={`icon ${className}`.trim()} style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: iconSvgMarkup(name, size, strokeWidth) }} />;
 }

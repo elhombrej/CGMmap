@@ -9,11 +9,15 @@
 // list ("pending reviews") until the backend's list contains it, so a poll that left before the click
 // cannot flip the pin back while Apps Script is still saving.
 //
-// src/App.tsx calls this hook once; the map, the alerts drawer and the popups read from it, and the
-// "Visto" / "No ubicable" popup buttons call `sendReview`.
+// Opening an event's popup is shared too: `sendView` adds this user to the event's `viewers` (light blue
+// ring on the map, "Abierto por" in the popup). It is optimistic in the same way ("pending views"), and a
+// failure is silent because it is only informative.
+//
+// src/App.tsx calls this hook once; the map, the alerts drawer and the popups read from it, the
+// "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EventReview, ReviewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { EventReview, EventViewer, ReviewRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 
@@ -32,6 +36,7 @@ export interface SharedState {
   // A new object for every error (count increases), so App shows a toast even when the message repeats.
   lastServerError: ServerError | null;
   sendReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
+  sendView: (eventIdentifier: string) => void;
 }
 
 const STATE_POLL_MILLISECONDS: number = 5000;
@@ -44,6 +49,12 @@ const PENDING_REVIEW_LIFETIME_MILLISECONDS: number = 30000;
 interface PendingReview {
   review: EventReview | null;
   clickedAt: number;
+}
+
+// This user's "opened" notice that the backend has not echoed back yet.
+interface PendingView {
+  viewer: EventViewer;
+  openedAt: number;
 }
 
 // True when the backend already holds the same decision as the local click.
@@ -74,20 +85,37 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
   // Clicks waiting for the backend, by event identifier. See PendingReview.
   const pendingReviewsReference = useRef<Map<string, PendingReview>>(new Map());
 
-  // Lays the pending clicks over a list from the backend, and forgets clicks the backend now confirms
-  // (or that are too old to still be in flight).
+  // "Opened" notices waiting for the backend, by event identifier. See PendingView.
+  const pendingViewsReference = useRef<Map<string, PendingView>>(new Map());
+
+  // Lays the pending clicks and "opened" notices over a list from the backend, and forgets the ones the
+  // backend now confirms (or that are too old to still be in flight).
   const overlayPendingReviews = useCallback((events: TrackedEvent[]): TrackedEvent[] => {
     const pendingReviews: Map<string, PendingReview> = pendingReviewsReference.current;
-    if (pendingReviews.size === 0) return events;
+    const pendingViews: Map<string, PendingView> = pendingViewsReference.current;
+    if (pendingReviews.size === 0 && pendingViews.size === 0) return events;
     const now: number = Date.now();
     return events.map((trackedEvent: TrackedEvent) => {
+      let result: TrackedEvent = trackedEvent;
       const pending: PendingReview | undefined = pendingReviews.get(trackedEvent.identifier);
-      if (!pending) return trackedEvent;
-      if (isSameReview(trackedEvent.review, pending.review) || now - pending.clickedAt > PENDING_REVIEW_LIFETIME_MILLISECONDS) {
-        pendingReviews.delete(trackedEvent.identifier);
-        return trackedEvent;
+      if (pending) {
+        if (isSameReview(trackedEvent.review, pending.review) || now - pending.clickedAt > PENDING_REVIEW_LIFETIME_MILLISECONDS) {
+          pendingReviews.delete(trackedEvent.identifier);
+        } else {
+          result = { ...result, review: pending.review };
+        }
       }
-      return { ...trackedEvent, review: pending.review };
+      const pendingView: PendingView | undefined = pendingViews.get(trackedEvent.identifier);
+      if (pendingView) {
+        const viewers: EventViewer[] = trackedEvent.viewers ?? [];
+        const isConfirmed: boolean = viewers.some((viewer: EventViewer) => viewer.userName === pendingView.viewer.userName);
+        if (isConfirmed || now - pendingView.openedAt > PENDING_REVIEW_LIFETIME_MILLISECONDS) {
+          pendingViews.delete(trackedEvent.identifier);
+        } else {
+          result = { ...result, viewers: [...viewers, pendingView.viewer] };
+        }
+      }
+      return result;
     });
   }, []);
 
@@ -182,6 +210,42 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
       .catch((error: unknown) => forgetClickAndResync("No se pudo guardar: " + (error instanceof Error ? error.message : String(error))));
   }, [applyEvents, pollState, reportError]);
 
+  // Records that this user opened the event's popup. Skipped without a name, and when the name is already
+  // listed (or already on its way), so opening the same event again sends nothing. Like `sendReview` the
+  // local update waits one tick, and errors are only logged: the ring is informative, not a decision.
+  const trackedEventsReference = useRef<TrackedEvent[]>(trackedEvents);
+  trackedEventsReference.current = trackedEvents;
+  const sendView = useCallback((eventIdentifier: string): void => {
+    const viewerName: string = userNameReference.current;
+    if (!viewerName || pendingViewsReference.current.has(eventIdentifier)) return;
+    const trackedEvent: TrackedEvent | undefined = trackedEventsReference.current.find((item: TrackedEvent) => item.identifier === eventIdentifier);
+    if (!trackedEvent || (trackedEvent.viewers ?? []).some((viewer: EventViewer) => viewer.userName === viewerName)) return;
+    const viewer: EventViewer = { userName: viewerName, viewedAt: Date.now() };
+    pendingViewsReference.current.set(eventIdentifier, { viewer, openedAt: Date.now() });
+    window.setTimeout(() => {
+      setTrackedEvents((previous: TrackedEvent[]) =>
+        previous.map((item: TrackedEvent) =>
+          item.identifier === eventIdentifier && !(item.viewers ?? []).some((existing: EventViewer) => existing.userName === viewerName)
+            ? { ...item, viewers: [...(item.viewers ?? []), viewer] }
+            : item,
+        ),
+      );
+    }, 0);
+    // A refused notice (for example an Apps Script that was not republished yet) is dropped, so the next
+    // poll shows the true shared state again.
+    const forgetView = (reason: unknown): void => {
+      pendingViewsReference.current.delete(eventIdentifier);
+      console.warn("[shared state] view not saved:", reason);
+    };
+    const request: ViewRequest = { action: "view", eventIdentifier, userName: viewerName };
+    postApiJson<ReviewResponse>(request)
+      .then((response: ReviewResponse) => {
+        if (response.error) forgetView(response.error);
+        else if (response.events) applyEvents(response.events, response.serverTime);
+      })
+      .catch((error: unknown) => forgetView(error));
+  }, [applyEvents]);
+
   return {
     connectionState,
     wazeSnapshot,
@@ -189,5 +253,6 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
     onlineUserNames,
     lastServerError: serverError,
     sendReview,
+    sendView,
   };
 }

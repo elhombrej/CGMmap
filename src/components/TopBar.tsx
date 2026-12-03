@@ -1,0 +1,72 @@
+// The bar across the top of the app, in the style of the SharePoint suite bar: the panel toggle and the
+// app name on the left, the one search box in the middle (src/components/GlobalSearch.tsx), and the
+// alerts bell and the operator's name on the right. src/App.tsx renders it above the map and owns the
+// state it shows; the sidebar and the alerts drawer open and close from here.
+
+import type { ReactElement } from "react";
+import type { TrackedEvent } from "../../shared/types";
+import type { CameraFeature } from "../map/parseKml";
+import type { ResolvedPlace } from "../geocoding/ideUruguay";
+import { GlobalSearch } from "./GlobalSearch";
+import { Icon } from "../icons";
+
+interface TopBarProps {
+  cameras: CameraFeature[];
+  trackedEvents: TrackedEvent[];
+  onOpenEvent: (eventIdentifier: string) => void;
+  onPickCamera: (camera: CameraFeature) => void;
+  onPickPlace: (place: ResolvedPlace) => void;
+  isSidebarOpen: boolean;
+  onToggleSidebar: () => void;
+  isAlertsDrawerOpen: boolean;
+  unreadCount: number;
+  onToggleAlerts: () => void;
+  userName: string;
+  onEditName: () => void;
+}
+
+export function TopBar(props: TopBarProps): ReactElement {
+  return (
+    <header className="top-bar">
+      <div className="top-bar-start">
+        <button
+          className={`top-bar-button ${props.isSidebarOpen ? "is-active" : ""}`}
+          onClick={props.onToggleSidebar}
+          title={props.isSidebarOpen ? "Ocultar panel" : "Mostrar panel"}
+          aria-label={props.isSidebarOpen ? "Ocultar panel" : "Mostrar panel"}
+          aria-pressed={props.isSidebarOpen}
+        >
+          <Icon name="layers" size={18} />
+        </button>
+        <span className="top-bar-title">
+          Mapa CGM<span className="top-bar-title-light"> · Montevideo</span>
+        </span>
+      </div>
+
+      <GlobalSearch
+        cameras={props.cameras}
+        trackedEvents={props.trackedEvents}
+        onPickCamera={props.onPickCamera}
+        onPickPlace={props.onPickPlace}
+        onOpenEvent={props.onOpenEvent}
+      />
+
+      <div className="top-bar-end">
+        <button
+          className={`top-bar-button ${props.isAlertsDrawerOpen ? "is-active" : ""}`}
+          onClick={props.onToggleAlerts}
+          title="Alertas"
+          aria-label={`Alertas, ${props.unreadCount} sin leer`}
+          aria-pressed={props.isAlertsDrawerOpen}
+        >
+          <Icon name="bell" size={18} />
+          {props.unreadCount > 0 && <span className="badge-count">{props.unreadCount}</span>}
+        </button>
+        <button className="top-bar-user" onClick={props.onEditName} title="Cambiar nombre">
+          <Icon name="user" size={16} />
+          <span className="top-bar-user-name">{props.userName || "Ingresar nombre"}</span>
+        </button>
+      </div>
+    </header>
+  );
+}

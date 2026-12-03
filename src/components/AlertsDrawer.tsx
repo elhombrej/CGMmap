@@ -6,7 +6,7 @@
 // Clicking a row asks App to fly the map there and open the popup with the review buttons.
 
 import { useMemo, useState, type ReactElement } from "react";
-import type { TrackedEvent } from "../../shared/types";
+import type { TrackedEvent, EventViewer } from "../../shared/types";
 import type { ConnectionState } from "../hooks/useSharedState";
 import type { UpdateSettings, UserSettings } from "../settings";
 import { Icon } from "../icons";
@@ -149,7 +149,10 @@ interface EventRowProps {
 // One event in the list: badge with the same ring as the map pin, title, times and status tags.
 function EventRow({ trackedEvent, isUnread, now, onOpen }: EventRowProps): ReactElement {
   const review = trackedEvent.review;
-  const ringClass: string = review?.status === "confirmed" ? "is-confirmed" : review?.status === "not_found" ? "is-not-found" : "";
+  // Same ring as the map pin: the review decision wins, then light blue once someone opened the event.
+  const viewers: EventViewer[] = trackedEvent.viewers ?? [];
+  const ringClass: string =
+    review?.status === "confirmed" ? "is-confirmed" : review?.status === "not_found" ? "is-not-found" : viewers.length > 0 ? "is-viewed" : "";
   return (
     <button className={`event-row ${isUnread ? "is-unread" : ""} ${trackedEvent.isActive ? "" : "is-ended"}`} onClick={onOpen}>
       <span className={`event-badge ${ringClass}`} style={{ ["--pin-color" as string]: trackedEvent.color }}>
@@ -174,6 +177,12 @@ function EventRow({ trackedEvent, isUnread, now, onOpen }: EventRowProps): React
             </span>
           ) : (
             <span className="tag is-pending">Pendiente</span>
+          )}
+          {!review && viewers.length > 0 && (
+            <span className="tag is-viewed">
+              <Icon name="eye" size={12} />
+              Abierto · {viewers.map((viewer: EventViewer) => viewer.userName).join(", ")}
+            </span>
           )}
         </div>
       </div>

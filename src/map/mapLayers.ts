@@ -42,24 +42,38 @@ export const DEFAULT_BASE_MAP: string = "Papel";
 export const CAMERA_COLOR: string = "#287c8a";
 
 // Visual weight of each marker family. Higher z-index offsets draw on top.
-const PIN_SIZES = { camera: 18, report: 24, priority: 36 } as const;
-const PIN_Z_INDEX = { camera: 0, report: 1000, priority: 3000 } as const;
+// "place" is the result of the top-bar search (src/components/GlobalSearch.tsx); it sits above everything.
+const PIN_SIZES = { camera: 18, report: 24, priority: 36, place: 30 } as const;
+const PIN_Z_INDEX = { camera: 0, report: 1000, priority: 3000, place: 5000 } as const;
 
 export type PinFamily = keyof typeof PIN_SIZES;
 
-// Builds one round pin. Priority pins add `is-pending` (blinking) or a review class (steady green/red ring).
+// The ring around a priority pin: a review decision, "viewed" (someone opened it but nobody decided yet),
+// or null for an untouched event, which blinks.
+export type PinRingState = ReviewStatus | "viewed" | null;
+
+// Builds one pin. Priority pins add `is-pending` (blinking), `is-viewed` (steady light blue ring) or a
+// review class (steady green or red ring). MapView decides the ring state from the shared tracked events.
 export function createPinMarker(
   coordinates: L.LatLngExpression,
   iconName: string,
   color: string,
   family: PinFamily,
-  reviewStatus: ReviewStatus | null = null,
+  ringState: PinRingState = null,
 ): L.Marker {
   const size: number = PIN_SIZES[family];
   const iconScale: number = family === "camera" ? 0.6 : 0.56;
   const stateClass: string =
-    family !== "priority" ? "" : reviewStatus === "confirmed" ? "is-confirmed" : reviewStatus === "not_found" ? "is-not-found" : "is-pending";
-  const familyClass: string = family === "priority" ? "is-priority" : family === "camera" ? "is-camera" : "";
+    family !== "priority"
+      ? ""
+      : ringState === "confirmed"
+        ? "is-confirmed"
+        : ringState === "not_found"
+          ? "is-not-found"
+          : ringState === "viewed"
+            ? "is-viewed"
+            : "is-pending";
+  const familyClass: string = family === "priority" ? "is-priority" : family === "camera" ? "is-camera" : family === "place" ? "is-place" : "is-report";
   return L.marker(coordinates, {
     zIndexOffset: PIN_Z_INDEX[family] + (stateClass === "is-pending" ? 500 : 0),
     keyboard: true,

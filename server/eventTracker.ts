@@ -5,7 +5,7 @@
 // server/index.ts calls `applyWazeSnapshot` after each Waze poll and `setReview` when a client
 // clicks "Visto" or "No ubicable"; both return data that server/index.ts broadcasts to clients.
 
-import type { EventReview, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeSnapshot } from "../shared/types.js";
+import type { EventReview, EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeSnapshot } from "../shared/types.js";
 import type { SharedCache } from "./sharedCache.js";
 
 export const EVENT_KEY_PREFIX: string = "event:";
@@ -62,6 +62,7 @@ export class EventTracker {
           isActive: true,
           endedAt: null,
           review: previous?.review ?? null,
+          viewers: previous?.viewers ?? [],
         };
         if (!previous && !isSeedingRun) newEventIdentifiers.push(alert.identifier);
         this.store(trackedEvent);
@@ -84,6 +85,17 @@ export class EventTracker {
     if (!trackedEvent) return null;
     const review: EventReview | null = status ? { status, reviewerName, reviewedAt: Date.now() } : null;
     this.store({ ...trackedEvent, review }, trackedEvent.lastSeenAt);
+    return this.listEvents();
+  }
+
+  // Records that `userName` opened the event's popup (once per name), mirroring the "view" action in Code.gs.
+  addViewer(eventIdentifier: string, userName: string): TrackedEvent[] | null {
+    const trackedEvent: TrackedEvent | undefined = this.cache.get<TrackedEvent>(EVENT_KEY_PREFIX + eventIdentifier);
+    if (!trackedEvent) return null;
+    const viewers: EventViewer[] = trackedEvent.viewers ?? [];
+    if (!viewers.some((viewer: EventViewer) => viewer.userName === userName)) {
+      this.store({ ...trackedEvent, viewers: [...viewers, { userName, viewedAt: Date.now() }] }, trackedEvent.lastSeenAt);
+    }
     return this.listEvents();
   }
 

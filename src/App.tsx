@@ -14,8 +14,11 @@ import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { MapView, fitMapToContent, type FocusRequest, type MapSelection } from "./map/MapView";
-import { AlertPopup, CameraPopup, LinePopup } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, LinePopup, PlacePopup, type NearbyCamera } from "./components/FeaturePopup";
+import type { ResolvedPlace } from "./geocoding/ideUruguay";
+import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { NameDialog } from "./components/NameDialog";
@@ -61,7 +64,8 @@ export function App(): ReactElement {
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [cameras, setCameras] = useState<CameraFeature[]>([]);
   const [cameraStatus, setCameraStatus] = useState<LoadStatus>({ message: "Cargando…", isError: false });
-  const [cameraSearchText, setCameraSearchText] = useState<string>("");
+  // The place picked in the address search; MapView draws it and its popup lists the nearest cameras.
+  const [pickedPlace, setPickedPlace] = useState<ResolvedPlace | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   // Re-renders "hace X min" texts twice a minute.
   const [now, setNow] = useState<number>(Date.now());
@@ -114,6 +118,7 @@ export function App(): ReactElement {
   const sharedState = useSharedState(settings.userName, handleNewEvents);
   // Pulled out so callbacks depend on the stable function, not on the state object that changes every render.
   const sendReview = sharedState.sendReview;
+  const sendView = sharedState.sendView;
   const busSession = useBusSession(map);
 
   // Server-side errors (for example a review on an expired event) appear as toasts.
@@ -152,9 +157,10 @@ export function App(): ReactElement {
     if (selection.kind === "alert") return alertsByIdentifier.get(selection.identifier)?.coordinates ?? eventsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "event") return eventsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "camera") return camerasByIdentifier.get(selection.identifier)?.coordinates ?? null;
+    if (selection.kind === "place") return pickedPlace?.coordinates ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace]);
 
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
@@ -165,7 +171,50 @@ export function App(): ReactElement {
     sendReview(eventIdentifier, status);
   }, [sendReview]);
 
+  // Opening an accident or stopped vehicle (on the map, in the drawer or from a toast) tells everyone this
+  // user looked at it: useSharedState adds the name to the event's viewers once, and the pin gets a light
+  // blue ring until someone marks it "Visto" or "No ubicable". It waits for the event to be in the shared
+  // list, so a popup opened before the first poll is still recorded once the list arrives.
+  const selectedTrackedEvent: TrackedEvent | undefined =
+    selection && (selection.kind === "alert" || selection.kind === "event") ? eventsByIdentifier.get(selection.identifier) : undefined;
+  const selectedTrackedEventIdentifier: string | null = selectedTrackedEvent?.identifier ?? null;
+  useEffect(() => {
+    if (selectedTrackedEventIdentifier && settings.userName) sendView(selectedTrackedEventIdentifier);
+  }, [selectedTrackedEventIdentifier, settings.userName, sendView]);
+
   const isOnline: boolean = sharedState.connectionState === "online";
+
+  // A camera chosen in the sidebar search: fly there and open its popup. On a phone the sidebar covers
+  // the map, so it closes to show the camera.
+  const pickCamera = useCallback((camera: CameraFeature): void => {
+    setSelection({ kind: "camera", identifier: camera.identifier });
+    setFocusRequest({ coordinates: camera.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
+    if (isNarrowScreen()) setIsSidebarOpen(false);
+  }, []);
+
+  // A place chosen in the top-bar search (src/components/GlobalSearch.tsx): show its pin and popup and
+  // move there. A whole street is framed end to end; a point zooms in like a camera does.
+  const pickPlace = useCallback((place: ResolvedPlace): void => {
+    setPickedPlace(place);
+    setSelection({ kind: "place", identifier: "place" });
+    setFocusRequest({ coordinates: place.coordinates, requestNumber: Date.now(), shouldKeepZoom: false, bounds: place.streetLines.flat() });
+    if (isNarrowScreen()) setIsSidebarOpen(false);
+  }, []);
+
+  const clearPlace = useCallback((): void => {
+    setPickedPlace(null);
+    setSelection(null);
+  }, []);
+
+  // The five cameras closest to the searched place, within 1 km, for its popup.
+  const nearbyCameras: NearbyCamera[] = useMemo(() => {
+    if (!pickedPlace) return [];
+    return cameras
+      .map((camera: CameraFeature): NearbyCamera => ({ camera, distanceMeters: distanceMeters(pickedPlace.coordinates, camera.coordinates) }))
+      .filter((nearbyCamera: NearbyCamera) => nearbyCamera.distanceMeters <= 1000)
+      .sort((first: NearbyCamera, second: NearbyCamera) => first.distanceMeters - second.distanceMeters)
+      .slice(0, 5);
+  }, [pickedPlace, cameras]);
 
   // The React content of the single map popup, rendered by MapView through a portal.
   const popupContent: ReactNode = useMemo(() => {
@@ -181,27 +230,20 @@ export function App(): ReactElement {
       );
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} />;
+    if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace]);
 
-  // Opens an event from the drawer or a toast: fly there and show its popup with the review buttons.
+  // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
     const trackedEvent: TrackedEvent | undefined = eventsByIdentifier.get(eventIdentifier);
     if (!trackedEvent) return;
     setSelection({ kind: alertsByIdentifier.has(eventIdentifier) ? "alert" : "event", identifier: eventIdentifier });
-    setFocusRequest({ coordinates: trackedEvent.coordinates, requestNumber: Date.now() });
+    setFocusRequest({ coordinates: trackedEvent.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
     if (isNarrowScreen()) setIsAlertsDrawerOpen(false);
   }, [eventsByIdentifier, alertsByIdentifier]);
-
-  // A camera chosen in the sidebar search: fly there and open its popup. On a phone the sidebar covers
-  // the map, so it closes to show the camera.
-  const pickCamera = useCallback((camera: CameraFeature): void => {
-    setSelection({ kind: "camera", identifier: camera.identifier });
-    setFocusRequest({ coordinates: camera.coordinates, requestNumber: Date.now() });
-    if (isNarrowScreen()) setIsSidebarOpen(false);
-  }, []);
 
   // Unread = active, followed events this browser has not seen in the drawer yet.
   const seenIdentifiers: Set<string> = useMemo(() => new Set(settings.seenEventIdentifiers), [settings.seenEventIdentifiers]);
@@ -247,11 +289,28 @@ export function App(): ReactElement {
 
   return (
     <div className={shellClasses}>
+      <TopBar
+        cameras={cameras}
+        trackedEvents={sharedState.trackedEvents}
+        onOpenEvent={openEvent}
+        onPickCamera={pickCamera}
+        onPickPlace={pickPlace}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={() => setIsSidebarOpen((previous: boolean) => !previous)}
+        isAlertsDrawerOpen={isAlertsDrawerOpen}
+        unreadCount={unreadIdentifiers.size}
+        onToggleAlerts={() => setIsAlertsDrawerOpen((previous: boolean) => !previous)}
+        userName={settings.userName}
+        onEditName={() => setIsNameDialogOpen(true)}
+      />
+
+      {/* Everything under the top bar. Panels, drawers and toasts are positioned inside this box. */}
+      <div className="app-body">
       <MapView
         wazeSnapshot={sharedState.wazeSnapshot}
         trackedEvents={sharedState.trackedEvents}
         cameras={cameras}
-        cameraSearchText={cameraSearchText}
+        pickedPlace={pickedPlace}
         showCameras={settings.showCameras}
         showWaze={settings.showWaze}
         baseMapName={settings.baseMapName}
@@ -265,26 +324,10 @@ export function App(): ReactElement {
         onMapReady={setMap}
       />
 
-      {!isSidebarOpen && (
-        <button className="icon-button floating-button top-left" onClick={() => setIsSidebarOpen(true)} title="Mostrar panel" aria-label="Mostrar panel">
-          <Icon name="layers" size={20} />
-        </button>
-      )}
-      {!isAlertsDrawerOpen && (
-        <button className="icon-button floating-button top-right" onClick={() => setIsAlertsDrawerOpen(true)} title="Alertas" aria-label={`Alertas, ${unreadIdentifiers.size} sin leer`}>
-          <Icon name="bell" size={20} />
-          {unreadIdentifiers.size > 0 && <span className="badge-count">{unreadIdentifiers.size}</span>}
-        </button>
-      )}
-
       <Sidebar
         isOpen={isSidebarOpen}
         settings={settings}
         updateSettings={updateSettings}
-        cameraSearchText={cameraSearchText}
-        onCameraSearchChange={setCameraSearchText}
-        cameras={cameras}
-        onPickCamera={pickCamera}
         cameraCount={cameras.length}
         wazeAlertCount={sharedState.wazeSnapshot?.alerts.length ?? 0}
         cameraStatus={cameraStatus}
@@ -293,7 +336,6 @@ export function App(): ReactElement {
         isTravelTimesOpen={isTravelTimesOpen}
         onToggleTravelTimes={() => setIsTravelTimesOpen((previous: boolean) => !previous)}
         onFitMap={fitMap}
-        onEditName={() => setIsNameDialogOpen(true)}
         onClose={() => setIsSidebarOpen(false)}
       />
 
@@ -329,6 +371,7 @@ export function App(): ReactElement {
             {toast.text}
           </button>
         ))}
+      </div>
       </div>
 
       {isNameDialogOpen && (

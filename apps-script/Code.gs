@@ -7,6 +7,7 @@
 // Usage from the page: <web app url>?src=waze | kml | bus | tt&day=YYYY-MM-DD[&refresh=1]
 //                     <web app url>?src=state&user=Name   shared accidents / stopped vehicles with reviews (24 h)
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
+//                     POST <web app url> {"action":"view","eventIdentifier":"…","userName":"…"}   someone opened the event
 // Each feed is cached for a few seconds so any number of viewers causes few upstream calls.
 
 const CHUNK_SIZE = 90000;   // CacheService limits a value to 100 KB, so long feeds are split.
@@ -259,11 +260,16 @@ function handleSharedState(event) {
   return { events: readSharedEvents(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
 }
 
-// POST {"action":"review", ...}. The page sends it as text/plain so the browser makes no CORS preflight.
+// POST {"action":"review", ...} stores a "Visto" / "No ubicable" decision.
+// POST {"action":"view", ...} records that someone opened the event's popup (light blue ring on the map,
+// and the "Abierto por" list in the popup). Each name is kept once, with the time it first opened the event.
+// The page sends both as text/plain so the browser makes no CORS preflight.
+const MAXIMUM_VIEWERS_PER_EVENT = 30;
+
 function doPost(event) {
   try {
     const request = JSON.parse((event.postData && event.postData.contents) || "{}");
-    if (request.action !== "review") return jsonOutput({ error: "unknown action" });
+    if (request.action !== "review" && request.action !== "view") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);
     if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });
     const status = request.status === "confirmed" || request.status === "not_found" ? request.status : null;
@@ -273,7 +279,14 @@ function doPost(event) {
       const events = readSharedEvents();
       const target = events.find((item) => item.identifier === String(request.eventIdentifier));
       if (!target) return jsonOutput({ error: "Ese evento ya no está en el historial." });
-      target.review = status ? { status: status, reviewerName: reviewerName, reviewedAt: Date.now() } : null;
+      if (request.action === "view") {
+        const viewers = target.viewers || [];
+        const alreadyViewed = viewers.some((viewer) => viewer.userName === reviewerName);
+        if (alreadyViewed || viewers.length >= MAXIMUM_VIEWERS_PER_EVENT) return jsonOutput({ events: events, serverTime: Date.now() });
+        target.viewers = viewers.concat([{ userName: reviewerName, viewedAt: Date.now() }]);
+      } else {
+        target.review = status ? { status: status, reviewerName: reviewerName, reviewedAt: Date.now() } : null;
+      }
       saveSharedEvents(events, [target], []);
       return jsonOutput({ events: events, serverTime: Date.now() });
     } finally {
@@ -326,7 +339,8 @@ function refreshSharedEventsIfStale() {
         coordinates: [Number(alert.location.y), Number(alert.location.x)],
         publishedAt: Number(alert.pubMillis) || 0,
         firstSeenAt: previous ? previous.firstSeenAt : now, lastSeenAt: now,
-        isActive: true, endedAt: null, review: previous ? previous.review : null
+        isActive: true, endedAt: null, review: previous ? previous.review : null,
+        viewers: previous ? previous.viewers || [] : []
       };
       if (previous) Object.assign(previous, updated); else { events.push(updated); byIdentifier[identifier] = updated; }
       changed.push(byIdentifier[identifier]);

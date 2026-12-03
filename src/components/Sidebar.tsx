@@ -1,5 +1,5 @@
-// Left sidebar: who is using the app, camera search (src/components/CameraSearch.tsx), layer switches, base map, and the tile that
-// opens the travel-times drawer. Config cards from the old page (Waze sources, refresh intervals,
+// Left sidebar: layer switches, base map, and the tile that opens the travel-times drawer. Search and
+// the operator's name live in the top bar (src/components/TopBar.tsx). Config cards from the old page (Waze sources, refresh intervals,
 // manual My Maps refresh) are gone: the server polls Waze for everyone, and My Maps loads on open.
 // src/App.tsx renders this component and owns all the state it displays.
 
@@ -9,8 +9,6 @@ import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
-import { CameraSearch } from "./CameraSearch";
-import type { CameraFeature } from "../map/parseKml";
 
 export interface LoadStatus {
   message: string;
@@ -21,11 +19,6 @@ interface SidebarProps {
   isOpen: boolean;
   settings: UserSettings;
   updateSettings: UpdateSettings;
-  cameraSearchText: string;
-  onCameraSearchChange: (text: string) => void;
-  cameras: CameraFeature[];
-  // Called when a camera is chosen from the search dropdown; App flies there and opens its popup.
-  onPickCamera: (camera: CameraFeature) => void;
   cameraCount: number;
   wazeAlertCount: number;
   cameraStatus: LoadStatus;
@@ -34,7 +27,6 @@ interface SidebarProps {
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
   onFitMap: () => void;
-  onEditName: () => void;
   onClose: () => void;
 }
 
@@ -53,9 +45,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <h1 className="split-title">
             Mapa CGM. <em>Cámaras y Waze.</em>
           </h1>
-          <button className="online-strip text-link" style={{ color: "inherit", letterSpacing: ".1em" }} onClick={props.onEditName}>
-            <Icon name="user" size={14} /> {settings.userName || "Ingresar nombre"}
-          </button>
         </div>
         <button className="icon-button" onClick={props.onClose} title="Ocultar panel" aria-label="Ocultar panel" style={{ color: "inherit" }}>
           <Icon name="chevron-left" size={20} />
@@ -63,15 +52,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
       </header>
 
       <div className="panel-scroll">
-        <section className="panel-section">
-          <CameraSearch
-            cameras={props.cameras}
-            searchText={props.cameraSearchText}
-            onSearchChange={props.onCameraSearchChange}
-            onPickCamera={props.onPickCamera}
-          />
-        </section>
-
         <section className="panel-section">
           <div className="eyebrow">Capas</div>
           <ToggleRow label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} />
