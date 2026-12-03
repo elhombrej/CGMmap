@@ -10,6 +10,7 @@ import type { ReactElement } from "react";
 import type { EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
+import type { ViaPublicaWork } from "../viaPublica/viaPublica";
 import { CAMERA_COLOR, type PinRingState } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
@@ -168,6 +169,37 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview }: AlertPop
       />
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
+    </div>
+  );
+}
+
+// A street work or closure from "Actividad en vía pública" (src/viaPublica/viaPublica.ts): where, how
+// much of the street, when, why, who to call, and the permit's full text. Phone numbers are tel: links.
+export function WorkPopup({ work }: { work: ViaPublicaWork | undefined }): ReactElement | null {
+  if (!work) return null;
+  return (
+    <div className="popup">
+      <PopupHeader iconName="construction" color={work.color} title={work.streets} eyebrow={`Vía pública · ${work.kindLabel}`} />
+      <DetailTable
+        rows={[
+          ["Estado", work.stateLabel],
+          ["Fechas", work.dateText],
+          ["Motivo", work.reasonLabel],
+          ["Empresa", work.companyName],
+          ["Referente", work.contactName],
+          ["Solicitud", work.requestNumber],
+        ]}
+      />
+      {work.phoneNumbers.length > 0 && (
+        <div className="work-phones">
+          {work.phoneNumbers.map((phone: string) => (
+            <a key={phone} className="text-link" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
+              {phone}
+            </a>
+          ))}
+        </div>
+      )}
+      {work.description && <div className="popup-html work-description">{work.description}</div>}
     </div>
   );
 }

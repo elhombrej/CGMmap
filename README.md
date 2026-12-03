@@ -33,6 +33,12 @@ GitHub Pages only serves static files and Apps Script cannot hold a WebSocket op
 - `POST` with `{"action":"review", ...}` when someone clicks Visto or No ubicable. It is sent as
   `text/plain` so the browser makes no CORS preflight.
 
+"Actividad en vía pública" (street works and closures, `src/viaPublica/`) is the one source that does
+not go through Apps Script: `intranet.imm.gub.uy` only resolves inside the Intendencia's network, so the
+operator's browser fetches it directly every 5 minutes while the layer is on. If the browser cannot read
+it (outside the IMM network, or the intranet refuses cross-site requests), the drawer links to the API URL
+and accepts the answer pasted in.
+
 Polling pauses while the tab is hidden. Apps Script keeps the shared state without a database:
 
 - one Script Property per event (`ev:<id>`), kept for 24 hours after the event was last seen. This is both

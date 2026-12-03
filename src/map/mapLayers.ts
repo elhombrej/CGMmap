@@ -85,3 +85,24 @@ export function createPinMarker(
     }),
   });
 }
+
+// Escapes text for the HTML strings Leaflet tooltips take.
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (character: string) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character] ?? character);
+}
+
+// Hover tooltip with a title and an optional muted second line (the camera or work description).
+// theme.css styles `.tooltip-subtext`; MapView uses this for cameras and "vía pública" works.
+export function tooltipMarkup(title: string, subtext: string = ""): string {
+  const subtextMarkup: string = subtext ? `<span class="tooltip-subtext">${escapeHtml(subtext)}</span>` : "";
+  return `<span class="tooltip-title">${escapeHtml(title)}</span>${subtextMarkup}`;
+}
+
+// Plain text of the (already sanitised) My Maps description HTML, shortened for a tooltip.
+export function htmlToShortText(html: string, maximumLength: number = 140): string {
+  if (!html) return "";
+  const container: HTMLDivElement = document.createElement("div");
+  container.innerHTML = html.replace(/<br\s*\/?>/gi, " ").replace(/<\/(p|div|tr|li)>/gi, " ");
+  const text: string = (container.textContent ?? "").replace(/\s+/g, " ").trim();
+  return text.length > maximumLength ? `${text.slice(0, maximumLength - 1).trimEnd()}…` : text;
+}

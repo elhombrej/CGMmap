@@ -1,4 +1,5 @@
-// Left sidebar: layer switches, base map, and the tile that opens the travel-times drawer. Search and
+// Left sidebar: layer switches, base map, and the tiles that open the right drawers (travel times and
+// "vía pública"). Turning on the "Vía pública" switch also opens its drawer, where its options live. Search and
 // the operator's name live in the top bar (src/components/TopBar.tsx). Config cards from the old page (Waze sources, refresh intervals,
 // manual My Maps refresh) are gone: the server polls Waze for everyone, and My Maps loads on open.
 // src/App.tsx renders this component and owns all the state it displays.
@@ -26,6 +27,10 @@ interface SidebarProps {
   busSession: BusSessionState;
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
+  viaPublicaCount: number;
+  isViaPublicaOpen: boolean;
+  onSetViaPublicaLayer: (isChecked: boolean) => void;
+  onToggleViaPublica: () => void;
   onFitMap: () => void;
   onClose: () => void;
 }
@@ -68,6 +73,12 @@ export function Sidebar(props: SidebarProps): ReactElement {
             isChecked={busSession.showAllBuses}
             onChange={busSession.setShowAllBuses}
           />
+          <ToggleRow
+            label="Vía pública"
+            meta={settings.showViaPublica && props.viaPublicaCount ? String(props.viaPublicaCount) : ""}
+            isChecked={settings.showViaPublica}
+            onChange={props.onSetViaPublicaLayer}
+          />
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           <div className={`status-line ${statusClass(props.wazeStatus)}`}>Waze: {props.wazeStatus.message}</div>
           <div className={`status-line ${statusClass(props.cameraStatus)}`}>My Maps: {props.cameraStatus.message}</div>
@@ -82,7 +93,16 @@ export function Sidebar(props: SidebarProps): ReactElement {
               <span className="tile-title" style={{ display: "block" }}>Tiempos de viaje</span>
               <span className="small muted">Turno tarde 15:45 a 20:30</span>
             </span>
-            <span aria-hidden="true">{props.isTravelTimesOpen ? "↓" : "→"}</span>
+            <span aria-hidden="true">{props.isTravelTimesOpen ? "←" : "→"}</span>
+          </button>
+          <button className={`launch-tile ${props.isViaPublicaOpen ? "is-active" : ""}`} onClick={props.onToggleViaPublica} aria-expanded={props.isViaPublicaOpen} style={{ marginTop: 8 }}>
+            <Icon name="construction" size={20} />
+            <span className="grow">
+              <span className="tile-number">03</span>
+              <span className="tile-title" style={{ display: "block" }}>Actividad en vía pública</span>
+              <span className="small muted">Cortes, obras y reservas de la Intendencia</span>
+            </span>
+            <span aria-hidden="true">{props.isViaPublicaOpen ? "←" : "→"}</span>
           </button>
         </section>
 

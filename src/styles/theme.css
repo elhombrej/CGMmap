@@ -27,6 +27,8 @@
 
   --sidebar-width: 340px;
   --drawer-width: 380px;
+  /* The travel-times table needs room for 14 columns; it still leaves some map visible. */
+  --wide-drawer-width: min(1040px, calc(100vw - var(--sidebar-width) - 160px));
   color-scheme: light;
 }
 
@@ -59,7 +61,9 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- Layout ---------- */
 .app-shell { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 /* Everything below the top bar; panels, drawers and toasts are absolutely positioned inside it. */
-.app-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+/* `clip`, not `hidden`: a hidden box can still be scrolled by focus or scrollIntoView, which slid the panels
+   sideways when a closed right drawer (parked off-screen) was in the way. `clip` cannot scroll at all. */
+.app-body { position: relative; flex: 1; min-height: 0; overflow: hidden; overflow: clip; }
 
 /* ---------- Top bar (SharePoint-style suite bar, src/components/TopBar.tsx) ---------- */
 .top-bar {
@@ -393,6 +397,12 @@ button, input, select { font: inherit; color: inherit; }
 .leaflet-container a.leaflet-popup-close-button { color: var(--adg-muted-fg); top: 6px; right: 6px; }
 .leaflet-tooltip { border-radius: 0; border: 1px solid var(--adg-border); background: var(--adg-card); color: var(--adg-fg); box-shadow: var(--adg-shadow-hover); padding: 4px 8px; font-weight: 500; }
 .leaflet-tooltip::before { display: none; }
+/* Two-line hover tooltips (cameras and "vía pública" works): the name, then the description in muted text. */
+.leaflet-tooltip.rich-tooltip { max-width: 300px; white-space: normal; }
+.rich-tooltip .tooltip-title { display: block; }
+.rich-tooltip .tooltip-subtext { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--adg-muted-fg); }
+/* "Vía pública" lines thin out when zoomed far, like the Waze lines. */
+.detail-far .via-publica-line { stroke-width: 3; }
 .leaflet-bar { border: 1px solid var(--adg-border) !important; box-shadow: var(--adg-shadow-hover) !important; border-radius: 0 !important; }
 .leaflet-bar a { background: var(--adg-card); color: var(--adg-fg); border-radius: 0 !important; border-color: var(--adg-border); width: 36px; height: 36px; line-height: 36px; }
 .leaflet-bar a:hover { color: var(--adg-teal-ink); background: var(--adg-muted); }
@@ -402,6 +412,9 @@ button, input, select { font: inherit; color: inherit; }
 .map-canvas { transition: left .5s var(--adg-ease), right .5s var(--adg-ease); }
 .app-shell.has-sidebar .map-canvas { left: var(--sidebar-width); }
 .app-shell.has-drawer .map-canvas { right: var(--drawer-width); }
+.app-shell.has-drawer.drawer-wide .map-canvas { right: var(--wide-drawer-width); }
+.side-panel.right.travel-panel { width: var(--wide-drawer-width); }
+.app-shell:not(.has-sidebar) { --wide-drawer-width: min(1040px, calc(100vw - 160px)); }
 
 /* Popup content */
 .popup { padding: 16px 18px 14px; }
@@ -429,24 +442,14 @@ button, input, select { font: inherit; color: inherit; }
 .review-banner strong { font-weight: 600; }
 .text-link { border: 0; background: none; padding: 0; cursor: pointer; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-teal-ink); text-decoration: underline; text-underline-offset: 3px; }
 
-/* ---------- Travel-times drawer ---------- */
-.bottom-drawer {
-  position: absolute; z-index: 1050; left: var(--sidebar-width); right: 0; bottom: 0; height: 60%;
-  display: flex; flex-direction: column; background: var(--adg-bg); border-top: 1px solid var(--adg-border);
-  box-shadow: 0 -12px 40px -20px rgba(0, 0, 0, .35);
-  transition: transform .5s var(--adg-ease);
-}
-.bottom-drawer.is-hidden { transform: translateY(105%); pointer-events: none; }
+/* ---------- Travel-times drawer (wide right panel) ---------- */
 /* Closed panels are also made invisible after they slide out, so they cannot take keyboard focus
    or be scrolled into view (which would shift the whole page). */
-.bottom-drawer, .side-panel { transition: transform .5s var(--adg-ease), visibility 0s linear 0s; }
-.bottom-drawer.is-hidden, .side-panel.is-hidden { visibility: hidden; transition: transform .5s var(--adg-ease), visibility 0s linear .5s; }
-.app-shell.has-drawer .bottom-drawer { right: var(--drawer-width); }
-.app-shell:not(.has-sidebar) .bottom-drawer { left: 0; }
-.bottom-drawer-head { padding: 14px 20px 10px; border-bottom: 1px solid var(--adg-border); }
-.bottom-drawer-title { display: flex; align-items: flex-start; gap: 12px; }
-.bottom-drawer-title .grow { flex: 1; }
-.travel-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 10px; }
+.side-panel { transition: transform .5s var(--adg-ease), visibility 0s linear 0s; }
+.side-panel.is-hidden { visibility: hidden; transition: transform .5s var(--adg-ease), visibility 0s linear .5s; }
+.travel-head { padding: 12px 20px 10px; border-bottom: 1px solid var(--adg-border); }
+.travel-controls .control { min-width: 0; }
+.travel-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .travel-controls .control { display: flex; flex-direction: column; }
 .travel-controls .select-input, .travel-controls .text-input { width: auto; min-width: 92px; padding: 4px 0; }
 .travel-controls .grow { flex: 1; }
@@ -489,9 +492,21 @@ button, input, select { font: inherit; color: inherit; }
   .side-panel.left, .side-panel.right { top: auto; height: 62%; width: 100%; border-width: 1px 0 0; }
   .side-panel.left.is-hidden, .side-panel.right.is-hidden { transform: translateY(105%); }
   .app-shell.has-sidebar .map-canvas, .app-shell.has-drawer .map-canvas { left: 0; right: 0; }
-  .bottom-drawer, .app-shell.has-drawer .bottom-drawer { left: 0; right: 0; height: 75%; }
+  .app-shell.has-drawer.drawer-wide .map-canvas { right: 0; }
+  .side-panel.right.travel-panel { width: 100%; height: 75%; }
   /* The bar keeps the toggle, the search and the bell; the title and the name text step aside. */
   .top-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 6px; }
   .top-bar-title, .top-bar-user-name { display: none; }
   .top-bar-user { padding: 0 10px; }
 }
+
+/* ---------- "Vía pública" drawer and popup ---------- */
+.via-publica-status { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.via-publica-status .grow { flex: 1; min-width: 0; margin: 0; }
+.paste-fallback { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 12px; border-left: 3px solid var(--adg-danger); background: var(--adg-muted); }
+.paste-fallback p { margin: 0; }
+.paste-input { width: 100%; resize: vertical; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 8px; border: 1px solid var(--adg-border); background: var(--adg-card); color: var(--adg-fg); border-radius: 0; }
+.paste-input:focus { outline: none; border-color: var(--adg-teal); }
+.work-summary { margin-top: 4px; line-height: 1.4; }
+.work-phones { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; }
+.work-description { white-space: pre-line; font-size: 13px; line-height: 1.5; max-height: 180px; padding-top: 8px; border-top: 1px solid var(--adg-border); }

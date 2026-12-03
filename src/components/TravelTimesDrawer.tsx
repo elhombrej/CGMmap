@@ -1,5 +1,5 @@
-// Bottom drawer with the Acyclica travel-times table (14 VMS routes, one value every 15 minutes).
-// It is opened from the "Tiempos de viaje" tile in the left sidebar (src/components/Sidebar.tsx),
+// Right drawer (the wide one) with the Acyclica travel-times table (14 VMS routes, one value every 15
+// minutes). It is opened from the "Tiempos de viaje" tile in the left sidebar (src/components/Sidebar.tsx),
 // and App keeps it mounted so the chosen range and the last results survive closing and reopening.
 //
 // Nothing is requested until the operator presses "Buscar": every day asked for costs one Apps Script
@@ -218,19 +218,19 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
   const isSingleDay: boolean = rangeStart.day === rangeEnd.day;
 
   return (
-    <section className={`bottom-drawer ${isOpen ? "" : "is-hidden"}`} aria-label="Tiempos de viaje" aria-hidden={!isOpen}>
-      <header className="bottom-drawer-head">
-        <div className="bottom-drawer-title">
+    <aside className={`side-panel right travel-panel ${isOpen ? "" : "is-hidden"}`} aria-label="Tiempos de viaje" aria-hidden={!isOpen}>
+      <header className="panel-header">
           <div className="grow">
             <div className="eyebrow">Acyclica · cada 15 min</div>
             <h2 className="split-title">
               Tiempos de viaje. <em>Strength en mm:ss.</em>
             </h2>
           </div>
-          <button className="icon-button" onClick={onClose} title="Cerrar" aria-label="Cerrar tiempos de viaje">
+          <button className="icon-button" onClick={onClose} title="Cerrar" aria-label="Cerrar tiempos de viaje" style={{ color: "inherit" }}>
             <Icon name="x" size={20} />
           </button>
-        </div>
+      </header>
+      <div className="travel-head">
         <form
           className="travel-controls"
           onSubmit={(submitEvent) => {
@@ -258,7 +258,7 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
             (status.message ||
               `Elegí el rango y tocá Buscar. ${isSingleDay ? "Es 1 consulta" : `Son ${listDays(rangeStart.day, rangeEnd.day).length} consultas, una por día`}.`)}
         </div>
-      </header>
+      </div>
       <div className="travel-scroll">
         {result && result.columns.length > 0 && (
           <table className="travel-table">
@@ -293,6 +293,6 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
           </table>
         )}
       </div>
-    </section>
+    </aside>
   );
 }

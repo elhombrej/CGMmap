@@ -14,9 +14,10 @@ import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, createPinMarker, type BaseMap, type PinRingState } from "./mapLayers";
+import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, createPinMarker, htmlToShortText, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
 import { describeEvent } from "../format";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
+import { summarizeDescription, type ViaPublicaWork } from "../viaPublica/viaPublica";
 
 // What the user clicked. `event` is a tracked event opened from the drawer history (it may no longer be in the feed).
 export type MapSelection =
@@ -24,7 +25,9 @@ export type MapSelection =
   | { kind: "event"; identifier: string }
   | { kind: "line"; identifier: string }
   | { kind: "camera"; identifier: string }
-  | { kind: "place"; identifier: string };
+  | { kind: "place"; identifier: string }
+  // A street work or closure from the "Actividad en vía pública" layer.
+  | { kind: "work"; identifier: string };
 
 // A request from outside the map (drawer row, toast, camera search) to move to a place. `requestNumber`
 // makes repeated requests distinct. `shouldKeepZoom` pans at the operator's current zoom instead of zooming in;
@@ -43,6 +46,8 @@ interface MapViewProps {
   cameras: CameraFeature[];
   // The place picked in the address search, drawn as a pin (and the street line for a whole street).
   pickedPlace: ResolvedPlace | null;
+  // "Actividad en vía pública" works (empty while the layer is off), from useViaPublica.
+  viaPublicaWorks: ViaPublicaWork[];
   showCameras: boolean;
   showWaze: boolean;
   baseMapName: string;
@@ -75,6 +80,7 @@ export function MapView(props: MapViewProps): ReactElement {
   const cameraGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const wazeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const placeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const viaPublicaGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
   const popupReference = useRef<L.Popup | null>(null);
   // Callbacks change on every App render; refs let the Leaflet handlers always call the latest one.
@@ -89,6 +95,8 @@ export function MapView(props: MapViewProps): ReactElement {
     const [latitude, longitude, zoom] = props.initialView ?? MONTEVIDEO_CENTER;
     const leafletMap: L.Map = L.map(containerReference.current, { zoomControl: false }).setView([latitude, longitude], zoom);
     L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
+    // Works go first so cameras and Waze pins stay clickable above the lines.
+    viaPublicaGroupReference.current.addTo(leafletMap);
     cameraGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
     placeGroupReference.current.addTo(leafletMap);
@@ -156,11 +164,38 @@ export function MapView(props: MapViewProps): ReactElement {
     if (!props.showCameras) return;
     props.cameras.forEach((camera: CameraFeature) => {
         const marker: L.Marker = createPinMarker(camera.coordinates, "cctv", CAMERA_COLOR, "camera");
-        marker.bindTooltip(camera.name, { direction: "top", offset: [0, -8] });
+        // The description from My Maps appears under the name, so hovering is enough to tell cameras apart.
+        marker.bindTooltip(tooltipMarkup(camera.name, htmlToShortText(camera.descriptionHtml)), { direction: "top", offset: [0, -8], className: "rich-tooltip" });
         marker.on("click", () => onSelectReference.current({ kind: "camera", identifier: camera.identifier }));
         cameraGroup.addLayer(marker);
       });
   }, [props.cameras, props.showCameras]);
+
+  // "Actividad en vía pública": one coloured line per affected block (colour = kind of closure, see
+  // src/viaPublica/viaPublica.ts). Lines are drawn thick with a wide invisible hit area so short blocks are easy to hover.
+  useEffect(() => {
+    const viaPublicaGroup: L.LayerGroup = viaPublicaGroupReference.current;
+    viaPublicaGroup.clearLayers();
+    props.viaPublicaWorks.forEach((work: ViaPublicaWork) => {
+      const tooltip: string = tooltipMarkup(work.streets, [work.kindLabel, work.dateText].filter(Boolean).join(" · ") + (work.description ? ` — ${summarizeDescription(work.description, 120)}` : ""));
+      work.lines.forEach((line: LatitudeLongitude[]) => {
+        const visibleLine: L.Polyline = L.polyline(line, {
+          color: work.color,
+          weight: 5,
+          opacity: 0.85,
+          lineCap: "round",
+          className: "via-publica-line",
+          dashArray: work.stateCode === "PROXIMO" ? "2 8" : undefined,
+          interactive: false,
+        });
+        const hitLine: L.Polyline = L.polyline(line, { color: work.color, weight: 16, opacity: 0, lineCap: "round" });
+        hitLine.bindTooltip(tooltip, { sticky: true, className: "rich-tooltip" });
+        hitLine.on("click", () => onSelectReference.current({ kind: "work", identifier: work.identifier }));
+        viaPublicaGroup.addLayer(visibleLine);
+        viaPublicaGroup.addLayer(hitLine);
+      });
+    });
+  }, [props.viaPublicaWorks]);
 
   // The address search result: the street in teal under a dark pin. Clicking the pin reopens its popup.
   useEffect(() => {

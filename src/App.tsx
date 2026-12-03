@@ -2,8 +2,10 @@
 //   - useSharedState: Waze feed, shared tracked events with reviews and online users, polled from Apps Script,
 //   - loadCameras: the My Maps camera layer, loaded once on open,
 //   - useBusSession: the 40-second live-bus sessions,
-// and renders the map (MapView), the left Sidebar, the right AlertsDrawer, the bottom TravelTimesDrawer,
-// toasts and the name dialog. All cross-panel state (what is selected, which drawers are open) lives here.
+//   - useViaPublica: the Intendencia's street works and closures, while that layer is on,
+// and renders the map (MapView), the left Sidebar, one right drawer at a time (alerts, travel times or
+// "vía pública"), toasts and the name dialog. All cross-panel state (what is selected, which drawer is
+// open) lives here.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
@@ -14,13 +16,16 @@ import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { MapView, fitMapToContent, type FocusRequest, type MapSelection } from "./map/MapView";
-import { AlertPopup, CameraPopup, LinePopup, PlacePopup, type NearbyCamera } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, LinePopup, PlacePopup, WorkPopup, type NearbyCamera } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
+import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
+import { useViaPublica } from "./viaPublica/useViaPublica";
+import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog } from "./components/NameDialog";
 import { Icon } from "./icons";
 import { describeEvent, formatClockTime } from "./format";
@@ -51,13 +56,25 @@ function playBeep(): void {
   }
 }
 
+// The drawers that open on the right. Only one is open at a time, so they never cover each other.
+type RightPanel = "alerts" | "travelTimes" | "viaPublica";
+
 const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
 
 export function App(): ReactElement {
   const [settings, updateSettings] = usePersistentSettings();
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(!isNarrowScreen());
-  const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState<boolean>(false);
-  const [isTravelTimesOpen, setIsTravelTimesOpen] = useState<boolean>(false);
+  const [rightPanel, setRightPanel] = useState<RightPanel | null>(null);
+  const isAlertsDrawerOpen: boolean = rightPanel === "alerts";
+  const isTravelTimesOpen: boolean = rightPanel === "travelTimes";
+  const isViaPublicaOpen: boolean = rightPanel === "viaPublica";
+  // Opens a drawer, or closes it when it is already the open one.
+  const toggleRightPanel = useCallback((panel: RightPanel): void => {
+    setRightPanel((previous: RightPanel | null) => (previous === panel ? null : panel));
+  }, []);
+  const closeRightPanel = useCallback((panel: RightPanel): void => {
+    setRightPanel((previous: RightPanel | null) => (previous === panel ? null : previous));
+  }, []);
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.userName);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
@@ -120,6 +137,7 @@ export function App(): ReactElement {
   const sendReview = sharedState.sendReview;
   const sendView = sharedState.sendView;
   const busSession = useBusSession(map);
+  const viaPublica = useViaPublica(settings.showViaPublica, settings.viaPublicaStates, settings.viaPublicaKind);
 
   // Server-side errors (for example a review on an expired event) appear as toasts.
   useEffect(() => {
@@ -150,6 +168,10 @@ export function App(): ReactElement {
     [sharedState.trackedEvents],
   );
   const camerasByIdentifier: Map<string, CameraFeature> = useMemo(() => new Map(cameras.map((camera: CameraFeature) => [camera.identifier, camera])), [cameras]);
+  const worksByIdentifier: Map<string, ViaPublicaWork> = useMemo(
+    () => new Map(viaPublica.works.map((work: ViaPublicaWork) => [work.identifier, work])),
+    [viaPublica.works],
+  );
 
   // Where the popup should sit for the current selection.
   const selectionCoordinates: LatitudeLongitude | null = useMemo(() => {
@@ -158,9 +180,10 @@ export function App(): ReactElement {
     if (selection.kind === "event") return eventsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "camera") return camerasByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "place") return pickedPlace?.coordinates ?? null;
+    if (selection.kind === "work") return worksByIdentifier.get(selection.identifier)?.center ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier]);
 
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
@@ -230,11 +253,12 @@ export function App(): ReactElement {
       );
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} />;
+    if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -242,8 +266,23 @@ export function App(): ReactElement {
     if (!trackedEvent) return;
     setSelection({ kind: alertsByIdentifier.has(eventIdentifier) ? "alert" : "event", identifier: eventIdentifier });
     setFocusRequest({ coordinates: trackedEvent.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
-    if (isNarrowScreen()) setIsAlertsDrawerOpen(false);
-  }, [eventsByIdentifier, alertsByIdentifier]);
+    if (isNarrowScreen()) closeRightPanel("alerts");
+  }, [eventsByIdentifier, alertsByIdentifier, closeRightPanel]);
+
+  // Opens a work from the "vía pública" drawer: frame the whole affected stretch and show its popup.
+  const openWork = useCallback((work: ViaPublicaWork): void => {
+    setSelection({ kind: "work", identifier: work.identifier });
+    setFocusRequest({ coordinates: work.center, requestNumber: Date.now(), shouldKeepZoom: false, bounds: work.lines.flat() });
+    if (isNarrowScreen()) closeRightPanel("viaPublica");
+  }, [closeRightPanel]);
+
+  // The "Vía pública" switch in the sidebar: turning it on shows the layer and opens its drawer with the
+  // options; turning it off hides the layer and closes the drawer if it was open.
+  const setViaPublicaLayer = useCallback((isChecked: boolean): void => {
+    updateSettings({ showViaPublica: isChecked });
+    if (isChecked) setRightPanel("viaPublica");
+    else closeRightPanel("viaPublica");
+  }, [updateSettings, closeRightPanel]);
 
   // Unread = active, followed events this browser has not seen in the drawer yet.
   const seenIdentifiers: Set<string> = useMemo(() => new Set(settings.seenEventIdentifiers), [settings.seenEventIdentifiers]);
@@ -285,7 +324,8 @@ export function App(): ReactElement {
       : { message: `${sharedState.wazeSnapshot.alerts.length} alertas · ${formatClockTime(sharedState.wazeSnapshot.fetchedAt)}`, isError: false }
     : { message: isOnline ? "Cargando…" : "esperando al servidor", isError: sharedState.connectionState === "offline" };
 
-  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", isAlertsDrawerOpen ? "has-drawer" : ""].join(" ");
+  // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isTravelTimesOpen ? "drawer-wide" : ""].join(" ");
 
   return (
     <div className={shellClasses}>
@@ -299,7 +339,7 @@ export function App(): ReactElement {
         onToggleSidebar={() => setIsSidebarOpen((previous: boolean) => !previous)}
         isAlertsDrawerOpen={isAlertsDrawerOpen}
         unreadCount={unreadIdentifiers.size}
-        onToggleAlerts={() => setIsAlertsDrawerOpen((previous: boolean) => !previous)}
+        onToggleAlerts={() => toggleRightPanel("alerts")}
         userName={settings.userName}
         onEditName={() => setIsNameDialogOpen(true)}
       />
@@ -311,6 +351,7 @@ export function App(): ReactElement {
         trackedEvents={sharedState.trackedEvents}
         cameras={cameras}
         pickedPlace={pickedPlace}
+        viaPublicaWorks={viaPublica.works}
         showCameras={settings.showCameras}
         showWaze={settings.showWaze}
         baseMapName={settings.baseMapName}
@@ -334,7 +375,11 @@ export function App(): ReactElement {
         wazeStatus={wazeStatus}
         busSession={busSession}
         isTravelTimesOpen={isTravelTimesOpen}
-        onToggleTravelTimes={() => setIsTravelTimesOpen((previous: boolean) => !previous)}
+        onToggleTravelTimes={() => toggleRightPanel("travelTimes")}
+        viaPublicaCount={viaPublica.works.length}
+        isViaPublicaOpen={isViaPublicaOpen}
+        onSetViaPublicaLayer={setViaPublicaLayer}
+        onToggleViaPublica={() => toggleRightPanel("viaPublica")}
         onFitMap={fitMap}
         onClose={() => setIsSidebarOpen(false)}
       />
@@ -347,13 +392,22 @@ export function App(): ReactElement {
         onlineUserNames={sharedState.onlineUserNames}
         settings={settings}
         updateSettings={updateSettings}
-        onClose={() => setIsAlertsDrawerOpen(false)}
+        onClose={() => closeRightPanel("alerts")}
         onOpenEvent={(trackedEvent: TrackedEvent) => openEvent(trackedEvent.identifier)}
         onEnableBrowserNotifications={() => void enableBrowserNotifications()}
         now={now}
       />
 
-      <TravelTimesDrawer isOpen={isTravelTimesOpen} onClose={() => setIsTravelTimesOpen(false)} onNotify={notify} />
+      <TravelTimesDrawer isOpen={isTravelTimesOpen} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
+
+      <ViaPublicaDrawer
+        isOpen={isViaPublicaOpen}
+        settings={settings}
+        updateSettings={updateSettings}
+        data={viaPublica}
+        onOpenWork={openWork}
+        onClose={() => closeRightPanel("viaPublica")}
+      />
 
       <div className="toast-stack" aria-live="polite">
         {toasts.map((toast: Toast) => (

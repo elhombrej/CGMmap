@@ -3,6 +3,7 @@
 // `usePersistentSettings` is used once in src/App.tsx, which passes values and setters down to the panels.
 
 import { useCallback, useState } from "react";
+import type { ViaPublicaState } from "./viaPublica/viaPublica";
 
 export interface UserSettings {
   userName: string;
@@ -11,6 +12,10 @@ export interface UserSettings {
   mapView: [number, number, number] | null;
   showCameras: boolean;
   showWaze: boolean;
+  // "Actividad en vía pública" layer and the drawer's choices (src/components/ViaPublicaDrawer.tsx).
+  showViaPublica: boolean;
+  viaPublicaStates: ViaPublicaState[];
+  viaPublicaKind: string;
   watchAccidents: boolean;
   watchStopped: boolean;
   playSound: boolean;
@@ -30,6 +35,9 @@ const DEFAULT_SETTINGS: UserSettings = {
   mapView: null,
   showCameras: true,
   showWaze: true,
+  showViaPublica: false,
+  viaPublicaStates: ["ENCURSO"],
+  viaPublicaKind: "TODOS_SINENTARIMADO",
   watchAccidents: true,
   watchStopped: true,
   playSound: false,
