@@ -2,7 +2,7 @@
 // It is opened from the "Tiempos de viaje" tile in the left sidebar (src/components/Sidebar.tsx),
 // and App keeps it mounted so the chosen day and range survive closing and reopening.
 //
-// Data comes from the server's /api/tt proxy (shared cache, so many operators cause one Apps Script call).
+// Data comes from Apps Script ?src=tt (see src/api.ts), which caches each day so many operators cause few Acyclica calls.
 // The default range is the evening shift; for today it grows one row per quarter hour, reloading itself
 // shortly after each boundary while the drawer is open.
 
@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactElement } from "re
 import type { TravelTimeColumn, TravelTimeTable } from "../../shared/types";
 import { Icon } from "../icons";
 import { copyPlainText, formatClockTime } from "../format";
+import { fetchApiText } from "../api";
 import {
   SLOT_LABELS,
   defaultSlotRange,
@@ -66,9 +67,7 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
   const loadTable = useCallback(async (requestedDay: string, forceRefresh: boolean): Promise<void> => {
     setStatus({ message: "Cargando…", isError: false });
     try {
-      const response: Response = await fetch(`/api/tt?day=${requestedDay}${forceRefresh ? "&refresh=1" : ""}`, { cache: "no-store" });
-      const text: string = await response.text();
-      if (!response.ok) throw new Error(text.slice(0, 160) || `HTTP ${response.status}`);
+      const text: string = await fetchApiText("tt", forceRefresh ? { day: requestedDay, refresh: "1" } : { day: requestedDay });
       const loadedTable: TravelTimeTable = JSON.parse(text);
       // The render only uses a table whose day matches the selected day, so a slow answer for an old day is harmless.
       setTable(loadedTable);

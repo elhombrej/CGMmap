@@ -3,7 +3,7 @@
 //
 // For accidents and stopped vehicles the popup shows two shared actions, "Visto" (found on camera)
 // and "No ubicable" (cannot be found). Clicking one calls `onReview`, which App forwards to the
-// server through useSharedSocket; the server stores who did it for 24 hours and tells every user.
+// backend through useSharedState; the backend stores who did it for 24 hours and every user sees it on their next poll (about 10 s).
 
 import type { ReactElement } from "react";
 import type { ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";

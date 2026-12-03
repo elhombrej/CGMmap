@@ -1,10 +1,11 @@
-// Loads the CCTV camera layer from Google My Maps (through the server's /api/kml proxy) and turns
+// Loads the CCTV camera layer from Google My Maps (through the Apps Script backend, see src/api.ts) and turns
 // the KML/KMZ into plain camera records. src/App.tsx calls `loadCameras` once when the page opens
 // (My Maps is refreshed every time the map is opened, so there is no manual refresh button) and
 // hands the result to src/map/MapView.tsx, which draws one small slate pin per camera.
 
 import JSZip from "jszip";
 import type { LatitudeLongitude } from "../../shared/types";
+import { buildApiUrl } from "../api";
 
 export interface CameraFeature {
   identifier: string;
@@ -92,7 +93,7 @@ function parseKml(kmlText: string): CameraFeature[] {
 
 // Fetches and parses the camera layer. Errors are thrown so App can show them in the sidebar status line.
 export async function loadCameras(): Promise<CameraFeature[]> {
-  const response: Response = await fetch("/api/kml", { cache: "no-store" });
+  const response: Response = await fetch(buildApiUrl("kml"), { cache: "no-store" });
   if (!response.ok) throw new Error((await response.text()).slice(0, 160) || `HTTP ${response.status}`);
   return parseKml(await convertKmlBytesToText(await response.arrayBuffer()));
 }

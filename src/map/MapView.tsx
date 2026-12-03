@@ -3,7 +3,7 @@
 // ring state from the shared tracked events, so when anyone marks an event "Visto" or "No ubicable"
 // the server broadcast reaches every browser and this component restyles the pin.
 //
-// src/App.tsx renders this component, passes the data from useSharedSocket and loadCameras, and
+// src/App.tsx renders this component, passes the data from useSharedState and loadCameras, and
 // supplies `popupContent`; MapView renders that React content into a single Leaflet popup through a
 // portal, so the popup buttons stay live React components. `onMapReady` hands the map to the bus layer.
 
@@ -175,9 +175,29 @@ export function MapView(props: MapViewProps): ReactElement {
     popupReference.current?.update();
   }, [props.popupContent]);
 
-  // Fly to a place requested from the drawer or a toast.
+  // Fly to a place requested from the drawer or a toast. The fly animation cancels Leaflet's own
+  // popup auto-pan, so once it ends the map is nudged until the whole popup is visible.
   useEffect(() => {
-    if (map && props.focusRequest) map.flyTo(props.focusRequest.coordinates, Math.max(map.getZoom(), 17), { duration: 0.8 });
+    if (!map || !props.focusRequest) return;
+    map.flyTo(props.focusRequest.coordinates, Math.max(map.getZoom(), 17), { duration: 0.8 });
+    const keepPopupInView = (): void => {
+      const popupElement: HTMLElement | undefined = popupReference.current?.getElement();
+      if (!popupElement || !map.hasLayer(popupReference.current!)) return;
+      const padding: number = 24;
+      const popupBounds: DOMRect = popupElement.getBoundingClientRect();
+      const mapBounds: DOMRect = map.getContainer().getBoundingClientRect();
+      const shiftRight: number = Math.min(0, popupBounds.left - mapBounds.left - padding);
+      const shiftLeft: number = Math.max(0, popupBounds.right - mapBounds.right + padding);
+      const shiftDown: number = Math.min(0, popupBounds.top - mapBounds.top - padding);
+      const shiftUp: number = Math.max(0, popupBounds.bottom - mapBounds.bottom + padding);
+      const horizontalShift: number = shiftRight || shiftLeft;
+      const verticalShift: number = shiftDown || shiftUp;
+      if (horizontalShift || verticalShift) map.panBy([horizontalShift, verticalShift]);
+    };
+    map.once("moveend", keepPopupInView);
+    return () => {
+      map.off("moveend", keepPopupInView);
+    };
   }, [map, props.focusRequest]);
 
   return (

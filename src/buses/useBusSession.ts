@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type L from "leaflet";
 import { BusLayer, parseBusFeed, type ParsedBusFeed } from "./busLayer";
+import { fetchApiText } from "../api";
 
 const REFRESH_SECONDS: number = 10;
 const SESSION_SECONDS: number = 40;
@@ -52,9 +53,7 @@ export function useBusSession(map: L.Map | null): BusSessionState {
   const loadBuses = useCallback(async (isForced: boolean): Promise<void> => {
     if (!isActiveReference.current || (document.hidden && !isForced)) return;
     try {
-      const response: Response = await fetch("/api/bus", { cache: "no-store" });
-      const text: string = await response.text();
-      if (!response.ok) throw new Error(text.slice(0, 160) || `HTTP ${response.status}`);
+      const text: string = await fetchApiText("bus");
       if (!isActiveReference.current) return; // the session ended while the request was in flight
       const parsedFeed: ParsedBusFeed = parseBusFeed(JSON.parse(text));
       if (parsedFeed.rawCount && !parsedFeed.buses.length) throw new Error("formato inesperado, campos: " + parsedFeed.sampleKeys.join(", "));

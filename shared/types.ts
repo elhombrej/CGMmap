@@ -1,6 +1,6 @@
-// Shared data shapes used by both the Node server (server/) and the React client (src/).
-// The server parses the Waze feed, tracks accidents and stopped vehicles for 24 hours and
-// broadcasts these shapes over the WebSocket; the client renders them on the map and in the drawers.
+// Shared data shapes used by the React client (src/), the local development server (server/)
+// and, in plain JavaScript, the Apps Script backend (apps-script/Code.gs). The backend tracks
+// accidents and stopped vehicles for 24 hours; the client polls it and renders these shapes.
 
 // A latitude/longitude pair in the order Leaflet expects.
 export type LatitudeLongitude = [number, number];
@@ -42,7 +42,7 @@ export interface WazeLineFeature {
   details: Array<[string, string]>;
 }
 
-// The latest parsed Waze feed that the server polls once for every connected user.
+// The latest parsed Waze feed (parsed in the browser by shared/wazeParser.ts).
 export interface WazeSnapshot {
   fetchedAt: number;
   alerts: WazeAlertFeature[];
@@ -57,7 +57,7 @@ export interface EventReview {
   reviewedAt: number;
 }
 
-// An accident or stopped vehicle that the server keeps in the shared cache for 24 hours
+// An accident or stopped vehicle that the backend keeps for 24 hours
 // after it was last seen in the feed. This is both the "active" list and the shared history.
 export interface TrackedEvent {
   identifier: string;
@@ -77,18 +77,27 @@ export interface TrackedEvent {
   review: EventReview | null;
 }
 
-// Messages the server sends to every client over the WebSocket.
-export type ServerMessage =
-  | { type: "snapshot"; waze: WazeSnapshot | null; events: TrackedEvent[]; onlineUserNames: string[] }
-  | { type: "waze"; waze: WazeSnapshot }
-  | { type: "events"; events: TrackedEvent[]; newEventIdentifiers: string[] }
-  | { type: "presence"; onlineUserNames: string[] }
-  | { type: "error"; message: string };
+// Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 10 seconds.
+export interface SharedStateResponse {
+  events?: TrackedEvent[];
+  onlineUserNames?: string[];
+  serverTime?: number;
+  error?: string;
+}
 
-// Messages a client sends to the server over the WebSocket.
-export type ClientMessage =
-  | { type: "hello"; userName: string }
-  | { type: "review"; eventIdentifier: string; status: ReviewStatus | null };
+// Body of the review POST, and its answer (the whole updated list, or an error message).
+export interface ReviewRequest {
+  action: "review";
+  eventIdentifier: string;
+  status: ReviewStatus | null;
+  userName: string;
+}
+
+export interface ReviewResponse {
+  events?: TrackedEvent[];
+  serverTime?: number;
+  error?: string;
+}
 
 // The travel-times table returned by the Apps Script backend (one value per route per 15 minutes).
 export interface TravelTimeColumn {

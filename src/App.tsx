@@ -1,5 +1,5 @@
 // Root component. It wires together:
-//   - useSharedSocket: live Waze feed, shared tracked events with reviews, online users (from server/index.ts),
+//   - useSharedState: Waze feed, shared tracked events with reviews and online users, polled from Apps Script,
 //   - loadCameras: the My Maps camera layer, loaded once on open,
 //   - useBusSession: the 40-second live-bus sessions,
 // and renders the map (MapView), the left Sidebar, the right AlertsDrawer, the bottom TravelTimesDrawer,
@@ -9,8 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, t
 import type L from "leaflet";
 
 import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
-import { usePersistentSettings } from "./settings";
-import { useSharedSocket } from "./hooks/useSharedSocket";
+import { persistMapView, usePersistentSettings } from "./settings";
+import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { MapView, fitMapToContent, type FocusRequest, type MapSelection } from "./map/MapView";
@@ -111,12 +111,14 @@ export function App(): ReactElement {
     }
   }, [showToast]);
 
-  const sharedState = useSharedSocket(settings.userName, handleNewEvents);
+  const sharedState = useSharedState(settings.userName, handleNewEvents);
+  // Pulled out so callbacks depend on the stable function, not on the state object that changes every render.
+  const sendReview = sharedState.sendReview;
   const busSession = useBusSession(map);
 
   // Server-side errors (for example a review on an expired event) appear as toasts.
   useEffect(() => {
-    if (sharedState.lastServerError) notify(sharedState.lastServerError, false);
+    if (sharedState.lastServerError) notify(sharedState.lastServerError.message, false);
   }, [sharedState.lastServerError, notify]);
 
   // My Maps loads every time the app opens; no manual refresh needed.
@@ -160,8 +162,8 @@ export function App(): ReactElement {
       setIsNameDialogOpen(true);
       return;
     }
-    sharedState.sendReview(eventIdentifier, status);
-  }, [sharedState]);
+    sendReview(eventIdentifier, status);
+  }, [sendReview]);
 
   const isOnline: boolean = sharedState.connectionState === "online";
 
@@ -251,7 +253,7 @@ export function App(): ReactElement {
         popupContent={popupContent}
         focusRequest={focusRequest}
         onSelect={setSelection}
-        onViewChange={(view) => updateSettings({ mapView: view })}
+        onViewChange={persistMapView}
         onMapReady={setMap}
       />
 

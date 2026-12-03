@@ -1,13 +1,13 @@
 // Right drawer: the shared list of accidents and stopped vehicles. "Activos" shows what is in the
 // Waze feed right now; "Historial" shows everything from the last 24 hours. Both come from the
-// server (useSharedSocket), so every operator sees the same list and the same reviews.
+// backend (useSharedState polls it), so every operator sees the same list and the same reviews.
 //
 // Review filters (Pendientes / Vistos / No ubicables) make it easy to see what still needs eyes.
 // Clicking a row asks App to fly the map there and open the popup with the review buttons.
 
 import { useMemo, useState, type ReactElement } from "react";
 import type { TrackedEvent } from "../../shared/types";
-import type { ConnectionState } from "../hooks/useSharedSocket";
+import type { ConnectionState } from "../hooks/useSharedState";
 import type { UpdateSettings, UserSettings } from "../settings";
 import { Icon } from "../icons";
 import { describeEvent, formatClockTime, formatTimeAgo } from "../format";

@@ -56,13 +56,21 @@ function saveSettings(settings: UserSettings): void {
 
 export type UpdateSettings = (changes: Partial<UserSettings>) => void;
 
+// Saves the map position straight to storage without touching React state. The map reports a new
+// view after every pan and zoom; putting that in state would re-render the whole app each time
+// (and could feed back into Leaflet's popup auto-pan). The saved view is only read on the next page load.
+export function persistMapView(mapView: [number, number, number]): void {
+  saveSettings({ ...loadSettings(), mapView });
+}
+
 // React state for the settings that also writes every change to localStorage.
 export function usePersistentSettings(): [UserSettings, UpdateSettings] {
   const [settings, setSettings] = useState<UserSettings>(loadSettings);
   const updateSettings: UpdateSettings = useCallback((changes: Partial<UserSettings>) => {
     setSettings((previous: UserSettings) => {
       const next: UserSettings = { ...previous, ...changes };
-      saveSettings(next);
+      // The map view is saved separately by persistMapView, so keep whatever is stored now.
+      saveSettings({ ...next, mapView: changes.mapView ?? loadSettings().mapView });
       return next;
     });
   }, []);

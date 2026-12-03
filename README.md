@@ -17,24 +17,35 @@ http://127.0.0.1:5173 (a different origin, so it asks for a different name).
 ## How it fits together
 
 ```
-Browser (React, src/)  <-- WebSocket /ws + /api -->  Node server (server/)  -->  Apps Script (apps-script/Code.gs)  -->  Waze, My Maps, IM buses, Acyclica
+Browser (React, src/, hosted on GitHub Pages)  --polling-->  Apps Script (apps-script/Code.gs)  -->  Waze, My Maps, IM buses, Acyclica
 ```
 
-- `server/index.ts` polls Waze once a minute for everybody and pushes the parsed feed over the WebSocket.
-- `server/eventTracker.ts` keeps accidents and stopped vehicles, with their reviews, for 24 hours after they
-  were last seen. This is both the "Activos" list and the shared history.
-- `server/sharedCache.ts` is the store: memory plus a JSON snapshot in `.cache/` every 5 seconds, so a
-  restart keeps the shift's reviews. There is no database.
-- `/api/kml`, `/api/bus` and `/api/tt` proxy Apps Script with short shared caches, so many operators cause one upstream call.
-- The Apps Script backend is unchanged and still holds every secret.
+GitHub Pages only serves static files and Apps Script cannot hold a WebSocket open, so the app polls:
 
-## Production on one machine
+- `?src=state` every 10 seconds: tracked accidents and stopped vehicles with their reviews, and who is online.
+- `?src=waze` every 60 seconds: the raw Waze feed, parsed in the browser (`shared/wazeParser.ts`).
+- `POST` with `{"action":"review", ...}` when someone clicks Visto or No ubicable. It is sent as
+  `text/plain` so the browser makes no CORS preflight.
 
-```bash
-npm run build
-npm start
-```
+Polling pauses while the tab is hidden. Apps Script keeps the shared state without a database:
 
-This serves the built app and the API from http://localhost:8787. Settings are in `.env` (see `.env.example`).
+- one Script Property per event (`ev:<id>`), kept for 24 hours after the event was last seen. This is both
+  the "Activos" list and the shared history.
+- a CacheService copy of the whole list, so the frequent polls do not hit the Properties quota.
+- Waze is refreshed at most once every 55 seconds, whichever operator polls first. Optionally add a
+  time-driven trigger every minute on `refreshSharedEventsTrigger` so the history fills in when nobody is online.
 
-The old single-file page is kept in `legacy/index.html`.
+## Local testing
+
+`npm run dev` also starts `server/index.ts`, a local stand-in for Apps Script on port 8787. Vite forwards
+`/api/gas` to it, and it answers `state`, reviews, `waze`, `kml`, `bus` and `tt` the same way Code.gs does,
+keeping reviews in `.cache/` so a restart keeps them. Settings are in `.env` (see `.env.example`).
+
+## Deploy
+
+1. Paste `apps-script/Code.gs` into the Apps Script project, then Deploy > Manage deployments > edit the
+   existing deployment > Version: New version. The URL stays the same.
+2. Push to `main`. The workflow in `.github/workflows/deploy-pages.yml` builds the app and publishes it to
+   https://elhombrej.github.io/CGMmap/ (repository Settings > Pages > Source must be "GitHub Actions").
+
+The old single-file page is kept at `/legacy/` (`public/legacy/index.html`).
