@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa CCTV + Waze</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+  /* Waze-inspired theme: friendly rounded type, cyan brand, soft white cards, night mode. */
+  :root {
+    --brand:#33ccff; --brand-strong:#0a9fd8; --brand-tint:#e3f6fe; --on-brand:#06324a;
+    --bg:#eaf3f8; --card:#ffffff; --text:#1f2a37; --muted:#6b7a8c; --line:#e2eaf0;
+    --ok:#22c55e; --bad:#ef4444; --shadow:0 6px 24px rgba(20,60,90,.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --brand-tint:#16384a; --bg:#151c27; --card:#212b3a; --text:#eaf1f8; --muted:#93a3b8; --line:#2f3b4d; --shadow:0 6px 24px rgba(0,0,0,.5); }
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--text); font:14px/1.4 "Nunito", system-ui, sans-serif; }
+  #app { position:relative; height:100%; }
+  #map { position:absolute; inset:0; background:var(--bg); }
+
+  /* Floating control panel */
+  #sidebar { position:absolute; z-index:1000; top:0; left:0; bottom:0; width:360px; max-width:100%;
+    overflow-y:auto; padding:0 0 8px; background:var(--bg); border-radius:0; box-shadow:2px 0 12px rgba(20,60,90,.18);
+    scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+  body.collapsed #sidebar { display:none; }
+  #openPanel { display:none; position:absolute; z-index:1000; top:12px; left:12px; }
+  body.collapsed #openPanel { display:grid; place-items:center; }
+  .brand { display:flex; align-items:center; gap:12px; padding:16px; background:var(--brand); color:var(--on-brand);
+    border-radius:0; position:sticky; top:0; z-index:2; }
+  .brand .logo { width:40px; height:40px; border-radius:50%; background:#fff; color:var(--brand-strong); display:grid; place-items:center; box-shadow:0 2px 6px rgba(0,0,0,.18); }
+  .brand h1 { font-size:18px; font-weight:800; margin:0; line-height:1.1; }
+  .brand p { margin:2px 0 0; font-size:12px; font-weight:600; opacity:.8; }
+  .brand .grow { flex:1; }
+  .card { background:var(--card); border-radius:18px; margin:12px 12px 0; padding:14px; box-shadow:0 1px 3px rgba(20,60,90,.08); }
+  .card-title { display:flex; align-items:center; gap:8px; font-weight:800; font-size:15px; margin-bottom:8px; }
+  .card-title .ti { width:28px; height:28px; border-radius:50%; background:var(--brand-tint); color:var(--brand-strong); display:grid; place-items:center; }
+
+  label { display:block; margin:4px 0; font-weight:600; font-size:12px; color:var(--muted); }
+  input[type=text], input[type=search], select { width:100%; padding:9px 12px; border:1.5px solid var(--line); border-radius:999px;
+    background:var(--bg); color:var(--text); font:inherit; font-size:14px; font-weight:600; outline:none; }
+  input:focus, select:focus { border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-tint); }
+  .search { position:relative; margin:12px 12px 0; }
+  .search svg { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--muted); }
+  .search input { padding:12px 16px 12px 42px; background:var(--card); box-shadow:0 1px 3px rgba(20,60,90,.08); }
+
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 14px; border:none; border-radius:999px;
+    background:var(--brand); color:var(--on-brand); font:inherit; font-weight:800; cursor:pointer; white-space:nowrap; }
+  .btn:hover { background:#5ad6ff; } .btn:active { transform:scale(.97); }
+  .btn.secondary { background:var(--brand-tint); color:var(--brand-strong); }
+  .btn.secondary:hover { background:var(--line); }
+  .icon-btn { display:inline-grid; place-items:center; width:34px; height:34px; padding:0; border:none; border-radius:50%;
+    background:transparent; color:inherit; cursor:pointer; }
+  .icon-btn:hover { background:rgba(0,0,0,.08); }
+  #openPanel { width:48px; height:48px; background:var(--card); color:var(--brand-strong); box-shadow:var(--shadow); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; margin:0; }
+  .row > .btn, .row > .icon-btn { flex:none; }
+  .mt { margin-top:10px; }
+  input[type=file] { display:none; }
+
+  .status { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; color:var(--muted); margin:0 0 10px; }
+  .status::before { content:""; flex:none; width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  .status.ok::before { background:var(--ok); box-shadow:0 0 0 3px rgba(34,197,94,.2); }
+  .status.err { color:var(--bad); } .status.err::before { background:var(--bad); }
+
+  .layer { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+  .layer .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; color:var(--text); font-size:13px; }
+  .count-pill, .layer .count { background:var(--brand-tint); color:var(--brand-strong); font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; }
+  .layer input[type=range] { width:56px; accent-color:var(--brand-strong); }
+  .layer input[type=color] { appearance:none; width:24px; height:24px; padding:0; border:2px solid var(--card); border-radius:50%; background:none; box-shadow:0 0 0 1.5px var(--line); cursor:pointer; }
+  .layer input[type=color]::-webkit-color-swatch-wrapper { padding:0; } .layer input[type=color]::-webkit-color-swatch { border:none; border-radius:50%; }
+  .layer .icon-btn { width:26px; height:26px; color:var(--muted); }
+  .switch { position:relative; display:inline-block; width:38px; height:22px; margin:0; flex:none; }
+  .switch input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; z-index:1; }
+  .switch span { position:absolute; inset:0; border-radius:999px; background:var(--line); transition:.15s; }
+  .switch span::after { content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:.15s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  .switch input:checked + span { background:var(--brand-strong); }
+  .switch input:checked + span::after { transform:translateX(16px); }
+
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; margin:0; padding:4px 10px 4px 4px; border-radius:999px; border:1.5px solid var(--line);
+    font-size:12px; font-weight:700; color:var(--muted); cursor:pointer; user-select:none; }
+  .chip input { display:none; }
+  .chip:has(input:checked) { background:var(--brand-tint); border-color:var(--brand); color:var(--text); }
+  .chip .badge { width:22px; height:22px; }
+  .chip .count { opacity:.7; }
+  .chips-title { font-size:12px; font-weight:800; color:var(--muted); margin-top:10px; }
+
+  details.card summary { cursor:pointer; font-weight:800; font-size:15px; list-style:none; display:flex; align-items:center; gap:8px; }
+  details.card summary::-webkit-details-marker { display:none; }
+  details .hint { font-size:12px; color:var(--muted); margin-top:8px; }
+
+  /* Map markers: round colored badge with white icon, white ring and shadow (Waze-like reports) */
+  .pin, .badge { display:grid; place-items:center; border-radius:50%; background:var(--pin, #12a8e8); color:#fff; border:2.5px solid #fff;
+    box-shadow:0 2px 6px rgba(0,0,0,.35); }
+  .badge { border-width:2px; box-shadow:none; }
+  .pin { position:relative; }
+  .pin.priority { border-width:3px; box-shadow:0 3px 10px rgba(0,0,0,.45); }
+  .pin.priority::after { content:""; position:absolute; inset:-7px; border-radius:50%; border:3px solid var(--pin); opacity:0; animation:pulse 1.8s ease-out infinite; pointer-events:none; }
+  @keyframes pulse { 0% { transform:scale(.6); opacity:.9; } 100% { transform:scale(1.25); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .pin.priority::after { animation:none; opacity:.5; } }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; }
+  /* Buses: square-ish badges so they read differently from round Waze/camera pins */
+  .bus { position:relative; color:#fff; }
+  .bus-camera { --bus:#0f9d8a; width:30px; height:30px; }
+  .bus-other { --bus:#8b98a8; width:20px; height:20px; }
+  .bus-arrow { width:100%; height:100%; transform-origin:50% 50%; transition:transform .8s ease-out; filter:drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
+  .bus-arrow svg { width:100%; height:100%; display:block; }
+  .bus-arrow .head { fill:var(--bus); stroke:#fff; stroke-width:1.6; stroke-linejoin:round; }
+  .bus-arrow .dot { display:none; fill:var(--bus); stroke:#fff; stroke-width:1.6; }
+  .bus-arrow.unknown .head { display:none; } .bus-arrow.unknown .dot { display:block; }   /* direction not known yet: plain dot */
+  .bus .cam { position:absolute; right:-7px; top:-7px; width:15px; height:15px; border-radius:50%; background:#fff; color:#0f9d8a; display:grid; place-items:center; box-shadow:0 1px 3px rgba(0,0,0,.4); }
+  .dark-tiles { filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
+
+  /* Leaflet restyle */
+  .leaflet-popup-content-wrapper { border-radius:18px; background:var(--card); color:var(--text); box-shadow:var(--shadow); padding:2px; font-family:inherit; }
+  .leaflet-popup-tip { background:var(--card); }
+  .leaflet-popup-content { margin:12px 14px; font-size:13px; }
+  .pop-head { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .pop-head .badge { width:32px; height:32px; flex:none; }
+  .pop-head b { font-size:15px; font-weight:800; line-height:1.2; }
+  .copy-btn { display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:6px 12px; border:none; border-radius:999px;
+    background:var(--brand-tint); color:var(--brand-strong); font:inherit; font-size:12px; font-weight:800; cursor:pointer; }
+  .copy-btn:hover { background:var(--brand); color:var(--on-brand); }
+  .popup-desc table { border-collapse:collapse; } .popup-desc td { padding:2px 10px 2px 0; vertical-align:top; }
+  .popup-desc img { max-width:220px; height:auto; border-radius:10px; }
+  .leaflet-tooltip { border:none; border-radius:999px; background:var(--card); color:var(--text); font-weight:700; box-shadow:var(--shadow); padding:4px 10px; }
+  .leaflet-tooltip::before { display:none; }
+  .leaflet-bar { border:none !important; box-shadow:var(--shadow) !important; border-radius:16px; overflow:hidden; }
+  .leaflet-bar a { background:var(--card); color:var(--text); border:none; width:38px; height:38px; line-height:38px; }
+  .leaflet-control-attribution { border-radius:10px 0 0 0; }
+
+  /* Travel-times table (Acyclica style): square corners, docked bottom-right */
+  #ttBtn { position:absolute; z-index:1000; right:12px; bottom:132px; box-shadow:var(--shadow); }
+  body.drawer-open #ttBtn { right:362px; }
+  body.tt-open #ttBtn, body.tt-open .leaflet-bottom { display:none; }
+  #ttPanel { position:absolute; z-index:1050; left:360px; right:0; bottom:0; height:58%; display:flex; flex-direction:column; background:var(--card);
+    box-shadow:0 -4px 16px rgba(20,60,90,.22); }
+  #ttPanel[hidden] { display:none; }
+  body.collapsed #ttPanel { left:0; } body.drawer-open #ttPanel { right:350px; }
+  .tt-head { padding:10px 14px 4px; border-bottom:1px solid var(--line); }
+  .tt-title { display:flex; align-items:center; gap:8px; font-weight:800; font-size:15px; margin-bottom:6px; }
+  .tt-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .tt-controls label { display:flex; align-items:center; gap:6px; margin:0; }
+  .tt-controls input[type=date], .tt-controls select { width:auto; padding:6px 10px; }
+  .tt-controls .grow { flex:1; }
+  .tt-scroll { overflow:auto; flex:1; }
+  #ttTable { border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; user-select:text; }
+  #ttTable th, #ttTable td { padding:8px 12px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
+  #ttTable thead th { position:sticky; top:0; z-index:2; background:var(--card); vertical-align:bottom; max-width:130px; white-space:normal; font-size:12px; line-height:1.2; }
+  #ttTable thead th b { display:block; font-size:14px; }
+  #ttTable thead th small { font-weight:600; color:var(--muted); }
+  #ttTable th:first-child, #ttTable td:first-child { position:sticky; left:0; z-index:1; background:var(--card); text-align:left; font-weight:700; }
+  #ttTable thead th:first-child { z-index:3; }
+  #ttTable tbody tr:nth-child(even) td { background:var(--bg); }
+  #ttTable td.empty { color:var(--muted); }
+  #ttTable th.bad { color:var(--bad); }
+  @media (max-width:700px) { #ttPanel { left:0; right:0; height:70%; } body.drawer-open #ttPanel { right:0; } #ttBtn { bottom:150px; } }
+  /* Right drawer: accidents and stopped vehicles */
+  #drawer { position:absolute; z-index:1000; top:0; right:0; bottom:0; width:350px; max-width:100%; overflow-y:auto;
+    padding:0 0 12px; background:var(--bg); border-radius:0; box-shadow:-2px 0 12px rgba(20,60,90,.18);
+    scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+  body:not(.drawer-open) #drawer { display:none; }
+  body.drawer-open .leaflet-right { margin-right:350px; }
+  #bellBtn { position:absolute; z-index:1000; top:12px; right:12px; width:48px; height:48px; background:var(--card); color:var(--brand-strong); box-shadow:var(--shadow); }
+  body.drawer-open #bellBtn { display:none; }
+  .dot { position:absolute; top:-3px; right:-3px; min-width:20px; height:20px; padding:0 5px; border-radius:10px; background:var(--bad); color:#fff;
+    font-size:11px; font-weight:800; display:grid; place-items:center; border:2px solid var(--bg); }
+  .dot[hidden] { display:none; }
+  .switch-row { display:flex; justify-content:space-between; align-items:center; margin:8px 0; font-size:14px; font-weight:700; color:var(--text); }
+  .tabs { display:flex; gap:6px; margin:12px 12px 0; padding:4px; background:var(--card); border-radius:999px; }
+  .tabs button { flex:1; border:none; border-radius:999px; padding:8px; background:transparent; color:var(--muted); font:inherit; font-weight:800; cursor:pointer; }
+  .tabs button.on { background:var(--brand); color:var(--on-brand); }
+  .event { display:flex; gap:10px; padding:10px; margin:8px 12px 0; border-radius:16px; background:var(--card); cursor:pointer; box-shadow:0 1px 3px rgba(20,60,90,.08); }
+  .event:hover { box-shadow:0 0 0 2px var(--brand-tint); }
+  .event.unread { box-shadow:inset 4px 0 0 var(--brand); }
+  .event .badge { width:38px; height:38px; flex:none; border-width:2.5px; }
+  .event .t { font-weight:800; line-height:1.2; }
+  .event .m { font-size:12px; color:var(--muted); margin-top:2px; }
+  .pill { display:inline-block; font-size:11px; font-weight:800; padding:1px 8px; border-radius:999px; margin-left:6px; background:var(--brand-tint); color:var(--brand-strong); }
+  .pill.ended { background:var(--line); color:var(--muted); }
+  .empty { text-align:center; color:var(--muted); padding:28px 16px; font-weight:600; }
+  #toasts { position:absolute; z-index:1100; top:16px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; }
+  .toast { pointer-events:auto; display:flex; align-items:center; gap:10px; padding:8px 16px 8px 8px; border-radius:999px; background:var(--card); color:var(--text);
+    box-shadow:var(--shadow); font-weight:700; cursor:pointer; animation:toast-in .25s ease-out; max-width:92vw; }
+  .toast .badge { width:34px; height:34px; flex:none; }
+  @keyframes toast-in { from { opacity:0; transform:translateY(-12px); } }
+  @media (max-width:700px) {
+    #drawer { top:auto; left:0; right:0; bottom:0; width:auto; max-width:none; height:60%; }
+    body.drawer-open .leaflet-right { margin-right:0; } body.drawer-open #sidebar { display:none; }
+  }
+  @media (max-width:700px) {
+    #sidebar { top:auto; left:0; right:0; bottom:0; width:auto; max-width:none; height:50%; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <header class="brand">
+      <span class="logo" data-icon="map-pin" data-size="22"></span>
+      <div class="grow"><h1>Mapa CCTV + Waze</h1><p>Cámaras y tráfico en vivo</p></div>
+      <button class="icon-btn" id="togglePanel" title="Ocultar panel" data-icon="chevron-left" data-size="22"></button>
+    </header>
+
+    <div class="search"><span data-icon="search" data-size="18"></span>
+      <input type="search" id="searchBox" placeholder="Buscar cámaras por nombre…"></div>
+
+    <section class="card" style="padding:6px 14px">
+      <label class="switch-row"><span>Cámaras <span class="count-pill" id="countKml"></span></span><span class="switch"><input type="checkbox" id="showKml"><span></span></span></label>
+      <label class="switch-row"><span>Waze <span class="count-pill" id="countWaze"></span></span><span class="switch"><input type="checkbox" id="showWaze"><span></span></span></label>
+      <label class="switch-row"><span>Buses con cámara <span class="count-pill" id="countBusCamera"></span></span><span class="switch"><input type="checkbox" id="showBusCamera"><span></span></span></label>
+      <label class="switch-row"><span>Todos los buses <span class="count-pill" id="countBusAll"></span></span><span class="switch"><input type="checkbox" id="showBusAll"><span></span></span></label>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span class="ti" data-icon="bus" data-size="16"></span>Buses Montevideo</div>
+      <div class="status" id="busStatus">Apagado</div>
+      <div class="hint" id="busCountdown"></div>
+      <div class="hint">Se actualiza cada 10 s solo mientras esta pestaña está visible, y se apaga sola a los 40 s para cuidar la cuota. Con cámara: los 259 coches de la lista CGM (en verde azulado con cámara). Los demás se ven en gris con "Todos los buses".</div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span class="ti" data-icon="siren" data-size="16"></span>Waze</div>
+      <div class="status" id="wazeStatus">Sin datos</div>
+      <div class="row">
+        <button class="btn" id="refreshWaze"><span data-icon="refresh-cw" data-size="16"></span>Actualizar</button>
+        <select id="wazeInterval" title="Actualización automática"></select>
+      </div>
+      <label class="btn secondary mt" for="wazeFile" style="margin-bottom:0"><span data-icon="upload" data-size="16"></span>Cargar JSON
+        <input type="file" id="wazeFile" accept=".json"></label>
+      <div class="row mt">
+        <label>Antigüedad máx.<select id="maxAge"></select></label>
+        <label>Confiabilidad mín.<select id="minRel"></select></label>
+      </div>
+      <div id="wazeLayers" class="mt"></div>
+      <div id="wazeTypes"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span class="ti" data-icon="layers" data-size="16"></span>Vista</div>
+      <label>Mapa base<select id="baseMap"></select></label>
+      <div class="row mt">
+        <button class="btn secondary" id="fitBtn"><span data-icon="maximize" data-size="16"></span>Ajustar</button>
+        <button class="btn secondary" id="exportBtn"><span data-icon="download" data-size="16"></span>GeoJSON</button>
+      </div>
+    </section>
+
+    <details class="card" id="sourcesPanel">
+      <summary><span class="ti card-title" style="margin:0"><span class="ti" data-icon="settings" data-size="16"></span></span>Configuración de fuentes</summary>
+      <label class="mt">URL Waze <input type="text" id="wazeUrl"></label>
+      <label>URL KML (My Maps) <input type="text" id="kmlUrl"></label>
+      <label>Proxy CORS propio (opcional), use {url}
+        <input type="text" id="proxyUrl" placeholder="https://mi-worker.workers.dev/?url={url}"></label>
+      <div class="row mt">
+        <button class="btn" id="saveSources">Guardar</button>
+        <button class="btn secondary" id="resetAll">Restablecer todo</button>
+      </div>
+      <div class="hint">Los navegadores bloquean (CORS) estas URLs. Se intenta directo, luego su proxy, luego proxies públicos. Un proxy propio es lo más seguro: la URL de Waze incluye su token.</div>
+    </details>
+
+    <section class="card">
+      <button class="btn secondary" id="refreshKml" style="width:100%"><span data-icon="cctv" data-size="16"></span>Actualizar My Maps</button>
+      <div class="status" id="kmlStatus" style="margin:8px 0 0">Sin datos</div>
+    </section>
+  </aside>
+  <button class="icon-btn" id="bellBtn" title="Alertas"><span data-icon="bell" data-size="22"></span><span class="dot" id="bellBadge" hidden>0</span></button>
+  <aside id="drawer">
+    <header class="brand">
+      <span class="logo" data-icon="bell" data-size="22"></span>
+      <div class="grow"><h1>Alertas</h1><p>Accidentes y vehículos detenidos</p></div>
+      <button class="icon-btn" id="closeDrawer" title="Cerrar" data-icon="x" data-size="22"></button>
+    </header>
+    <section class="card">
+      <div class="card-title"><span class="ti" data-icon="sliders-horizontal" data-size="16"></span>Seguir y avisar</div>
+      <label class="switch-row">Accidentes <span class="switch"><input type="checkbox" id="watchAccident"><span></span></span></label>
+      <label class="switch-row">Vehículos detenidos <span class="switch"><input type="checkbox" id="watchStopped"><span></span></span></label>
+      <label class="switch-row">Sonido <span class="switch"><input type="checkbox" id="notifySound"><span></span></span></label>
+      <label class="switch-row">Aviso del navegador <span class="switch"><input type="checkbox" id="notifyBrowser"><span></span></span></label>
+    </section>
+    <div class="tabs"><button data-tab="active" class="on">Activos <span id="tabActiveCount"></span></button><button data-tab="history">Historial <span id="tabHistoryCount"></span></button></div>
+    <div id="eventList"></div>
+    <div class="row mt" style="margin:12px 12px 0"><button class="btn secondary" id="clearHistory"><span data-icon="trash-2" data-size="16"></span>Borrar historial</button></div>
+  </aside>
+  <div id="toasts"></div>
+  <button class="btn" id="ttBtn"><span data-icon="clock" data-size="16"></span>Tiempos de viaje</button>
+  <section id="ttPanel" hidden>
+    <header class="tt-head">
+      <div class="tt-title"><span class="ti card-title" style="margin:0"><span class="ti" data-icon="clock" data-size="16"></span></span>Tiempos de viaje · Strength (mm:ss) cada 15 min
+        <span class="grow" style="flex:1"></span><button class="icon-btn" id="ttClose" title="Cerrar" data-icon="x" data-size="20"></button></div>
+      <div class="tt-controls">
+        <button class="icon-btn" id="ttPrev" title="Día anterior" data-icon="chevron-left" data-size="20"></button>
+        <input type="date" id="ttDay">
+        <button class="icon-btn" id="ttNext" title="Día siguiente" data-icon="chevron-right" data-size="20"></button>
+        <button class="btn secondary" id="ttToday">Hoy</button>
+        <label>Desde <select id="ttFrom"></select></label>
+        <label>Hasta <select id="ttTo"></select></label>
+        <span class="grow"></span>
+        <button class="btn secondary" id="ttRefresh"><span data-icon="refresh-cw" data-size="16"></span>Actualizar</button>
+        <button class="btn" id="ttCopy"><span data-icon="copy" data-size="16"></span>Copiar tabla</button>
+      </div>
+      <div class="status" id="ttStatus" style="margin:6px 0 4px"></div>
+    </header>
+    <div class="tt-scroll"><table id="ttTable"></table></div>
+  </section>
+  <button class="icon-btn" id="openPanel" title="Mostrar panel" data-icon="layers" data-size="22"></button>
+    <div id="map"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+"use strict";
+
+// Icons: Lucide (ISC license, https://lucide.dev), plus one custom traffic-light glyph.
+const ICON_PATHS = {"cctv": "<path d=\"M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97\" /> <path d=\"M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z\" /> <path d=\"M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15\" /> <path d=\"M2 21v-4\" /> <path d=\"M7 9h.01\" />", "construction": "<rect x=\"2\" y=\"6\" width=\"20\" height=\"8\" rx=\"1\" /> <path d=\"M17 14v7\" /> <path d=\"M7 14v7\" /> <path d=\"M17 3v3\" /> <path d=\"M7 3v3\" /> <path d=\"M10 14 2.3 6.3\" /> <path d=\"m14 6 7.7 7.7\" /> <path d=\"m8 6 8 8\" />", "ban": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m4.9 4.9 14.2 14.2\" />", "octagon-x": "<path d=\"m15 9-6 6\" /> <path d=\"M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z\" /> <path d=\"m9 9 6 6\" />", "triangle-alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /> <path d=\"M12 9v4\" /> <path d=\"M12 17h.01\" />", "car-front": "<path d=\"m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8\" /> <path d=\"M7 14h.01\" /> <path d=\"M17 14h.01\" /> <rect width=\"18\" height=\"8\" x=\"3\" y=\"10\" rx=\"2\" /> <path d=\"M5 18v2\" /> <path d=\"M19 18v2\" />", "siren": "<path d=\"M7 18v-6a5 5 0 1 1 10 0v6\" /> <path d=\"M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z\" /> <path d=\"M21 12h1\" /> <path d=\"M18.5 4.5 18 5\" /> <path d=\"M2 12h1\" /> <path d=\"M12 2v1\" /> <path d=\"m4.929 4.929.707.707\" /> <path d=\"M12 12v6\" />", "turtle": "<path d=\"m12 10 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a8 8 0 1 0-16 0v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3l2-4h4Z\" /> <path d=\"M4.82 7.9 8 10\" /> <path d=\"M15.18 7.9 12 10\" /> <path d=\"M16.93 10H20a2 2 0 0 1 0 4H2\" />", "gauge": "<path d=\"m12 14 4-4\" /> <path d=\"M3.34 19a10 10 0 1 1 17.32 0\" />", "cloud-rain": "<path d=\"M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242\" /> <path d=\"M16 14v6\" /> <path d=\"M8 14v6\" /> <path d=\"M12 16v6\" />", "circle-help": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\" /> <path d=\"M12 17h.01\" />", "circle-dashed": "<path d=\"M10.1 2.182a10 10 0 0 1 3.8 0\" /> <path d=\"M13.9 21.818a10 10 0 0 1-3.8 0\" /> <path d=\"M17.609 3.721a10 10 0 0 1 2.69 2.7\" /> <path d=\"M2.182 13.9a10 10 0 0 1 0-3.8\" /> <path d=\"M20.279 17.609a10 10 0 0 1-2.7 2.69\" /> <path d=\"M21.818 10.1a10 10 0 0 1 0 3.8\" /> <path d=\"M3.721 6.391a10 10 0 0 1 2.7-2.69\" /> <path d=\"M6.391 20.279a10 10 0 0 1-2.69-2.7\" />", "route": "<circle cx=\"6\" cy=\"19\" r=\"3\" /> <path d=\"M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15\" /> <circle cx=\"18\" cy=\"5\" r=\"3\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\" /> <path d=\"m21 21-4.3-4.3\" />", "layers": "<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" />", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <polyline points=\"7 10 12 15 17 10\" /> <line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\" />", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <polyline points=\"17 8 12 3 7 8\" /> <line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\" />", "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "maximize": "<path d=\"M8 3H5a2 2 0 0 0-2 2v3\" /> <path d=\"M21 8V5a2 2 0 0 0-2-2h-3\" /> <path d=\"M3 16v3a2 2 0 0 0 2 2h3\" /> <path d=\"M16 21h3a2 2 0 0 0 2-2v-3\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" />", "map-pin": "<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />", "sliders-horizontal": "<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\" /> <line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\" /> <line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\" /> <line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\" /> <line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\" /> <line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\" /> <line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\" /> <line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\" /> <line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\" />", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <polyline points=\"12 6 12 12 16 14\" />", "radio": "<path d=\"M4.9 19.1C1 15.2 1 8.8 4.9 4.9\" /> <path d=\"M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5\" /> <circle cx=\"12\" cy=\"12\" r=\"2\" /> <path d=\"M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5\" /> <path d=\"M19.1 4.9C23 8.8 23 15.1 19.1 19\" />", "traffic-light": "<rect x=\"8\" y=\"2\" width=\"8\" height=\"20\" rx=\"3\"/><circle cx=\"12\" cy=\"7\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>"};
+Object.assign(ICON_PATHS, {"bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /> <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "car": "<path d=\"M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2\" /> <circle cx=\"7\" cy=\"17\" r=\"2\" /> <path d=\"M9 17h6\" /> <circle cx=\"17\" cy=\"17\" r=\"2\" />", "locate-fixed": "<line x1=\"2\" x2=\"5\" y1=\"12\" y2=\"12\" /> <line x1=\"19\" x2=\"22\" y1=\"12\" y2=\"12\" /> <line x1=\"12\" x2=\"12\" y1=\"2\" y2=\"5\" /> <line x1=\"12\" x2=\"12\" y1=\"19\" y2=\"22\" /> <circle cx=\"12\" cy=\"12\" r=\"7\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "trash-2": "<path d=\"M3 6h18\" /> <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /> <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /> <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /> <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />"});
+Object.assign(ICON_PATHS, {"copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />"});
+Object.assign(ICON_PATHS, {"bus": "<path d=\"M8 6v6\" /> <path d=\"M15 6v6\" /> <path d=\"M2 12h19.6\" /> <path d=\"M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3\" /> <circle cx=\"7\" cy=\"18\" r=\"2\" /> <path d=\"M9 18h5\" /> <circle cx=\"16\" cy=\"18\" r=\"2\" />"});
+Object.assign(ICON_PATHS, {"chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "calendar": "<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" />"});
+function icon(name, size = 18) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ICON_PATHS["circle-help"]}</svg>`;
+}
+
+
+// ---------------------------------------------------------------------------
+// Default configuration. Everything here can be changed from the sidebar.
+// ---------------------------------------------------------------------------
+// When served over http(s) (e.g. Vercel) the real URLs stay on the server, in the
+// WAZE_URL / KML_URL environment variables, and the page only calls /api/proxy.
+const USE_SERVER_SOURCES = location.protocol.startsWith("http");
+// Paste your Apps Script web app URL here (ends in /exec) to use Google instead of Vercel.
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3aQe_cgGg_FW6R0NpP5Lf-y9cFFsrs9sGrQZC-koSa0w9U3Bme3osiyXZORSZiGqH/exec";
+const API_BASE = APPS_SCRIPT_URL || "/api/proxy";
+const SERVER_SOURCE_PATHS = { waze: API_BASE + "?src=waze", kml: API_BASE + "?src=kml", bus: API_BASE + "?src=bus", tt: API_BASE + "?src=tt" };
+const DEFAULT_SOURCES = { wazeUrl: "", kmlUrl: "", proxyUrl: "" };
+const PUBLIC_PROXIES = [
+  "https://corsproxy.io/?url={url}",
+  "https://api.allorigins.win/raw?url={url}"
+];
+const INTERVAL_OPTIONS = [["0", "Apagado"], ["30", "30 s"], ["60", "1 min"], ["300", "5 min"], ["900", "15 min"]];
+const BASE_MAPS = {
+  // All of these work without an API key (fair-use limits apply; fine for a personal map).
+  "OpenStreetMap": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap", ""],
+  "Oscuro (OSM invertido)": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap", "dark-tiles"],
+  "Humanitario (OSM)": ["https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", "© OpenStreetMap, HOT", ""],
+  "Topográfico": ["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", "© OpenTopoMap", ""],
+  "Satélite (Esri)": ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "© Esri", ""]
+};
+// [icon name, color, label]
+const WAZE_ALERT_STYLES = {
+  ACCIDENT: ["car-front", "#f2545b", "Accidente"], JAM: ["turtle", "#ff8a3d", "Tráfico"],
+  HAZARD: ["triangle-alert", "#f5a524", "Peligro"], ROAD_CLOSED: ["octagon-x", "#b42318", "Vía cerrada"],
+  WEATHERHAZARD: ["cloud-rain", "#2db3e6", "Clima"], POLICE: ["siren", "#2f6bff", "Policía"], MISC: ["circle-help", "#7a8699", "Otro"]
+};
+// [icon name, label] — more specific than the alert type
+const WAZE_SUBTYPE_STYLES = {
+  HAZARD_ON_ROAD_POT_HOLE: ["circle-dashed", "Bache"], HAZARD_ON_ROAD_CONSTRUCTION: ["construction", "Obras"],
+  HAZARD_ON_ROAD_LANE_CLOSED: ["ban", "Carril cerrado"], HAZARD_ON_ROAD_TRAFFIC_LIGHT_FAULT: ["traffic-light", "Semáforo con falla"],
+  HAZARD_ON_ROAD: ["triangle-alert", "Peligro en la vía"],
+  HAZARD_ON_ROAD_CAR_STOPPED: ["car", "Vehículo detenido"], HAZARD_ON_SHOULDER_CAR_STOPPED: ["car", "Vehículo detenido en banquina"], ACCIDENT_MAJOR: ["car-front", "Accidente grave"], ACCIDENT_MINOR: ["car-front", "Accidente leve"]
+};
+const STOPPED_SUBTYPES = ["HAZARD_ON_ROAD_CAR_STOPPED", "HAZARD_ON_SHOULDER_CAR_STOPPED"];
+// Visual hierarchy: crashes and stopped vehicles > other Waze reports > cameras.
+const PRIORITY_COLORS = { accident: "#e5252f", stopped: "#ea580c" };
+const JAM_LEVEL_COLORS = ["#16a34a", "#84cc16", "#eab308", "#f97316", "#dc2626", "#7f1d1d"];
+const DEFAULT_KML_COLOR = "#14a9e6";
+const DEFAULT_CAMERA_COLOR = "#3d5a73";   // muted slate: cameras are context, Waze is the focus
+const defaultLayerColor = (layerId) => (layerId.startsWith("kml:") ? DEFAULT_CAMERA_COLOR : DEFAULT_KML_COLOR);
+
+// ---------------------------------------------------------------------------
+// Persistent settings (localStorage, guarded because it can be unavailable).
+// ---------------------------------------------------------------------------
+const STORAGE_KEY = "mapa-cctv-waze-v1";
+function loadSettings() {
+  const fresh = { sources: { ...DEFAULT_SOURCES }, layers: {}, hiddenAlertTypes: [], baseMap: "OpenStreetMap",
+                  wazeInterval: "60", view: null, maxAgeHours: 0, minReliability: 0,
+                  showSource: { kml: true, waze: true }, showBuses: { all: false, camera: false }, watch: { accident: true, stopped: true }, notifySound: false, notifyBrowser: false, historySeeded: false };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved) return { ...fresh, ...saved, sources: { ...fresh.sources, ...saved.sources } };
+  } catch (error) { /* ignore */ }
+  return fresh;
+}
+const settings = loadSettings();
+settings.showBuses = { all: false, camera: false };   // buses always start off: they are switched on deliberately and expire
+function saveSettings() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (error) { /* ignore */ }
+}
+const KML_LAYER_DEFAULTS = { visible: true, color: null, size: 5 };
+function layerSetting(layerId) {
+  if (layerId.startsWith("kml:")) return KML_LAYER_DEFAULTS;   // no per-layer controls for My Maps
+  return settings.layers[layerId] || (settings.layers[layerId] = { visible: true, color: null, size: layerId.startsWith("kml:") ? 5 : 8 });
+}
+
+// ---------------------------------------------------------------------------
+// Data model. Every feature, from either source, is normalised to:
+// { layerId, source, kind: "point"|"line"|"polygon", name, html, coords, color, icon, extra }
+// ---------------------------------------------------------------------------
+const featuresBySource = { kml: [], waze: [] };
+const layerNames = {};   // layerId -> display name
+
+const map = L.map("map", { preferCanvas: true, zoomControl: false }).setView([-34.9, -56.16], 11);
+L.control.zoom({ position: "bottomright" }).addTo(map);
+let baseTileLayer = null;
+const dataGroup = L.layerGroup().addTo(map);
+
+function setBaseMap(name) {
+  if (!BASE_MAPS[name]) name = "OpenStreetMap";   // also migrates old saved choices
+  const [url, attribution, className] = BASE_MAPS[name];
+  if (baseTileLayer) map.removeLayer(baseTileLayer);
+  baseTileLayer = L.tileLayer(url, { attribution, maxZoom: 19, className }).addTo(map);
+  settings.baseMap = name; saveSettings();
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+const el = (id) => document.getElementById(id);
+function escapeHtml(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// Removes scripts and event handlers from HTML that comes from KML descriptions.
+function sanitizeHtml(html) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  template.content.querySelectorAll("script,iframe,object,embed,style,link,meta,form").forEach((node) => node.remove());
+  template.content.querySelectorAll("*").forEach((node) => {
+    [...node.attributes].forEach((attribute) => {
+      const name = attribute.name.toLowerCase(), value = attribute.value.trim().toLowerCase();
+      if (name.startsWith("on") || ((name === "href" || name === "src") && value.startsWith("javascript:"))) node.removeAttribute(attribute.name);
+    });
+    if (node.tagName === "A") { node.target = "_blank"; node.rel = "noopener noreferrer"; }
+  });
+  return template.innerHTML;
+}
+// KML colours are aabbggrr hex; convert to #rrggbb.
+function kmlColorToCss(kmlColor) {
+  if (!kmlColor || kmlColor.length < 8) return null;
+  const c = kmlColor.trim();
+  const css = "#" + c.slice(6, 8) + c.slice(4, 6) + c.slice(2, 4);
+  return css === "#ffffff" ? null : css;   // white means "no tint" in My Maps; it would hide the white icon
+}
+function setStatus(id, message, isError) {
+  const node = el(id); node.textContent = message;
+  node.classList.toggle("err", !!isError);
+  node.classList.toggle("ok", !isError && !message.startsWith("Cargando") && message !== "Sin datos" && !message.startsWith("Apagado"));
+}
+const timeNow = () => new Date().toLocaleTimeString();
+
+// ---------------------------------------------------------------------------
+// Network: try direct first, then user proxy, then public proxies.
+// ---------------------------------------------------------------------------
+async function fetchBytes(url, serverSourceName, extraQuery = "") {
+  // Server mode: one same-origin call, no fallbacks, so nothing sensitive leaves the site.
+  if (USE_SERVER_SOURCES) url = SERVER_SOURCE_PATHS[serverSourceName] + extraQuery;
+  const attempts = [url];
+  const templates = USE_SERVER_SOURCES ? [] : [settings.sources.proxyUrl, ...PUBLIC_PROXIES].filter(Boolean);
+  templates.forEach((template) => attempts.push(template.replace("{url}", encodeURIComponent(url))));
+  let lastError = null;
+  for (const attemptUrl of attempts) {
+    try {
+      const response = await fetch(attemptUrl, { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength === 0) throw new Error("respuesta vacía");
+      return { bytes, via: attemptUrl === url ? (USE_SERVER_SOURCES ? "servidor" : "directo") : new URL(attemptUrl).host };
+    } catch (error) { lastError = error; }
+  }
+  throw lastError || new Error("sin conexión");
+}
+
+// ---------------------------------------------------------------------------
+// KML / KMZ parsing (folders become layers; Google My Maps layers are folders)
+// ---------------------------------------------------------------------------
+async function kmlBytesToText(bytes) {
+  const header = new Uint8Array(bytes.slice(0, 2));
+  if (header[0] === 0x50 && header[1] === 0x4b) {           // "PK" => KMZ (zip)
+    const zip = await JSZip.loadAsync(bytes);
+    const kmlName = Object.keys(zip.files).find((name) => name.toLowerCase().endsWith(".kml"));
+    if (!kmlName) throw new Error("KMZ sin archivo .kml");
+    return zip.files[kmlName].async("string");
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+function parseCoordinates(text) {
+  return (text || "").trim().split(/\s+/).map((triple) => {
+    const [lng, lat] = triple.split(",").map(Number);
+    return [lat, lng];
+  }).filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+}
+function parseKml(kmlText) {
+  const xml = new DOMParser().parseFromString(kmlText, "text/xml");
+  if (xml.querySelector("parsererror")) throw new Error("KML inválido");
+  const childText = (node, tag) => {
+    const child = [...node.children].find((c) => c.localName === tag);
+    return child ? child.textContent : "";
+  };
+  // Resolve style colours (including StyleMap "normal" pair).
+  const styleColors = {};
+  xml.querySelectorAll("Style").forEach((style) => {
+    const id = style.getAttribute("id"); if (!id) return;
+    const color = style.querySelector("IconStyle > color, LineStyle > color, PolyStyle > color");
+    styleColors["#" + id] = kmlColorToCss(color && color.textContent);
+  });
+  xml.querySelectorAll("StyleMap").forEach((styleMap) => {
+    const id = styleMap.getAttribute("id"); if (!id) return;
+    const normal = [...styleMap.querySelectorAll("Pair")].find((pair) => childText(pair, "key") === "normal");
+    if (normal) styleColors["#" + id] = styleColors[childText(normal, "styleUrl").trim()] || null;
+  });
+
+  const features = [];
+  const walk = (node, layerName) => {
+    [...node.children].forEach((child) => {
+      if (child.localName === "Folder") walk(child, childText(child, "name") || "Capa");
+      else if (child.localName === "Document") walk(child, layerName);
+      else if (child.localName === "Placemark") collectPlacemark(child, layerName);
+    });
+  };
+  const collectPlacemark = (placemark, layerName) => {
+    const name = childText(placemark, "name") || "(sin nombre)";
+    const description = childText(placemark, "description");
+    const color = styleColors[childText(placemark, "styleUrl").trim()] || null;
+    const layerId = "kml:" + layerName;
+    layerNames[layerId] = layerName;
+    const base = { layerId, source: "kml", name, color, extra: {}, html: description ? sanitizeHtml(description) : "" };
+    placemark.querySelectorAll("ExtendedData Data").forEach((data) => {
+      const value = data.querySelector("value");
+      if (value && value.textContent.trim()) base.extra[data.getAttribute("name")] = value.textContent.trim();
+    });
+    placemark.querySelectorAll("Point").forEach((point) => {
+      const [coord] = parseCoordinates(childText(point, "coordinates"));
+      if (coord) features.push({ ...base, kind: "point", coords: coord });
+    });
+    placemark.querySelectorAll("LineString").forEach((line) => {
+      const coords = parseCoordinates(childText(line, "coordinates"));
+      if (coords.length > 1) features.push({ ...base, kind: "line", coords });
+    });
+    placemark.querySelectorAll("Polygon").forEach((polygon) => {
+      const rings = [...polygon.querySelectorAll("coordinates")].map((c) => parseCoordinates(c.textContent));
+      if (rings.length) features.push({ ...base, kind: "polygon", coords: rings });
+    });
+  };
+  walk(xml.documentElement, "Capa");
+  return features;
+}
+
+// ---------------------------------------------------------------------------
+// Waze parsing (partner feed JSON: alerts, jams, irregularities)
+// ---------------------------------------------------------------------------
+function parseWaze(data) {
+  const features = [];
+  const asLatLngLine = (line) => (line || []).map((p) => [p.y, p.x]).filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+  const fieldsTable = (rows) => "<table>" + rows.filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .map(([k, v]) => `<tr><td><b>${escapeHtml(k)}</b></td><td>${escapeHtml(v)}</td></tr>`).join("") + "</table>";
+  const published = (millis) => millis ? new Date(Number(millis)).toLocaleString() : "";
+  layerNames["waze:alerts"] = "Alertas Waze";
+  layerNames["waze:jams"] = "Congestión Waze";
+  layerNames["waze:irregularities"] = "Irregularidades Waze";
+
+  (data.alerts || []).forEach((alert) => {
+    const lat = alert.location && alert.location.y, lng = alert.location && alert.location.x;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const type = alert.type || "MISC";
+    const style = WAZE_ALERT_STYLES[type] || WAZE_ALERT_STYLES.MISC;
+    const subtypeStyle = WAZE_SUBTYPE_STYLES[alert.subtype];
+    const alertLabel = subtypeStyle ? subtypeStyle[1] : style[2] + (alert.subtype ? " · " + alert.subtype.replace(/_/g, " ").toLowerCase() : "");
+    features.push({
+      layerId: "waze:alerts", source: "waze", kind: "point", coords: [lat, lng],
+      alertType: type + "|" + (alert.subtype || ""), alertLabel,
+      uuid: alert.uuid, street: alert.street || "", city: alert.city || "", description: alert.reportDescription || "",
+      eventKind: type === "ACCIDENT" ? "accident" : STOPPED_SUBTYPES.includes(alert.subtype) ? "stopped" : null, pubMillis: Number(alert.pubMillis) || 0, reliability: Number(alert.reliability) || 0,
+      name: [alertLabel, alert.street || alert.reportDescription].filter(Boolean).join(" · "),
+      color: PRIORITY_COLORS[type === "ACCIDENT" ? "accident" : STOPPED_SUBTYPES.includes(alert.subtype) ? "stopped" : ""] || style[1],
+      icon: subtypeStyle ? subtypeStyle[0] : style[0], extra: {},
+      html: fieldsTable([["Tipo", type], ["Subtipo", alert.subtype], ["Calle", alert.street], ["Ciudad", alert.city],
+        ["Confiabilidad", alert.reliability], ["Calificación", alert.reportRating], ["Confianza", alert.confidence], ["👍", alert.nThumbsUp],
+        ["Descripción", alert.reportDescription], ["Publicado", published(alert.pubMillis)]])
+    });
+  });
+  (data.jams || []).forEach((jam) => {
+    const coords = asLatLngLine(jam.line);
+    if (coords.length < 2) return;
+    const level = Math.min(5, Math.max(0, Number(jam.level) || 0));
+    features.push({
+      layerId: "waze:jams", source: "waze", kind: "line", coords, color: JAM_LEVEL_COLORS[level], extra: {},
+      name: "Congestión · " + (jam.street || "sin calle"),
+      html: fieldsTable([["Calle", jam.street], ["Ciudad", jam.city], ["Nivel", level], ["Velocidad km/h", jam.speedKMH && Math.round(jam.speedKMH)],
+        ["Largo m", jam.length], ["Retraso s", jam.delay], ["Publicado", published(jam.pubMillis)]])
+    });
+  });
+  (data.irregularities || []).forEach((item) => {
+    const coords = asLatLngLine(item.line);
+    if (coords.length < 2) return;
+    features.push({
+      layerId: "waze:irregularities", source: "waze", kind: "line", coords, color: "#9333ea", extra: {},
+      name: "Irregularidad · " + (item.street || item.detectionDateMillis || ""),
+      html: fieldsTable([["Calle", item.street], ["Ciudad", item.city], ["Severidad", item.severity],
+        ["Velocidad km/h", item.speed && Math.round(item.speed)], ["Alertas", item.alertsCount]])
+    });
+  });
+  return features;
+}
+
+// ---------------------------------------------------------------------------
+// Rendering: rebuild all Leaflet layers from the normalised features.
+// ---------------------------------------------------------------------------
+function featurePassesFilters(feature) {
+  if (!settings.showSource[feature.source]) return false;   // master switches
+  if (!layerSetting(feature.layerId).visible) return false;
+  if (feature.alertType) {
+    if (settings.hiddenAlertTypes.includes(feature.alertType)) return false;
+    if (settings.maxAgeHours > 0 && Date.now() - feature.pubMillis > settings.maxAgeHours * 3600000) return false;
+    if (feature.reliability < settings.minReliability) return false;
+  }
+  const query = el("searchBox").value.trim().toLowerCase();
+  if (query && feature.source === "kml") {
+    const haystack = (feature.name + " " + Object.values(feature.extra).join(" ")).toLowerCase();
+    return haystack.includes(query);
+  }
+  return true;
+}
+function popupContent(feature, iconName, color) {
+  const extras = Object.entries(feature.extra).map(([k, v]) => `<div><b>${escapeHtml(k)}:</b> ${escapeHtml(v)}</div>`).join("");
+  return `<div class="pop-head"><span class="badge" style="background:${color}">${icon(iconName, 16)}</span><b>${escapeHtml(feature.name)}</b></div>` +
+         `<div class="popup-desc">${feature.html || ""}${extras}</div>` +
+         (feature.source === "kml" && feature.kind === "point"
+           ? `<button class="copy-btn" data-copy="${escapeHtml(feature.name)}">${icon("copy", 14)}Copiar nombre</button>` : "");
+}
+function pinMarker(coords, iconName, color, size, zIndexOffset = 0, iconScale = 0.52, extraClass = "") {
+  return L.marker(coords, { zIndexOffset, icon: L.divIcon({ className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+    html: `<div class="pin ${extraClass}" style="--pin:${color};width:${size}px;height:${size}px">${icon(iconName, Math.round(size * iconScale))}</div>` }) });
+}
+function renderFeature(feature) {
+  const layerConfig = layerSetting(feature.layerId);
+  const isCamera = feature.source === "kml" && feature.kind === "point";
+  const color = layerConfig.color || (isCamera ? DEFAULT_CAMERA_COLOR : feature.color) || DEFAULT_KML_COLOR;
+  const iconName = feature.icon || (feature.kind === "point" ? "cctv" : "route");
+  let leafletLayer;
+  if (isCamera) leafletLayer = pinMarker(feature.coords, iconName, color, 12 + layerConfig.size * 1.4, 0, 0.6);       // small, drawn underneath
+  else if (feature.kind === "point" && feature.eventKind) leafletLayer = pinMarker(feature.coords, iconName, color, 22 + layerConfig.size * 1.9, 3000, 0.56, "priority");   // crashes / stopped: biggest, pulsing, always on top
+  else if (feature.kind === "point") leafletLayer = pinMarker(feature.coords, iconName, color, 14 + layerConfig.size * 1.3, 1000);   // other Waze reports
+  else if (feature.kind === "line") leafletLayer = L.polyline(feature.coords, { color, weight: Math.max(3, layerConfig.size / 2), opacity: 0.85, lineCap: "round" });
+  else leafletLayer = L.polygon(feature.coords, { color, weight: 2, fillOpacity: 0.25 });
+  leafletLayer.bindPopup(popupContent(feature, iconName, color), { maxWidth: 300 });
+  leafletLayer.bindTooltip(feature.name, { sticky: true });
+  return leafletLayer;
+}
+function render() {
+  dataGroup.clearLayers();
+  const counts = {};
+  [...featuresBySource.kml, ...featuresBySource.waze].forEach((feature) => {
+    counts[feature.layerId] = (counts[feature.layerId] || 0) + 1;
+    if (featurePassesFilters(feature)) dataGroup.addLayer(renderFeature(feature));
+  });
+  return counts;
+}
+
+// ---------------------------------------------------------------------------
+// Sidebar panels (layer list with visibility, colour and size controls)
+// ---------------------------------------------------------------------------
+function buildLayerPanel(containerId, source) {
+  const container = el(containerId);
+  container.innerHTML = "";
+  const layerIds = [...new Set(featuresBySource[source].map((f) => f.layerId))];
+  layerIds.forEach((layerId) => {
+    const config = layerSetting(layerId);
+    const count = featuresBySource[source].filter((f) => f.layerId === layerId).length;
+    const row = document.createElement("div");
+    row.className = "layer";
+    row.innerHTML = `<label class="switch"><input type="checkbox" ${config.visible ? "checked" : ""}><span></span></label>
+      <span class="name" title="${escapeHtml(layerNames[layerId])}">${escapeHtml(layerNames[layerId])}</span>
+      <span class="count">${count}</span>
+      <input type="range" min="3" max="20" value="${config.size}" title="Tamaño">
+      <input type="color" value="${config.color || defaultLayerColor(layerId)}" title="Color (anula el original)">
+      <button class="icon-btn" title="Restaurar color original">${icon("rotate-ccw", 14)}</button>`;
+    const visibleBox = row.querySelector(".switch input"), sizeSlider = row.querySelector("input[type=range]");
+    const colorPicker = row.querySelector("input[type=color]"), resetButton = row.querySelector("button");
+    visibleBox.onchange = () => { config.visible = visibleBox.checked; saveSettings(); render(); };
+    sizeSlider.oninput = () => { config.size = Number(sizeSlider.value); saveSettings(); render(); };
+    colorPicker.oninput = () => { config.color = colorPicker.value; saveSettings(); render(); };
+    resetButton.onclick = () => { config.color = null; colorPicker.value = defaultLayerColor(layerId); saveSettings(); render(); };
+    container.appendChild(row);
+  });
+}
+function buildAlertTypePanel() {
+  const container = el("wazeTypes");
+  const groups = {};
+  featuresBySource.waze.filter((f) => f.alertType).forEach((f) => {
+    (groups[f.alertType] = groups[f.alertType] || { label: f.alertLabel, icon: f.icon, color: f.color, count: 0 }).count++;
+  });
+  const keys = Object.keys(groups).sort((x, y) => groups[y].count - groups[x].count);
+  container.innerHTML = keys.length ? "<div class='chips-title'>Tipos de alerta</div><div class='chips'></div>" : "";
+  const chips = container.querySelector(".chips");
+  keys.forEach((key) => {
+    const group = groups[key];
+    const chip = document.createElement("label");
+    chip.className = "chip";
+    chip.innerHTML = `<input type="checkbox" ${settings.hiddenAlertTypes.includes(key) ? "" : "checked"}>
+      <span class="badge" style="background:${group.color}">${icon(group.icon, 12)}</span>${escapeHtml(group.label)} <span class="count">${group.count}</span>`;
+    chip.querySelector("input").onchange = (event) => {
+      settings.hiddenAlertTypes = settings.hiddenAlertTypes.filter((t) => t !== key);
+      if (!event.target.checked) settings.hiddenAlertTypes.push(key);
+      saveSettings(); render();
+    };
+    chips.appendChild(chip);
+  });
+}
+function refreshPanels() {
+  el("countKml").textContent = featuresBySource.kml.filter((f) => f.kind === "point").length;
+  el("countWaze").textContent = featuresBySource.waze.length;
+  buildLayerPanel("wazeLayers", "waze");
+  buildAlertTypePanel();
+  render();
+}
+
+// ---------------------------------------------------------------------------
+// Loading data
+// ---------------------------------------------------------------------------
+let hasFitted = false;
+function fitToData() {
+  const points = [];
+  dataGroup.eachLayer((layer) => {
+    if (layer.getLatLng) points.push(layer.getLatLng());
+    else if (layer.getBounds) { const b = layer.getBounds(); points.push(b.getSouthWest(), b.getNorthEast()); }
+  });
+  if (points.length) map.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 16 });
+}
+function afterLoad() {
+  refreshPanels();
+  if (!hasFitted && dataGroup.getLayers().length) { fitToData(); hasFitted = true; }
+}
+async function loadKml() {
+  setStatus("kmlStatus", "Cargando…");
+  try {
+    const { bytes, via } = await fetchBytes(settings.sources.kmlUrl, "kml");
+    featuresBySource.kml = parseKml(await kmlBytesToText(bytes));
+    setStatus("kmlStatus", `${featuresBySource.kml.length} elementos · ${timeNow()} · vía ${via}`);
+    afterLoad();
+  } catch (error) {
+    setStatus("kmlStatus", "No se pudo cargar (" + error.message + "). Use el archivo manual o un proxy.", true);
+  }
+}
+async function loadWaze() {
+  setStatus("wazeStatus", "Cargando…");
+  try {
+    const { bytes, via } = await fetchBytes(settings.sources.wazeUrl, "waze");
+    featuresBySource.waze = parseWaze(JSON.parse(new TextDecoder("utf-8").decode(bytes)));
+    updateEventHistory(featuresBySource.waze);
+    setStatus("wazeStatus", `${featuresBySource.waze.length} elementos · ${timeNow()} · vía ${via}`);
+    afterLoad();
+  } catch (error) {
+    setStatus("wazeStatus", "No se pudo cargar (" + error.message + "). Use el archivo manual o un proxy.", true);
+  }
+}
+
+// Auto-refresh timers
+const timers = {};
+function scheduleRefresh(key, seconds, task) {
+  clearInterval(timers[key]);
+  if (Number(seconds) > 0) timers[key] = setInterval(task, Number(seconds) * 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+function fillSelect(select, options, current) {
+  select.innerHTML = options.map(([value, label]) => `<option value="${escapeHtml(value)}" ${value === current ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+fillSelect(el("wazeInterval"), INTERVAL_OPTIONS, settings.wazeInterval);
+if (!BASE_MAPS[settings.baseMap]) settings.baseMap = "OpenStreetMap";
+fillSelect(el("baseMap"), Object.keys(BASE_MAPS).map((n) => [n, n]), settings.baseMap);
+if (USE_SERVER_SOURCES) el("sourcesPanel").style.display = "none";   // URLs are server-side
+el("wazeUrl").value = settings.sources.wazeUrl;
+el("kmlUrl").value = settings.sources.kmlUrl;
+el("proxyUrl").value = settings.sources.proxyUrl;
+
+fillSelect(el("maxAge"), [["0", "Sin límite"], ["1", "1 h"], ["6", "6 h"], ["24", "24 h"], ["72", "3 días"], ["168", "7 días"]], String(settings.maxAgeHours));
+fillSelect(el("minRel"), [["0", "Todas"], ["5", "≥ 5"], ["7", "≥ 7"], ["9", "≥ 9"]], String(settings.minReliability));
+el("maxAge").onchange = (e) => { settings.maxAgeHours = Number(e.target.value); saveSettings(); render(); };
+el("minRel").onchange = (e) => { settings.minReliability = Number(e.target.value); saveSettings(); render(); };
+el("baseMap").onchange = (e) => setBaseMap(e.target.value);
+el("searchBox").oninput = () => render();
+el("refreshKml").onclick = loadKml;
+el("refreshWaze").onclick = loadWaze;
+el("wazeInterval").onchange = (e) => { settings.wazeInterval = e.target.value; saveSettings(); scheduleRefresh("waze", e.target.value, loadWaze); };
+el("fitBtn").onclick = fitToData;
+el("saveSources").onclick = () => {
+  settings.sources = { wazeUrl: el("wazeUrl").value.trim(), kmlUrl: el("kmlUrl").value.trim(), proxyUrl: el("proxyUrl").value.trim() };
+  saveSettings(); loadKml(); loadWaze();
+};
+el("resetAll").onclick = () => { try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ } location.reload(); };
+el("wazeFile").onchange = async (event) => {
+  const file = event.target.files[0]; if (!file) return;
+  try {
+    featuresBySource.waze = parseWaze(JSON.parse(await file.text()));
+    setStatus("wazeStatus", `${featuresBySource.waze.length} elementos · archivo ${file.name}`);
+    scheduleRefresh("waze", 0); el("wazeInterval").value = "0"; settings.wazeInterval = "0";
+    afterLoad();
+  } catch (error) { setStatus("wazeStatus", "Archivo inválido: " + error.message, true); }
+};
+el("exportBtn").onclick = () => {
+  const geoFeatures = [...featuresBySource.kml, ...featuresBySource.waze].filter(featurePassesFilters).map((f) => {
+    const flip = ([lat, lng]) => [lng, lat];
+    const geometry = f.kind === "point" ? { type: "Point", coordinates: flip(f.coords) }
+      : f.kind === "line" ? { type: "LineString", coordinates: f.coords.map(flip) }
+      : { type: "Polygon", coordinates: f.coords.map((ring) => ring.map(flip)) };
+    return { type: "Feature", geometry, properties: { name: f.name, layer: layerNames[f.layerId], ...f.extra } };
+  });
+  const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features: geoFeatures })], { type: "application/geo+json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob); link.download = "mapa.geojson"; link.click();
+  URL.revokeObjectURL(link.href);
+};
+map.on("moveend", () => { settings.view = [map.getCenter().lat, map.getCenter().lng, map.getZoom()]; saveSettings(); });
+
+// Copy camera names: from a popup button, or all visible cameras at once.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (error) { /* not a secure context: fall back */ }
+  const area = document.createElement("textarea");
+  area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+  document.body.appendChild(area); area.select();
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch (error) { /* ignore */ }
+  area.remove();
+  return copied;
+}
+function flashMessage(text, ok) {
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.innerHTML = `<span class="badge" style="background:${ok ? "#22c55e" : "#ef4444"}">${icon(ok ? "check" : "x", 18)}</span><span>${escapeHtml(text)}</span>`;
+  el("toasts").appendChild(toast);
+  setTimeout(() => toast.remove(), 2500);
+}
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest(".copy-btn");
+  if (!button) return;
+  const ok = await copyText(button.dataset.copy);
+  flashMessage(ok ? `Copiado: ${button.dataset.copy}` : "No se pudo copiar", ok);
+});
+
+// ---------------------------------------------------------------------------
+// Live buses (Intendencia de Montevideo). Markers persist between refreshes and glide to
+// their new position. Buses of the camera companies look different and sit above the rest.
+// Rules: "Todos los buses" shows every bus; "Buses con cámara" shows only the camera companies.
+// ---------------------------------------------------------------------------
+const CAMERA_BUS_COMPANIES = ["CUTCSA", "COETC", "COME", "UCOT"];
+const busGroup = L.layerGroup().addTo(map);
+const busEntries = new Map();   // bus id -> { marker, bus, camera, tweenToken }
+
+function pickLatLng(record) {
+  const location = record.location || record.position || record.geometry || {};
+  if (Array.isArray(location.coordinates)) return [Number(location.coordinates[1]), Number(location.coordinates[0])];   // GeoJSON is [lon, lat]
+  const lat = location.lat ?? location.latitude ?? location.y ?? record.lat ?? record.latitude;
+  const lng = location.lng ?? location.lon ?? location.longitude ?? location.x ?? record.lng ?? record.lon ?? record.longitude;
+  return [Number(lat), Number(lng)];
+}
+// "2026-11-21T20:15:06.000-03" has an offset without minutes, which browsers reject: make it "-03:00".
+function parseBusTime(text) {
+  const millis = Date.parse(String(text || "").replace(/([+-]\d\d)$/, "$1:00"));
+  return Number.isFinite(millis) ? millis : 0;
+}
+const isValidPosition = ([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+// Buses that carry a live camera (CGM list, 259 vehicles). The list shows licence numbers such as CUTCSA-0359 or
+// CUTCSA-BT2013; they match the API's numeric busId (359, 2013). While the list is empty, every bus of the four
+// camera companies counts as a camera bus.
+const CAMERA_BUS_NUMBERS = {"CUTCSA":[1,4,16,18,30,32,33,34,35,37,50,51,55,57,62,64,78,79,83,87,88,95,102,111,115,117,119,125,127,141,142,146,148,149,160,161,168,185,196,199,202,211,214,236,243,246,247,255,261,263,267,277,292,294,297,307,309,312,313,314,331,340,346,348,350,354,359,361,366,395,405,415,418,419,439,461,470,471,475,476,477,481,483,485,499,507,509,523,524,525,528,533,535,538,546,550,554,555,561,563,571,572,575,579,580,581,582,583,588,589,593,594,595,596,598,599,600,603,604,606,607,609,615,616,618,623,624,627,633,635,636,637,639,640,641,643,645,647,650,657,664,687,800,859,862,869,870,892,1047,1048,1049,1050,1051,1052,1053,1054,1095,1097,1098,1104,1107,1108,1109,1110,1111,1114,2010,2013,2016],"COME":[1,3,7,8,16,18,21,28,29,34,37,51,65,98,100,101,103,105,106,107,116,120],"UCOT":[7,12,14,38,41,50,53,58,62,69,72,93,106,107,108,109,111,112,113,114,115,116,117,125,126,127,155,163],"COETC":[7,8,22,46,52,53,55,63,64,70,79,82,92,93,94,174,175,176,184,186,187,190,193,197,199,203,204,205,206,209,255,273,282,284,285,286,287,288,289,293]};
+const CAMERA_BUS_KEYS = new Set(Object.entries(CAMERA_BUS_NUMBERS).flatMap(([company, numbers]) => numbers.map((number) => `${company}-${number}`)));
+function isCameraBus(company, busNumber) {
+  if (CAMERA_BUS_KEYS.size) return CAMERA_BUS_KEYS.has(`${company.toUpperCase()}-${Number(busNumber)}`);
+  return CAMERA_BUS_COMPANIES.some((name) => company.toUpperCase().includes(name));
+}
+function parseBuses(data) {
+  const list = Array.isArray(data) ? data : (data.buses || data.data || data.items || data.results || data.features || []);
+  const newestById = new Map();
+  let invalidPositions = 0;
+  list.forEach((record, index) => {
+    const source = record.properties ? { ...record.properties, location: record.geometry } : record;
+    const coords = pickLatLng(source);
+    if (!isValidPosition(coords)) { invalidPositions++; return; }   // GPS glitches like [0,0] or [-258,-258]
+    const rawCompany = source.company ?? source.companyName ?? source.empresa ?? source.operador ?? source.operator ?? source.agency ?? "";
+    const company = String(typeof rawCompany === "object" && rawCompany ? (rawCompany.name ?? rawCompany.nombre ?? rawCompany.description ?? "") : rawCompany);
+    const busNumber = source.busId ?? source.id ?? source.vehicleId ?? source.identifier ?? index;
+    const bus = {
+      id: `${company.toUpperCase()}-${busNumber}`,   // busId alone repeats across companies
+      busNumber, company, coords,
+      line: String(source.line ?? source.lineName ?? source.lineVariantDescription ?? source.linea ?? ""),
+      origin: String(source.origin ?? ""), destination: String(source.destination ?? source.destino ?? ""),
+      subline: String(source.subline ?? ""), speed: source.speed ?? source.velocidad,
+      time: parseBusTime(source.timestamp ?? source.time ?? source.lastUpdate),
+      camera: isCameraBus(company, busNumber)
+    };
+    const previous = newestById.get(bus.id);
+    if (!previous || bus.time >= previous.time) newestById.set(bus.id, bus);   // a bus can appear twice: keep the newest record
+  });
+  return { buses: [...newestById.values()], rawCount: list.length, invalidPositions, sampleKeys: list[0] ? Object.keys(list[0]) : [] };
+}
+// Direction: the API gives no heading, so it is computed from how a bus moved between updates.
+const busLastSeen = new Map();   // bus id -> { anchor: [lat, lng], heading, time }; survives between sessions (memory only)
+const MIN_MOVE_METERS = 15;      // ignore GPS jitter
+const COMPASS_NAMES = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+const compassLabel = (heading) => `${COMPASS_NAMES[Math.round(heading / 45) % 8]} (${Math.round(heading)}°)`;
+function distanceMeters([lat1, lng1], [lat2, lng2]) {
+  const metersPerDegree = 111320;
+  return Math.hypot((lat2 - lat1) * metersPerDegree, (lng2 - lng1) * metersPerDegree * Math.cos(lat1 * Math.PI / 180));
+}
+function bearingDegrees([lat1, lng1], [lat2, lng2]) {   // 0 = north, clockwise
+  const rad = Math.PI / 180, deltaLng = (lng2 - lng1) * rad;
+  const y = Math.sin(deltaLng) * Math.cos(lat2 * rad);
+  const x = Math.cos(lat1 * rad) * Math.sin(lat2 * rad) - Math.sin(lat1 * rad) * Math.cos(lat2 * rad) * Math.cos(deltaLng);
+  return (Math.atan2(y, x) / rad + 360) % 360;
+}
+function updateBusHeading(bus) {
+  const now = Date.now(), previous = busLastSeen.get(bus.id);
+  let anchor = bus.coords, heading = null;
+  if (previous && now - previous.time < 5 * 60000) {
+    anchor = previous.anchor; heading = previous.heading;
+    if (distanceMeters(previous.anchor, bus.coords) >= MIN_MOVE_METERS) { heading = bearingDegrees(previous.anchor, bus.coords); anchor = bus.coords; }
+  }
+  busLastSeen.set(bus.id, { anchor, heading, time: now });
+  bus.heading = heading;
+}
+function busIcon(bus, angle, known) {
+  const size = bus.camera ? 30 : 20;
+  return L.divIcon({ className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+    html: `<div class="bus ${bus.camera ? "bus-camera" : "bus-other"}">` +
+          `<div class="bus-arrow ${known ? "" : "unknown"}" style="transform:rotate(${angle}deg)">` +
+          `<svg viewBox="0 0 24 24"><path class="head" d="M12 2 L21 21 L12 16.5 L3 21 Z"/><circle class="dot" cx="12" cy="12" r="6"/></svg></div>` +
+          (bus.camera ? `<span class="cam">${icon("cctv", 10)}</span>` : "") + `</div>` });
+}
+// Turns the arrow smoothly by the shortest way round (350° -> 10° is a 20° turn, not 340°).
+function applyBusHeading(entry) {
+  const heading = entry.bus.heading;
+  if (heading === null || heading === undefined) return;
+  const wasKnown = entry.known;
+  entry.angle = wasKnown ? entry.angle + (((heading - entry.angle + 540) % 360) - 180) : heading;
+  entry.known = true;
+  const arrow = entry.marker.getElement() && entry.marker.getElement().querySelector(".bus-arrow");
+  if (!arrow) return entry.marker.setIcon(busIcon(entry.bus, entry.angle, true));   // marker not on the map right now
+  if (!wasKnown) { arrow.style.transition = "none"; arrow.classList.remove("unknown"); arrow.style.transform = `rotate(${entry.angle}deg)`; void arrow.offsetWidth; arrow.style.transition = ""; }
+  else arrow.style.transform = `rotate(${entry.angle}deg)`;
+}
+function busPopup(bus) {
+  const color = bus.camera ? "#0f9d8a" : "#8b98a8";
+  const age = bus.time ? Math.max(0, Math.round((Date.now() - bus.time) / 1000)) : null;
+  const rows = [["Línea", bus.line], ["Recorrido", bus.subline], ["Origen", bus.origin], ["Destino", bus.destination], ["Empresa", bus.company],
+                ["Coche", bus.busNumber], ["Velocidad", bus.speed !== undefined && bus.speed !== null ? Math.round(Number(bus.speed)) + " km/h" : ""],
+                ["Rumbo", bus.heading === null || bus.heading === undefined ? "" : compassLabel(bus.heading)], ["Último dato", age === null ? "" : age < 90 ? `hace ${age} s` : `hace ${Math.round(age / 60)} min`]]
+    .filter(([, value]) => value !== "" && value !== undefined)
+    .map(([label, value]) => `<tr><td><b>${escapeHtml(label)}</b></td><td>${escapeHtml(value)}</td></tr>`).join("");
+  return `<div class="pop-head"><span class="badge" style="background:${color}">${icon("bus", 16)}</span><b>${escapeHtml(bus.line ? "Línea " + bus.line : "Bus " + bus.id)}</b></div>` +
+         `<div class="popup-desc"><table>${rows}</table>${bus.camera ? "<div>📹 Empresa con cámara en vivo</div>" : ""}</div>` +
+         `<button class="copy-btn" data-copy="${escapeHtml(bus.company + " " + bus.busNumber)}">${icon("copy", 14)}Copiar coche</button>`;
+}
+function glideMarker(entry, to) {
+  const from = entry.marker.getLatLng();
+  const token = (entry.tweenToken = (entry.tweenToken || 0) + 1);
+  if (Math.abs(from.lat - to[0]) > 0.01 || Math.abs(from.lng - to[1]) > 0.01) return entry.marker.setLatLng(to);   // big jump: no glide
+  const startTime = performance.now(), duration = 1800;
+  const step = (now) => {
+    if (entry.tweenToken !== token) return;
+    const progress = Math.min(1, (now - startTime) / duration);
+    entry.marker.setLatLng([from.lat + (to[0] - from.lat) * progress, from.lng + (to[1] - from.lng) * progress]);
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function applyBusVisibility() {
+  let cameraCount = 0, allCount = 0;
+  busEntries.forEach((entry) => {
+    allCount++; if (entry.camera) cameraCount++;
+    const visible = settings.showBuses.all || (settings.showBuses.camera && entry.camera);
+    if (visible && !busGroup.hasLayer(entry.marker)) busGroup.addLayer(entry.marker);
+    if (!visible && busGroup.hasLayer(entry.marker)) busGroup.removeLayer(entry.marker);
+  });
+  el("countBusCamera").textContent = cameraCount || ""; el("countBusAll").textContent = allCount || "";
+}
+function updateBuses(buses) {
+  const seen = new Set();
+  buses.forEach((bus) => {
+    seen.add(bus.id);
+    updateBusHeading(bus);
+    let entry = busEntries.get(bus.id);
+    if (!entry) {
+      const known = bus.heading !== null, angle = bus.heading ?? 0;
+      const marker = L.marker(bus.coords, { icon: busIcon(bus, angle, known), zIndexOffset: bus.camera ? 600 : 200 });
+      marker.bindPopup(busPopup(bus), { maxWidth: 280 });
+      marker.bindTooltip(bus.line ? `${bus.line} · ${bus.company}` : bus.company, { sticky: true });
+      entry = { marker, bus, camera: bus.camera, tweenToken: 0, angle, known };
+      busEntries.set(bus.id, entry);
+    } else {
+      entry.bus = bus;
+      entry.marker.getPopup().setContent(busPopup(bus));
+      glideMarker(entry, bus.coords);
+      applyBusHeading(entry);
+    }
+  });
+  busEntries.forEach((entry, id) => {   // buses no longer reported disappear
+    if (!seen.has(id)) { busGroup.removeLayer(entry.marker); busEntries.delete(id); }
+  });
+  if (busLastSeen.size > 3000) { const cutoff = Date.now() - 10 * 60000; busLastSeen.forEach((value, key) => { if (value.time < cutoff) busLastSeen.delete(key); }); }
+  applyBusVisibility();
+}
+async function loadBuses(force) {
+  if (!settings.showBuses.all && !settings.showBuses.camera) return setStatus("busStatus", "Apagado");
+  if (!USE_SERVER_SOURCES) return setStatus("busStatus", "Requiere el servidor (Apps Script o Vercel)", true);
+  if (document.hidden && !force) return;   // save quota while the tab is in the background
+  setStatus("busStatus", "Cargando…");
+  try {
+    const { bytes } = await fetchBytes("", "bus");
+    if (!busesActive()) return;   // the session ended while the request was in flight
+    const text = new TextDecoder("utf-8").decode(bytes);
+    let data;
+    try { data = JSON.parse(text); } catch (error) { throw new Error(text.slice(0, 160) || "respuesta vacía"); }
+    const { buses, rawCount, invalidPositions, sampleKeys } = parseBuses(data);
+    if (rawCount && !buses.length) throw new Error("formato inesperado, campos: " + sampleKeys.join(", "));
+    updateBuses(buses);
+    const cameraCount = buses.filter((bus) => bus.camera).length;
+    const seenIds = new Set(buses.map((bus) => bus.id));
+    const missingFromFeed = [...CAMERA_BUS_KEYS].filter((key) => !seenIds.has(key));
+    let summary = `${buses.length} buses · ${cameraCount} con cámara (lista: ${CAMERA_BUS_KEYS.size - missingFromFeed.length}/${CAMERA_BUS_KEYS.size} en el feed) · ${timeNow()}` +
+                  (invalidPositions ? ` · ${invalidPositions} sin GPS válido` : "");
+    if (missingFromFeed.length) console.log("camera-list buses not in the feed right now:", missingFromFeed.join(", "));
+    if (buses.length && !cameraCount && !CAMERA_BUS_KEYS.size) {   // help diagnose: show what the API calls the companies
+      const companies = [...new Set(buses.map((bus) => bus.company).filter(Boolean))].slice(0, 6);
+      summary += companies.length ? " · empresas vistas: " + companies.join(", ") : " · sin campo de empresa; campos: " + sampleKeys.join(", ");
+    }
+    console.log("bus sample record:", Array.isArray(data) ? data[0] : data);
+    setStatus("busStatus", summary);
+  } catch (error) {
+    setStatus("busStatus", "No se pudo cargar: " + error.message, true);
+  }
+}
+// Quota protection: a bus session lasts 40 s from the last switch-on, polls every 10 s only while the tab is visible,
+// then switches everything off by itself. Starting it again is a deliberate click.
+const BUS_REFRESH_SECONDS = 10, BUS_SESSION_SECONDS = 40;
+let busPollTimer = null, busCountdownTimer = null, busSessionEndsAt = 0;
+const busesActive = () => settings.showBuses.all || settings.showBuses.camera;
+
+function startBusSession() {
+  clearInterval(busPollTimer); clearInterval(busCountdownTimer);
+  busSessionEndsAt = Date.now() + BUS_SESSION_SECONDS * 1000;
+  busPollTimer = setInterval(() => loadBuses(), BUS_REFRESH_SECONDS * 1000);   // loadBuses skips hidden tabs
+  busCountdownTimer = setInterval(tickBusSession, 1000);
+  tickBusSession();
+  loadBuses(true);
+}
+function stopBusSession(message) {
+  clearInterval(busPollTimer); clearInterval(busCountdownTimer);
+  settings.showBuses = { all: false, camera: false };
+  el("showBusAll").checked = false; el("showBusCamera").checked = false;
+  busGroup.clearLayers(); busEntries.clear();   // next session starts clean, never with stale positions
+  applyBusVisibility();
+  el("busCountdown").textContent = "";
+  setStatus("busStatus", message || "Apagado");
+}
+function tickBusSession() {
+  const secondsLeft = Math.ceil((busSessionEndsAt - Date.now()) / 1000);
+  if (secondsLeft <= 0) return stopBusSession("Apagado automáticamente (40 s)");
+  el("busCountdown").textContent = `Se apagan en ${secondsLeft} s`;
+}
+[["showBusAll", "all"], ["showBusCamera", "camera"]].forEach(([id, key]) => {
+  el(id).checked = false;
+  el(id).onchange = (event) => {
+    settings.showBuses[key] = event.target.checked;
+    if (event.target.checked) startBusSession();
+    else if (!busesActive()) stopBusSession();
+    else applyBusVisibility();
+  };
+});
+document.addEventListener("visibilitychange", () => { if (busesActive() && !document.hidden) loadBuses(true); });   // fresh data when coming back to the tab
+
+// ---------------------------------------------------------------------------
+// Travel-times table (Acyclica): one Strength value (mm:ss) per route per 15 minutes, for one local day.
+// The backend (Apps Script) holds the Acyclica key, fetches the 14 routes and averages them per slot.
+// ---------------------------------------------------------------------------
+const TT_SLOT_LABELS = Array.from({ length: 96 }, (_, i) => String(Math.floor(i / 4)).padStart(2, "0") + ":" + String((i % 4) * 15).padStart(2, "0"));
+const ttState = { day: null, data: null, toUser: null };
+const montevideoToday = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);   // Uruguay is UTC-3 all year
+function shiftDay(day, delta) { const date = new Date(day + "T00:00:00Z"); date.setUTCDate(date.getUTCDate() + delta); return date.toISOString().slice(0, 10); }
+function ttFormat(millis) {
+  if (millis === null || millis === undefined) return "—";
+  const total = Math.round(millis / 1000);
+  return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+}
+// Rows to show: from "Desde" to "Hasta" (default: the last slot that has data).
+function ttVisibleRows() {
+  if (!ttState.data) return [];
+  const columns = ttState.data.columns;
+  const lastWithData = TT_SLOT_LABELS.reduce((last, _, slot) => (columns.some((c) => c.values[slot] !== null && c.values[slot] !== undefined) ? slot : last), 0);
+  const from = TT_SLOT_LABELS.indexOf(el("ttFrom").value);
+  const to = ttState.toUser === null ? lastWithData : TT_SLOT_LABELS.indexOf(ttState.toUser);
+  el("ttTo").value = TT_SLOT_LABELS[to];
+  const rows = [];
+  for (let slot = Math.max(0, from); slot <= to; slot++) rows.push(slot);
+  return rows;
+}
+function renderTravelTimes() {
+  const table = el("ttTable");
+  if (!ttState.data) { table.innerHTML = ""; return; }
+  const columns = ttState.data.columns, dayLabel = ttState.data.day.replace(/-/g, "/");
+  const head = `<thead><tr><th>Time</th>${columns.map((c) => `<th class="${c.error ? "bad" : ""}" title="${escapeHtml(c.error || c.name)}"><b>${escapeHtml(c.code)}</b><small>${escapeHtml((c.name || "").replace(/^VMS\s*\S+\s*/i, ""))}</small></th>`).join("")}</tr></thead>`;
+  const body = ttVisibleRows().map((slot) => `<tr><td>${TT_SLOT_LABELS[slot]} ${dayLabel}</td>${columns.map((c) => {
+    const value = c.values[slot]; return `<td class="${value === null || value === undefined ? "empty" : ""}">${ttFormat(value)}</td>`; }).join("")}</tr>`).join("");
+  table.innerHTML = head + `<tbody>${body}</tbody>`;
+}
+// Same layout as the Acyclica screen, tab-separated so it pastes straight into Excel.
+function ttTableText() {
+  if (!ttState.data) return "";
+  const columns = ttState.data.columns, dayLabel = ttState.data.day.replace(/-/g, "/");
+  // Always just the data: time, then one value per route (no header row).
+  return ttVisibleRows().map((slot) => `${TT_SLOT_LABELS[slot]} ${dayLabel}\t` + columns.map((c) => ttFormat(c.values[slot])).join("\t")).join("\n");
+}
+// The same rows as an HTML table whose cells are marked as TEXT for Excel (mso-number-format), so pasting keeps
+// "25:41" as 25:41 instead of turning it into a clock time or a date. Plain tab-separated text goes along as fallback.
+function ttTableHtml() {
+  if (!ttState.data) return "";
+  const columns = ttState.data.columns, dayLabel = ttState.data.day.replace(/-/g, "/");
+  const cell = (text, align) => `<td style="mso-number-format:'\\@';text-align:${align}">${escapeHtml(text)}</td>`;
+  const rows = ttVisibleRows().map((slot) => "<tr>" + cell(`${TT_SLOT_LABELS[slot]} ${dayLabel}`, "left") + columns.map((c) => cell(ttFormat(c.values[slot]), "right")).join("") + "</tr>");
+  return `<table><tbody>${rows.join("")}</tbody></table>`;
+}
+async function copyTableRich(plainText, html) {
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plainText], { type: "text/plain" }) })]);
+      return true;
+    }
+  } catch (error) { /* fall back to plain text below */ }
+  return copyText(plainText);
+}
+async function loadTravelTimes(refresh) {
+  if (!USE_SERVER_SOURCES) return setStatus("ttStatus", "Requiere el servidor (Apps Script o Vercel)", true);
+  setStatus("ttStatus", "Cargando…");
+  const requestedDay = ttState.day;
+  try {
+    const { bytes } = await fetchBytes("", "tt", `&day=${requestedDay}${refresh ? "&refresh=1" : ""}`);
+    const text = new TextDecoder("utf-8").decode(bytes);
+    let data;
+    try { data = JSON.parse(text); } catch (error) { throw new Error(text.slice(0, 160) || "respuesta vacía"); }
+    if (requestedDay !== ttState.day) return;   // the user already moved to another day
+    ttState.data = data; ttState.loadedAt = Date.now();
+    renderTravelTimes();
+    const problems = data.columns.filter((c) => c.error).map((c) => `${c.code}: ${c.error}`);
+    setStatus("ttStatus", `${data.columns.length - problems.length}/${data.columns.length} rutas · actualizado ${new Date(data.generatedAt).toLocaleTimeString()}` + (problems.length ? " · " + problems.join(", ") : ""), problems.length === data.columns.length);
+  } catch (error) { setStatus("ttStatus", "No se pudo cargar: " + error.message, true); }
+}
+function setTravelDay(day) {
+  const today = montevideoToday();
+  ttState.day = day > today ? today : day;   // no future days
+  ttState.toUser = null; ttState.data = null;
+  el("ttDay").value = ttState.day; el("ttDay").max = today; el("ttNext").disabled = ttState.day >= today;
+  renderTravelTimes(); loadTravelTimes(false);
+}
+fillSelect(el("ttFrom"), TT_SLOT_LABELS.map((label) => [label, label]), "00:00");
+fillSelect(el("ttTo"), TT_SLOT_LABELS.map((label) => [label, label]), "23:45");
+el("ttBtn").onclick = () => {
+  document.body.classList.add("tt-open"); el("ttPanel").hidden = false;
+  const stale = !ttState.data || (ttState.day === montevideoToday() && Date.now() - ttState.loadedAt > 4 * 60000);
+  if (!ttState.day) setTravelDay(montevideoToday()); else if (stale) loadTravelTimes(false);
+};
+el("ttClose").onclick = () => { document.body.classList.remove("tt-open"); el("ttPanel").hidden = true; };
+el("ttDay").onchange = (event) => event.target.value && setTravelDay(event.target.value);
+el("ttPrev").onclick = () => setTravelDay(shiftDay(ttState.day, -1));
+el("ttNext").onclick = () => setTravelDay(shiftDay(ttState.day, 1));
+el("ttToday").onclick = () => setTravelDay(montevideoToday());
+el("ttRefresh").onclick = () => loadTravelTimes(true);
+el("ttFrom").onchange = renderTravelTimes;
+el("ttTo").onchange = (event) => { ttState.toUser = event.target.value; renderTravelTimes(); };
+el("ttCopy").onclick = async () => {
+  const text = ttTableText();
+  if (!text) return flashMessage("No hay datos para copiar", false);
+  const ok = await copyTableRich(text, ttTableHtml());
+  flashMessage(ok ? `Tabla copiada como texto (${text.split("\n").length} filas)` : "No se pudo copiar", ok);
+};
+
+// Icons in static markup, and panel collapse
+document.querySelectorAll("[data-icon]").forEach((node) => { node.innerHTML = icon(node.dataset.icon, Number(node.dataset.size) || 18); });
+el("togglePanel").onclick = () => { document.body.classList.add("collapsed"); setTimeout(() => map.invalidateSize(), 50); };
+el("openPanel").onclick = () => { document.body.classList.remove("collapsed"); };
+
+// ---------------------------------------------------------------------------
+// Right drawer: active + historical accidents and stopped vehicles, with notifications.
+// History lives in this browser only (localStorage) and is capped.
+// ---------------------------------------------------------------------------
+const HISTORY_KEY = "mapa-cctv-waze-history-v1";
+const HISTORY_LIMIT = 300;
+let alertHistory = (() => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch (error) { return []; } })();
+let drawerTab = "active";
+function saveHistory() { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(alertHistory)); } catch (error) { /* ignore */ } }
+
+function timeAgo(millis) {
+  const minutes = Math.max(0, Math.round((Date.now() - millis) / 60000));
+  if (minutes < 1) return "ahora";
+  if (minutes < 60) return `hace ${minutes} min`;
+  if (minutes < 1440) return `hace ${Math.round(minutes / 60)} h`;
+  return `hace ${Math.round(minutes / 1440)} d`;
+}
+function eventTitle(entry) { return [entry.label, entry.street || entry.description || entry.city].filter(Boolean).join(" · "); }
+
+// Compare the latest feed with the saved history: add new events, mark vanished ones as ended.
+function updateEventHistory(wazeFeatures) {
+  const now = Date.now();
+  const byId = new Map(alertHistory.map((entry) => [entry.id, entry]));
+  const currentIds = new Set();
+  const fresh = [];
+  wazeFeatures.filter((f) => f.eventKind && f.uuid).forEach((f) => {
+    currentIds.add(f.uuid);
+    let entry = byId.get(f.uuid);
+    if (!entry) {
+      entry = { id: f.uuid, kind: f.eventKind, label: f.alertLabel, icon: f.icon, color: f.color, street: f.street, city: f.city,
+                description: f.description, coords: f.coords, pubMillis: f.pubMillis, firstSeen: now, unread: false };
+      alertHistory.push(entry); byId.set(entry.id, entry);
+      if (settings.historySeeded) { entry.unread = true; fresh.push(entry); }   // first ever load only seeds, no alarms
+    }
+    entry.lastSeen = now; entry.active = true; entry.endedAt = null;
+  });
+  alertHistory.forEach((entry) => { if (entry.active && !currentIds.has(entry.id)) { entry.active = false; entry.endedAt = now; } });
+  settings.historySeeded = true; saveSettings();
+  if (alertHistory.length > HISTORY_LIMIT) {
+    alertHistory.sort((a, b) => (b.active - a.active) || (b.firstSeen - a.firstSeen));
+    alertHistory = alertHistory.slice(0, HISTORY_LIMIT);
+  }
+  saveHistory();
+  notifyAboutNewEvents(fresh.filter((entry) => settings.watch[entry.kind]));
+  renderDrawer();
+}
+
+function notifyAboutNewEvents(newEntries) {
+  if (!newEntries.length) return;
+  if (newEntries.length <= 3) newEntries.forEach((entry) => showToast(entry));
+  else showToast({ icon: "bell", color: "#2f6bff", label: `${newEntries.length} eventos nuevos`, street: "", description: "", id: null });
+  if (settings.notifySound) playBeep();
+  if (settings.notifyBrowser && "Notification" in window && Notification.permission === "granted") {
+    try { new Notification(newEntries.length === 1 ? eventTitle(newEntries[0]) : `${newEntries.length} eventos nuevos`, { body: "Mapa CCTV + Waze" }); } catch (error) { /* ignore */ }
+  }
+}
+function showToast(entry) {
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.innerHTML = `<span class="badge" style="background:${entry.color}">${icon(entry.icon, 18)}</span><span>${escapeHtml(eventTitle(entry))}</span>`;
+  toast.onclick = () => { toast.remove(); openDrawer(); if (entry.id) locateEvent(entry.id); };
+  el("toasts").appendChild(toast);
+  setTimeout(() => toast.remove(), 8000);
+}
+function playBeep() {
+  try {
+    const audio = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    oscillator.frequency.value = 880; gain.gain.value = 0.08;
+    oscillator.connect(gain); gain.connect(audio.destination);
+    oscillator.start(); oscillator.stop(audio.currentTime + 0.18);
+  } catch (error) { /* ignore */ }
+}
+
+function locateEvent(id) {
+  const entry = alertHistory.find((e) => e.id === id);
+  if (!entry) return;
+  map.flyTo(entry.coords, 17);
+  L.popup().setLatLng(entry.coords).setContent(
+    `<div class="pop-head"><span class="badge" style="background:${entry.color}">${icon(entry.icon, 16)}</span><b>${escapeHtml(eventTitle(entry))}</b></div>` +
+    `<div class="popup-desc">Reportado ${timeAgo(entry.pubMillis)}${entry.city ? " · " + escapeHtml(entry.city) : ""}</div>`).openOn(map);
+}
+
+function renderDrawer() {
+  const watched = alertHistory.filter((entry) => settings.watch[entry.kind]);
+  const activeEntries = watched.filter((entry) => entry.active).sort((a, b) => b.pubMillis - a.pubMillis);
+  const historyEntries = [...watched].sort((a, b) => b.firstSeen - a.firstSeen);
+  el("tabActiveCount").textContent = `(${activeEntries.length})`;
+  el("tabHistoryCount").textContent = `(${historyEntries.length})`;
+  const unread = watched.filter((entry) => entry.unread).length;
+  el("bellBadge").hidden = unread === 0; el("bellBadge").textContent = unread;
+  const entries = drawerTab === "active" ? activeEntries : historyEntries;
+  el("eventList").innerHTML = entries.length ? entries.map((entry) => `
+    <div class="event ${entry.unread ? "unread" : ""}" data-id="${escapeHtml(entry.id)}">
+      <span class="badge" style="background:${entry.color}">${icon(entry.icon, 18)}</span>
+      <div><div class="t">${escapeHtml(eventTitle(entry))}</div>
+        <div class="m">Reportado ${timeAgo(entry.pubMillis)}${entry.city ? " · " + escapeHtml(entry.city) : ""}
+          <span class="pill ${entry.active ? "" : "ended"}">${entry.active ? "Activo" : "Terminó " + timeAgo(entry.endedAt)}</span></div></div>
+    </div>`).join("") : `<div class="empty">${drawerTab === "active" ? "Sin accidentes ni vehículos detenidos ahora." : "El historial está vacío."}</div>`;
+}
+function openDrawer() {
+  document.body.classList.add("drawer-open");
+  alertHistory.forEach((entry) => { entry.unread = false; });   // opening the drawer counts as reading
+  saveHistory(); renderDrawer();
+  setTimeout(() => map.invalidateSize(), 50);
+}
+function closeDrawer() { document.body.classList.remove("drawer-open"); }
+
+el("bellBtn").onclick = openDrawer;
+el("closeDrawer").onclick = closeDrawer;
+el("eventList").onclick = (event) => { const row = event.target.closest(".event"); if (row) locateEvent(row.dataset.id); };
+document.querySelectorAll(".tabs button").forEach((button) => {
+  button.onclick = () => {
+    drawerTab = button.dataset.tab;
+    document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b === button));
+    renderDrawer();
+  };
+});
+el("clearHistory").onclick = () => { if (confirm("¿Borrar todo el historial de este navegador?")) { alertHistory = []; saveHistory(); renderDrawer(); } };
+[["watchAccident", "accident"], ["watchStopped", "stopped"]].forEach(([id, kind]) => {
+  el(id).checked = !!settings.watch[kind];
+  el(id).onchange = (event) => { settings.watch[kind] = event.target.checked; saveSettings(); renderDrawer(); };
+});
+el("notifySound").checked = settings.notifySound;
+el("notifySound").onchange = (event) => { settings.notifySound = event.target.checked; saveSettings(); if (event.target.checked) playBeep(); };
+el("notifyBrowser").checked = settings.notifyBrowser && "Notification" in window && Notification.permission === "granted";
+el("notifyBrowser").onchange = async (event) => {
+  if (!event.target.checked) { settings.notifyBrowser = false; saveSettings(); return; }
+  const permission = "Notification" in window ? await Notification.requestPermission() : "denied";
+  settings.notifyBrowser = permission === "granted";
+  event.target.checked = settings.notifyBrowser; saveSettings();
+};
+setInterval(renderDrawer, 30000);   // keeps "hace X min" fresh
+renderDrawer();
+
+[["showKml", "kml"], ["showWaze", "waze"]].forEach(([id, source]) => {
+  el(id).checked = settings.showSource[source];
+  el(id).onchange = (event) => { settings.showSource[source] = event.target.checked; saveSettings(); render(); };
+});
+
+// Startup
+setBaseMap(settings.baseMap);
+if (settings.view) { map.setView([settings.view[0], settings.view[1]], settings.view[2]); hasFitted = true; }
+loadKml(); loadWaze();
+scheduleRefresh("waze", settings.wazeInterval, loadWaze);
+</script>
+</body>
+</html>

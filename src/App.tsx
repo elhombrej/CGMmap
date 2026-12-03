@@ -1,0 +1,335 @@
+// Root component. It wires together:
+//   - useSharedSocket: live Waze feed, shared tracked events with reviews, online users (from server/index.ts),
+//   - loadCameras: the My Maps camera layer, loaded once on open,
+//   - useBusSession: the 40-second live-bus sessions,
+// and renders the map (MapView), the left Sidebar, the right AlertsDrawer, the bottom TravelTimesDrawer,
+// toasts and the name dialog. All cross-panel state (what is selected, which drawers are open) lives here.
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import type L from "leaflet";
+
+import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
+import { usePersistentSettings } from "./settings";
+import { useSharedSocket } from "./hooks/useSharedSocket";
+import { useBusSession } from "./buses/useBusSession";
+import { loadCameras, type CameraFeature } from "./map/parseKml";
+import { MapView, fitMapToContent, type FocusRequest, type MapSelection } from "./map/MapView";
+import { AlertPopup, CameraPopup, LinePopup } from "./components/FeaturePopup";
+import { Sidebar, type LoadStatus } from "./components/Sidebar";
+import { AlertsDrawer } from "./components/AlertsDrawer";
+import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
+import { NameDialog } from "./components/NameDialog";
+import { Icon } from "./icons";
+import { describeEvent, formatClockTime } from "./format";
+
+// A toast is either a new event (clickable, opens it) or a short confirmation message.
+interface Toast {
+  toastIdentifier: number;
+  text: string;
+  iconName: string;
+  color: string;
+  eventIdentifier: string | null;
+}
+
+// A short beep for new events when the user enabled sound.
+function playBeep(): void {
+  try {
+    const audioContext: AudioContext = new AudioContext();
+    const oscillator: OscillatorNode = audioContext.createOscillator();
+    const gain: GainNode = audioContext.createGain();
+    oscillator.frequency.value = 880;
+    gain.gain.value = 0.08;
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.18);
+  } catch {
+    // Audio blocked until the user interacts with the page: skip.
+  }
+}
+
+const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
+
+export function App(): ReactElement {
+  const [settings, updateSettings] = usePersistentSettings();
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(!isNarrowScreen());
+  const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState<boolean>(false);
+  const [isTravelTimesOpen, setIsTravelTimesOpen] = useState<boolean>(false);
+  const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.userName);
+  const [map, setMap] = useState<L.Map | null>(null);
+  const [selection, setSelection] = useState<MapSelection | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const [cameras, setCameras] = useState<CameraFeature[]>([]);
+  const [cameraStatus, setCameraStatus] = useState<LoadStatus>({ message: "Cargando…", isError: false });
+  const [cameraSearchText, setCameraSearchText] = useState<string>("");
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  // Re-renders "hace X min" texts twice a minute.
+  const [now, setNow] = useState<number>(Date.now());
+  const toastCounterReference = useRef<number>(0);
+  const settingsReference = useRef(settings);
+  settingsReference.current = settings;
+
+  // Applies the chosen theme to the whole page (theme.css switches its tokens on data-theme="dark").
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.isDarkMode ? "dark" : "light";
+  }, [settings.isDarkMode]);
+
+  useEffect(() => {
+    const timer: number = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const showToast = useCallback((toast: Omit<Toast, "toastIdentifier">, durationMilliseconds: number): void => {
+    const toastIdentifier: number = ++toastCounterReference.current;
+    setToasts((previous: Toast[]) => [...previous, { ...toast, toastIdentifier }]);
+    window.setTimeout(() => setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toastIdentifier)), durationMilliseconds);
+  }, []);
+
+  const notify = useCallback((message: string, isOk: boolean): void => {
+    showToast({ text: message, iconName: isOk ? "check" : "x", color: isOk ? "#16a34a" : "#db2424", eventIdentifier: null }, 2500);
+  }, [showToast]);
+
+  // New events from the server: toasts, sound and browser notification, only for the kinds this user follows.
+  const handleNewEvents = useCallback((newEvents: TrackedEvent[]): void => {
+    const currentSettings = settingsReference.current;
+    const watchedEvents: TrackedEvent[] = newEvents.filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped));
+    if (!watchedEvents.length) return;
+    if (watchedEvents.length <= 3) {
+      watchedEvents.forEach((trackedEvent: TrackedEvent) =>
+        showToast({ text: describeEvent(trackedEvent), iconName: trackedEvent.iconName, color: trackedEvent.color, eventIdentifier: trackedEvent.identifier }, 9000),
+      );
+    } else {
+      showToast({ text: `${watchedEvents.length} eventos nuevos`, iconName: "bell", color: "#287c8a", eventIdentifier: null }, 9000);
+    }
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(watchedEvents.length === 1 ? describeEvent(watchedEvents[0]) : `${watchedEvents.length} eventos nuevos`, { body: "Mapa CGM" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+
+  const sharedState = useSharedSocket(settings.userName, handleNewEvents);
+  const busSession = useBusSession(map);
+
+  // Server-side errors (for example a review on an expired event) appear as toasts.
+  useEffect(() => {
+    if (sharedState.lastServerError) notify(sharedState.lastServerError, false);
+  }, [sharedState.lastServerError, notify]);
+
+  // My Maps loads every time the app opens; no manual refresh needed.
+  useEffect(() => {
+    loadCameras()
+      .then((loadedCameras: CameraFeature[]) => {
+        setCameras(loadedCameras);
+        setCameraStatus({ message: `${loadedCameras.length} cámaras · ${formatClockTime(Date.now())}`, isError: false });
+      })
+      .catch((error: unknown) => setCameraStatus({ message: "No se pudo cargar: " + (error instanceof Error ? error.message : String(error)), isError: true }));
+  }, []);
+
+  // Fast lookups for the popup and selection coordinates.
+  const alertsByIdentifier: Map<string, WazeAlertFeature> = useMemo(
+    () => new Map((sharedState.wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => [alert.identifier, alert])),
+    [sharedState.wazeSnapshot],
+  );
+  const linesByIdentifier: Map<string, WazeLineFeature> = useMemo(
+    () => new Map((sharedState.wazeSnapshot?.lines ?? []).map((line: WazeLineFeature) => [line.identifier, line])),
+    [sharedState.wazeSnapshot],
+  );
+  const eventsByIdentifier: Map<string, TrackedEvent> = useMemo(
+    () => new Map(sharedState.trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent])),
+    [sharedState.trackedEvents],
+  );
+  const camerasByIdentifier: Map<string, CameraFeature> = useMemo(() => new Map(cameras.map((camera: CameraFeature) => [camera.identifier, camera])), [cameras]);
+
+  // Where the popup should sit for the current selection.
+  const selectionCoordinates: LatitudeLongitude | null = useMemo(() => {
+    if (!selection) return null;
+    if (selection.kind === "alert") return alertsByIdentifier.get(selection.identifier)?.coordinates ?? eventsByIdentifier.get(selection.identifier)?.coordinates ?? null;
+    if (selection.kind === "event") return eventsByIdentifier.get(selection.identifier)?.coordinates ?? null;
+    if (selection.kind === "camera") return camerasByIdentifier.get(selection.identifier)?.coordinates ?? null;
+    const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
+    return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
+  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier]);
+
+  // Reviewing needs a name, because the name is what everybody else sees.
+  const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
+    if (!settingsReference.current.userName) {
+      setIsNameDialogOpen(true);
+      return;
+    }
+    sharedState.sendReview(eventIdentifier, status);
+  }, [sharedState]);
+
+  const isOnline: boolean = sharedState.connectionState === "online";
+
+  // The React content of the single map popup, rendered by MapView through a portal.
+  const popupContent: ReactNode = useMemo(() => {
+    if (!selection) return null;
+    if (selection.kind === "alert" || selection.kind === "event") {
+      return (
+        <AlertPopup
+          alert={alertsByIdentifier.get(selection.identifier)}
+          trackedEvent={eventsByIdentifier.get(selection.identifier)}
+          isOnline={isOnline}
+          onReview={handleReview}
+        />
+      );
+    }
+    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} />;
+    return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
+    // `now` keeps "hace X min" inside the popup current.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now]);
+
+  // Opens an event from the drawer or a toast: fly there and show its popup with the review buttons.
+  const openEvent = useCallback((eventIdentifier: string): void => {
+    const trackedEvent: TrackedEvent | undefined = eventsByIdentifier.get(eventIdentifier);
+    if (!trackedEvent) return;
+    setSelection({ kind: alertsByIdentifier.has(eventIdentifier) ? "alert" : "event", identifier: eventIdentifier });
+    setFocusRequest({ coordinates: trackedEvent.coordinates, requestNumber: Date.now() });
+    if (isNarrowScreen()) setIsAlertsDrawerOpen(false);
+  }, [eventsByIdentifier, alertsByIdentifier]);
+
+  // Unread = active, followed events this browser has not seen in the drawer yet.
+  const seenIdentifiers: Set<string> = useMemo(() => new Set(settings.seenEventIdentifiers), [settings.seenEventIdentifiers]);
+  const unreadIdentifiers: Set<string> = useMemo(
+    () =>
+      new Set(
+        sharedState.trackedEvents
+          .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !seenIdentifiers.has(trackedEvent.identifier))
+          .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped))
+          .map((trackedEvent: TrackedEvent) => trackedEvent.identifier),
+      ),
+    [sharedState.trackedEvents, seenIdentifiers, settings.watchAccidents, settings.watchStopped],
+  );
+
+  // While the drawer is open, everything in it counts as read. Only identifiers still in the 24-hour list are kept.
+  useEffect(() => {
+    if (!isAlertsDrawerOpen || unreadIdentifiers.size === 0) return;
+    updateSettings({ seenEventIdentifiers: sharedState.trackedEvents.map((trackedEvent: TrackedEvent) => trackedEvent.identifier) });
+  }, [isAlertsDrawerOpen, unreadIdentifiers, sharedState.trackedEvents, updateSettings]);
+
+  const enableBrowserNotifications = async (): Promise<void> => {
+    const permission: NotificationPermission = "Notification" in window ? await Notification.requestPermission() : "denied";
+    updateSettings({ browserNotifications: permission === "granted" });
+    if (permission !== "granted") notify("El navegador no permitió los avisos", false);
+  };
+
+  const fitMap = (): void => {
+    if (!map) return;
+    const coordinates: LatitudeLongitude[] = [
+      ...(settings.showCameras ? cameras.map((camera: CameraFeature) => camera.coordinates) : []),
+      ...(settings.showWaze ? (sharedState.wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => alert.coordinates) : []),
+    ];
+    fitMapToContent(map, coordinates);
+  };
+
+  const wazeStatus: LoadStatus = sharedState.wazeSnapshot
+    ? sharedState.wazeSnapshot.errorMessage
+      ? { message: `error (${sharedState.wazeSnapshot.errorMessage})`, isError: true }
+      : { message: `${sharedState.wazeSnapshot.alerts.length} alertas · ${formatClockTime(sharedState.wazeSnapshot.fetchedAt)}`, isError: false }
+    : { message: isOnline ? "Cargando…" : "esperando al servidor", isError: sharedState.connectionState === "offline" };
+
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", isAlertsDrawerOpen ? "has-drawer" : ""].join(" ");
+
+  return (
+    <div className={shellClasses}>
+      <MapView
+        wazeSnapshot={sharedState.wazeSnapshot}
+        trackedEvents={sharedState.trackedEvents}
+        cameras={cameras}
+        cameraSearchText={cameraSearchText}
+        showCameras={settings.showCameras}
+        showWaze={settings.showWaze}
+        baseMapName={settings.baseMapName}
+        initialView={settings.mapView}
+        selection={selection}
+        selectionCoordinates={selectionCoordinates}
+        popupContent={popupContent}
+        focusRequest={focusRequest}
+        onSelect={setSelection}
+        onViewChange={(view) => updateSettings({ mapView: view })}
+        onMapReady={setMap}
+      />
+
+      {!isSidebarOpen && (
+        <button className="icon-button floating-button top-left" onClick={() => setIsSidebarOpen(true)} title="Mostrar panel" aria-label="Mostrar panel">
+          <Icon name="layers" size={20} />
+        </button>
+      )}
+      {!isAlertsDrawerOpen && (
+        <button className="icon-button floating-button top-right" onClick={() => setIsAlertsDrawerOpen(true)} title="Alertas" aria-label={`Alertas, ${unreadIdentifiers.size} sin leer`}>
+          <Icon name="bell" size={20} />
+          {unreadIdentifiers.size > 0 && <span className="badge-count">{unreadIdentifiers.size}</span>}
+        </button>
+      )}
+
+      <Sidebar
+        isOpen={isSidebarOpen}
+        settings={settings}
+        updateSettings={updateSettings}
+        cameraSearchText={cameraSearchText}
+        onCameraSearchChange={setCameraSearchText}
+        cameraCount={cameras.length}
+        wazeAlertCount={sharedState.wazeSnapshot?.alerts.length ?? 0}
+        cameraStatus={cameraStatus}
+        wazeStatus={wazeStatus}
+        busSession={busSession}
+        isTravelTimesOpen={isTravelTimesOpen}
+        onToggleTravelTimes={() => setIsTravelTimesOpen((previous: boolean) => !previous)}
+        onFitMap={fitMap}
+        onEditName={() => setIsNameDialogOpen(true)}
+        onClose={() => setIsSidebarOpen(false)}
+      />
+
+      <AlertsDrawer
+        isOpen={isAlertsDrawerOpen}
+        trackedEvents={sharedState.trackedEvents}
+        unreadIdentifiers={unreadIdentifiers}
+        connectionState={sharedState.connectionState}
+        onlineUserNames={sharedState.onlineUserNames}
+        settings={settings}
+        updateSettings={updateSettings}
+        onClose={() => setIsAlertsDrawerOpen(false)}
+        onOpenEvent={(trackedEvent: TrackedEvent) => openEvent(trackedEvent.identifier)}
+        onEnableBrowserNotifications={() => void enableBrowserNotifications()}
+        now={now}
+      />
+
+      <TravelTimesDrawer isOpen={isTravelTimesOpen} onClose={() => setIsTravelTimesOpen(false)} onNotify={notify} />
+
+      <div className="toast-stack" aria-live="polite">
+        {toasts.map((toast: Toast) => (
+          <button
+            key={toast.toastIdentifier}
+            className="toast"
+            onClick={() => {
+              setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toast.toastIdentifier));
+              if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
+            }}
+          >
+            <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
+              <Icon name={toast.iconName} size={15} strokeWidth={2} />
+            </span>
+            {toast.text}
+          </button>
+        ))}
+      </div>
+
+      {isNameDialogOpen && (
+        <NameDialog
+          initialName={settings.userName}
+          canCancel={Boolean(settings.userName)}
+          onSave={(userName: string) => {
+            updateSettings({ userName });
+            setIsNameDialogOpen(false);
+          }}
+          onCancel={() => setIsNameDialogOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
