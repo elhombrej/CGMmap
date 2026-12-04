@@ -3,8 +3,8 @@
 // switch in the left sidebar (src/components/Sidebar.tsx). src/App.tsx owns the data (useViaPublica)
 // and the settings; clicking a row asks App to frame that work on the map and open its popup.
 //
-// When the browser cannot read the intranet, the status line says so and a small form lets the operator
-// open the API URL in a tab (where the intranet session works), copy the answer and paste it here.
+// The data comes through the "CGM Conector" browser extension (src/connector/extensionConnector.ts).
+// When it is not installed, the drawer offers the download and the three install steps.
 
 import { useMemo, useState, type ReactElement } from "react";
 import type { UpdateSettings, UserSettings } from "../settings";
@@ -12,7 +12,6 @@ import type { ViaPublicaData } from "../viaPublica/useViaPublica";
 import {
   VIA_PUBLICA_KINDS,
   VIA_PUBLICA_STATES,
-  buildViaPublicaUrl,
   colorForKind,
   summarizeDescription,
   type ViaPublicaKind,
@@ -22,6 +21,7 @@ import {
 import { Icon } from "../icons";
 import { formatClockTime } from "../format";
 import { ToggleRow } from "./AlertsDrawer";
+import { CONNECTOR_DOWNLOAD_URL, connectorVersion } from "../connector/extensionConnector";
 
 interface ViaPublicaDrawerProps {
   isOpen: boolean;
@@ -39,8 +39,8 @@ function normalize(text: string): string {
 
 export function ViaPublicaDrawer({ isOpen, settings, updateSettings, data, onOpenWork, onClose }: ViaPublicaDrawerProps): ReactElement {
   const [searchText, setSearchText] = useState<string>("");
-  const [pastedText, setPastedText] = useState<string>("");
-  const [pasteError, setPasteError] = useState<string>("");
+  // Read on every render: content.js marks the page before the app starts, so this is stable.
+  const installedConnectorVersion: string | null = connectorVersion();
   // Kinds the operator hid from the list with the legend chips (the map shows them all).
   const [hiddenKinds, setHiddenKinds] = useState<Set<string>>(new Set());
 
@@ -78,11 +78,8 @@ export function ViaPublicaDrawer({ isOpen, settings, updateSettings, data, onOpe
       : data.errorMessage
         ? `No se pudo actualizar: ${data.errorMessage}`
         : data.loadedAt
-          ? `${data.works.length} afectaciones · ${data.isPasted ? "pegadas" : "actualizado"} ${formatClockTime(data.loadedAt)}`
+          ? `${data.works.length} afectaciones · actualizado ${formatClockTime(data.loadedAt)}`
           : settings.viaPublicaStates.length ? "" : "Elegí al menos un estado";
-
-  // The URL of the first chosen state, for "Abrir en una pestaña".
-  const firstState: ViaPublicaState = settings.viaPublicaStates[0] ?? "ENCURSO";
 
   return (
     <aside className={`side-panel right ${isOpen ? "" : "is-hidden"}`} aria-label="Actividad en vía pública" aria-hidden={!isOpen}>
@@ -135,39 +132,25 @@ export function ViaPublicaDrawer({ isOpen, settings, updateSettings, data, onOpe
             </button>
           </div>
 
-          {/* The intranet is only reachable inside the IMM network and may refuse cross-site reads; then the
-              operator can paste the answer from a normal tab. */}
-          {settings.showViaPublica && data.errorMessage && (
-            <div className="paste-fallback">
-              <p className="small muted">
-                Abrí la respuesta en una pestaña (desde la red de la Intendencia), copiá todo el texto y pegalo acá.
-              </p>
-              <a className="text-link" href={buildViaPublicaUrl(firstState, settings.viaPublicaKind)} target="_blank" rel="noreferrer">
-                Abrir en una pestaña ↗
-              </a>
-              <textarea
-                className="paste-input"
-                rows={3}
-                placeholder='{"type":"FeatureCollection","features":[…]}'
-                value={pastedText}
-                onChange={(changeEvent) => {
-                  setPastedText(changeEvent.target.value);
-                  setPasteError("");
-                }}
-              />
-              <button
-                className="button"
-                disabled={!pastedText.trim()}
-                onClick={() => {
-                  const errorMessage: string | null = data.applyPastedText(pastedText);
-                  setPasteError(errorMessage ?? "");
-                  if (!errorMessage) setPastedText("");
-                }}
-              >
-                Usar texto pegado
-              </button>
-              {pasteError && <div className="status-line is-error">{pasteError}</div>}
+          {installedConnectorVersion ? (
+            <div className="connector-line small muted">
+              <Icon name="check" size={14} /> CGM Conector {installedConnectorVersion} conectado
             </div>
+          ) : (
+            settings.showViaPublica && (
+              <div className="connector-box">
+                <strong>Falta la extensión CGM Conector</strong>
+                <p className="small">Es la que deja al mapa leer la intranet. Se instala una sola vez en Edge o Chrome:</p>
+                <ol className="connector-steps small">
+                  <li>Descargá el archivo y descomprimilo en una carpeta que no vayas a borrar.</li>
+                  <li>Abrí <b>edge://extensions</b> (o chrome://extensions) y activá <b>Modo de desarrollador</b>.</li>
+                  <li>Tocá <b>Cargar desempaquetada</b>, elegí la carpeta y recargá el mapa.</li>
+                </ol>
+                <a className="button primary with-brackets" href={CONNECTOR_DOWNLOAD_URL} download>
+                  Descargar CGM Conector <span className="arrow">→</span>
+                </a>
+              </div>
+            )
           )}
         </section>
 

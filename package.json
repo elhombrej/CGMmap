@@ -9,7 +9,8 @@
     "dev:web": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "package:extension": "rm -rf build-extension && mkdir -p build-extension/cgm-conector dist && cp extension/* build-extension/cgm-conector/ && cd build-extension && rm -f ../dist/cgm-conector.zip && zip -qr ../dist/cgm-conector.zip cgm-conector && cd .. && rm -rf build-extension"
   },
   "dependencies": {
     "jszip": "^3.10.1",

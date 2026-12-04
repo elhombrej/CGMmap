@@ -29,6 +29,8 @@ jobs:
       - run: npm run build
         env:
           PAGES_BASE: /CGMmap/
+      # The CGM Conector browser extension (extension/), offered for download in the "Vía pública" drawer.
+      - run: npm run package:extension
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

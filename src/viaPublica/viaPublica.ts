@@ -2,16 +2,16 @@
 // Intendencia de Montevideo, read from its intranet viewer (visor-avp). The API answers GeoJSON: one
 // LineString per block that is affected, with the dates, the hours, the kind of closure and the company.
 //
-// The host (intranet.imm.gub.uy) only exists inside the Intendencia's network: public DNS does not know
-// it, so Apps Script cannot fetch it for us. The operator's own browser requests it directly instead. If
-// the browser cannot reach it, or the intranet does not allow cross-site requests (CORS), the drawer
-// (src/components/ViaPublicaDrawer.tsx) offers to open the URL in a tab and paste the answer;
-// `parseViaPublicaText` reads that pasted text the same way as a fetched answer.
+// The host (intranet.imm.gub.uy) only exists inside the Intendencia's network (reached over the VPN), so
+// Apps Script cannot fetch it, and the intranet does not let other sites read it (CORS). The "CGM
+// Conector" browser extension (src/connector/extensionConnector.ts) fetches it for the map. Without the
+// extension a direct fetch is still tried, in case the intranet ever allows it.
 //
 // useViaPublica (src/viaPublica/useViaPublica.ts) calls these functions; MapView draws the works and
 // FeaturePopup shows one of them.
 
 import type { LatitudeLongitude } from "../../shared/types";
+import { connectorFetchText, isConnectorInstalled } from "../connector/extensionConnector";
 
 export const VIA_PUBLICA_API_URL: string = "https://intranet.imm.gub.uy/app/visor-avp/api/afectacionesvp";
 
@@ -184,15 +184,17 @@ export function buildViaPublicaUrl(state: ViaPublicaState, kindCode: string): st
   return `${VIA_PUBLICA_API_URL}?${query.toString()}`;
 }
 
-// Fetches one state and kind straight from the intranet. A network or CORS failure surfaces as a
-// TypeError in the browser, which is reworded so the drawer can explain the paste fallback.
+// Fetches one state and kind: through the CGM Conector extension when it is installed, otherwise
+// straight from the page. A blocked direct fetch surfaces as a TypeError, reworded for the drawer.
 export async function fetchViaPublica(state: ViaPublicaState, kindCode: string, signal: AbortSignal): Promise<ViaPublicaWork[]> {
+  const url: string = buildViaPublicaUrl(state, kindCode);
+  if (isConnectorInstalled()) return parseViaPublicaText(await connectorFetchText(url));
   let response: Response;
   try {
-    response = await fetch(buildViaPublicaUrl(state, kindCode), { cache: "no-store", signal });
+    response = await fetch(url, { cache: "no-store", signal });
   } catch (error) {
     if (signal.aborted) throw error;
-    throw new Error("el navegador no pudo leer la intranet (fuera de la red IMM o bloqueado por CORS)");
+    throw new Error("falta la extensión CGM Conector para leer la intranet");
   }
   if (!response.ok) throw new Error(`la intranet respondió HTTP ${response.status}`);
   return parseViaPublicaText(await response.text());

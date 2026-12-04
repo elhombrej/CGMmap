@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "CGM Conector",
+  "short_name": "CGM Conector",
+  "version": "1.0.0",
+  "description": "Conecta el Mapa CGM con herramientas de la intranet de la Intendencia que el mapa no puede leer por sí solo.",
+  "minimum_chrome_version": "110",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://elhombrej.github.io/CGMmap/*", "http://localhost:5173/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "host_permissions": ["https://intranet.imm.gub.uy/*"],
+  "action": { "default_title": "CGM Conector: activo en el Mapa CGM" }
+}

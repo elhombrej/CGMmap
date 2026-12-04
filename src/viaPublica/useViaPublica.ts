@@ -1,11 +1,11 @@
 // Loads the "Actividad en vía pública" works while the layer switch is on, and again every five
 // minutes, for the states and kind chosen in the drawer (src/components/ViaPublicaDrawer.tsx).
 // src/App.tsx calls this hook once and passes the works to MapView (lines on the map) and to the drawer
-// (the list and the status line). When the intranet cannot be reached from the browser, the drawer
-// hands pasted text to `applyPastedText`, which shows it until the next successful load.
+// (the list and the status line). The fetch itself goes through the CGM Conector extension (see
+// fetchViaPublica in src/viaPublica/viaPublica.ts).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchViaPublica, mergeWorks, parseViaPublicaText, type ViaPublicaState, type ViaPublicaWork } from "./viaPublica";
+import { fetchViaPublica, mergeWorks, type ViaPublicaState, type ViaPublicaWork } from "./viaPublica";
 
 const REFRESH_MILLISECONDS: number = 5 * 60 * 1000;
 
@@ -14,12 +14,9 @@ export interface ViaPublicaData {
   isLoading: boolean;
   // The last failure, or "" after a success.
   errorMessage: string;
-  // When the shown works were loaded or pasted (null before the first time).
+  // When the shown works were loaded (null before the first time).
   loadedAt: number | null;
-  // True when the shown works came from pasted text rather than a fetch.
-  isPasted: boolean;
   reload: () => void;
-  applyPastedText: (text: string) => string | null;
 }
 
 export function useViaPublica(isEnabled: boolean, states: ViaPublicaState[], kindCode: string): ViaPublicaData {
@@ -27,7 +24,6 @@ export function useViaPublica(isEnabled: boolean, states: ViaPublicaState[], kin
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
-  const [isPasted, setIsPasted] = useState<boolean>(false);
   const [reloadCounter, setReloadCounter] = useState<number>(0);
   const abortControllerReference = useRef<AbortController | null>(null);
   // The states as a stable string, so a new array with the same states does not trigger a reload.
@@ -50,7 +46,6 @@ export function useViaPublica(isEnabled: boolean, states: ViaPublicaState[], kin
       .then((lists: ViaPublicaWork[][]) => {
         setWorks(mergeWorks(lists));
         setLoadedAt(Date.now());
-        setIsPasted(false);
         setErrorMessage("");
       })
       .catch((error: unknown) => {
@@ -70,19 +65,5 @@ export function useViaPublica(isEnabled: boolean, states: ViaPublicaState[], kin
 
   const reload = useCallback((): void => setReloadCounter((previous: number) => previous + 1), []);
 
-  // Shows works from text the operator pasted. Returns an error message, or null when it worked.
-  const applyPastedText = useCallback((text: string): string | null => {
-    try {
-      const pastedWorks: ViaPublicaWork[] = mergeWorks([parseViaPublicaText(text)]);
-      setWorks(pastedWorks);
-      setLoadedAt(Date.now());
-      setIsPasted(true);
-      setErrorMessage("");
-      return null;
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-  }, []);
-
-  return { works: isEnabled ? works : [], isLoading, errorMessage, loadedAt, isPasted, reload, applyPastedText };
+  return { works: isEnabled ? works : [], isLoading, errorMessage, loadedAt, reload };
 }
