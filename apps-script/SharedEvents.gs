@@ -1,0 +1,176 @@
+// ---- Shared events: accidents and stopped vehicles with "Visto" / "No ubicable" reviews -------------------
+// The React map (src/hooks/useSharedState.ts) polls ?src=state every 10 s and sends reviews with doPost.
+// Every operator sees the same list: each event is kept for 24 hours after it was last seen in the Waze feed.
+//
+// Storage, no database:
+//   Script Properties hold one entry per event ("ev:<id>") so the list survives for the whole 24 hours.
+//   CacheService holds a copy of the whole list ("ev_list") so the 10-second polls do not use the daily
+//   Properties read quota; the copy is rewritten after every change and rebuilt from Properties if it expires.
+// The event list is refreshed from Waze at most once a minute, by whichever poll arrives first after that.
+// Optional: add a time-driven trigger for refreshSharedEventsTrigger (every minute) to keep the history
+// complete even while nobody has the map open.
+
+const EVENT_PROPERTY_PREFIX = "ev:";
+const EVENT_LIST_CACHE_KEY = "ev_list";
+const EVENT_TRACKED_AT_CACHE_KEY = "ev_tracked_at";
+const PRESENCE_CACHE_KEY = "presence";
+const EVENT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const EVENT_REFRESH_MS = 55 * 1000;
+const PRESENCE_WINDOW_MS = 35 * 1000;   // a user counts as online if they polled in the last 35 s
+const STOPPED_VEHICLE_SUBTYPES = ["HAZARD_ON_ROAD_CAR_STOPPED", "HAZARD_ON_SHOULDER_CAR_STOPPED"];
+const PRIORITY_LABELS = {
+  ACCIDENT_MAJOR: "Accidente grave", ACCIDENT_MINOR: "Accidente leve",
+  HAZARD_ON_ROAD_CAR_STOPPED: "Vehículo detenido", HAZARD_ON_SHOULDER_CAR_STOPPED: "Vehículo detenido en banquina"
+};
+const PRIORITY_COLORS = { accident: "#e5252f", stopped: "#ea580c" };
+
+
+// GET ?src=state&user=Name -> { events, onlineUserNames, serverTime }
+function handleSharedState(event) {
+  // A failed Waze download must not hide the stored events and reviews: they are answered anyway.
+  try { refreshSharedEventsIfStale(); } catch (error) { console.warn("event refresh failed: " + error.message); }
+  const userName = String(event.parameter.user || "").trim().slice(0, 40);
+  return { events: readSharedEvents(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
+}
+
+// POST {"action":"review", ...} stores a "Visto" / "No ubicable" decision.
+// POST {"action":"view", ...} records that someone opened the event's popup (light blue ring on the map,
+// and the "Abierto por" list in the popup). Each name is kept once, with the time it first opened the event.
+// The page sends both as text/plain so the browser makes no CORS preflight.
+const MAXIMUM_VIEWERS_PER_EVENT = 30;
+
+function doPost(event) {
+  try {
+    const request = JSON.parse((event.postData && event.postData.contents) || "{}");
+    if (request.action !== "review" && request.action !== "view") return jsonOutput({ error: "unknown action" });
+    const reviewerName = String(request.userName || "").trim().slice(0, 40);
+    if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });
+    const status = request.status === "confirmed" || request.status === "not_found" ? request.status : null;
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const events = readSharedEvents();
+      const target = events.find((item) => item.identifier === String(request.eventIdentifier));
+      if (!target) return jsonOutput({ error: "Ese evento ya no está en el historial." });
+      if (request.action === "view") {
+        const viewers = target.viewers || [];
+        const alreadyViewed = viewers.some((viewer) => viewer.userName === reviewerName);
+        if (alreadyViewed || viewers.length >= MAXIMUM_VIEWERS_PER_EVENT) return jsonOutput({ events: events, serverTime: Date.now() });
+        target.viewers = viewers.concat([{ userName: reviewerName, viewedAt: Date.now() }]);
+      } else {
+        target.review = status ? { status: status, reviewerName: reviewerName, reviewedAt: Date.now() } : null;
+      }
+      saveSharedEvents(events, [target], []);
+      return jsonOutput({ events: events, serverTime: Date.now() });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (error) {
+    return jsonOutput({ error: error.message });
+  }
+}
+
+// For an optional time-driven trigger (Triggers > Add trigger > refreshSharedEventsTrigger > every minute).
+function refreshSharedEventsTrigger() {
+  CacheService.getScriptCache().remove(EVENT_TRACKED_AT_CACHE_KEY);
+  refreshSharedEventsIfStale();
+}
+
+// Compares the Waze feed with the stored list: adds new events, refreshes current ones, marks vanished ones
+// as ended and drops anything last seen more than 24 hours ago. Runs at most once a minute, under a lock.
+function refreshSharedEventsIfStale() {
+  const cache = CacheService.getScriptCache();
+  if (Date.now() - Number(cache.get(EVENT_TRACKED_AT_CACHE_KEY) || 0) < EVENT_REFRESH_MS) return;
+  // Download Waze before taking the lock: the lock then only covers the quick read-modify-write, so a
+  // "Visto" / "No ubicable" click (doPost) never waits seconds behind a Waze download. While another
+  // request is already downloading, this poll skips the refresh and answers with the stored list at once.
+  const wazeText = readFeed("waze", false);
+  if (wazeText === null) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;   // another request is already refreshing
+  try {
+    if (Date.now() - Number(cache.get(EVENT_TRACKED_AT_CACHE_KEY) || 0) < EVENT_REFRESH_MS) return;
+    const now = Date.now();
+    const alerts = (JSON.parse(wazeText).alerts || []).filter(isPriorityAlert);
+    const events = readSharedEvents();
+    const byIdentifier = {};
+    events.forEach((item) => { byIdentifier[item.identifier] = item; });
+    const currentIdentifiers = {};
+    const changed = [];
+    alerts.forEach((alert) => {
+      const kind = alert.type === "ACCIDENT" ? "accident" : "stopped";
+      const identifier = String(alert.uuid || alert.location.x + "," + alert.location.y);
+      currentIdentifiers[identifier] = true;
+      const previous = byIdentifier[identifier];
+      const updated = {
+        identifier: identifier, kind: kind,
+        label: PRIORITY_LABELS[alert.subtype] || (kind === "accident" ? "Accidente" : "Vehículo detenido"),
+        iconName: kind === "accident" ? "car-front" : "car", color: PRIORITY_COLORS[kind],
+        street: alert.street || "", city: alert.city || "", description: alert.reportDescription || "",
+        coordinates: [Number(alert.location.y), Number(alert.location.x)],
+        publishedAt: Number(alert.pubMillis) || 0,
+        firstSeenAt: previous ? previous.firstSeenAt : now, lastSeenAt: now,
+        isActive: true, endedAt: null, review: previous ? previous.review : null,
+        viewers: previous ? previous.viewers || [] : []
+      };
+      if (previous) Object.assign(previous, updated); else { events.push(updated); byIdentifier[identifier] = updated; }
+      changed.push(byIdentifier[identifier]);
+    });
+    events.forEach((item) => {
+      if (item.isActive && !currentIdentifiers[item.identifier]) { item.isActive = false; item.endedAt = now; changed.push(item); }
+    });
+    const expired = events.filter((item) => item.lastSeenAt + EVENT_RETENTION_MS < now);
+    const kept = events.filter((item) => item.lastSeenAt + EVENT_RETENTION_MS >= now);
+    saveSharedEvents(kept, changed.filter((item) => kept.indexOf(item) !== -1), expired);
+    cache.put(EVENT_TRACKED_AT_CACHE_KEY, String(Date.now()), 600);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function isPriorityAlert(alert) {
+  if (!alert.location || !isFinite(alert.location.x) || !isFinite(alert.location.y)) return false;
+  return alert.type === "ACCIDENT" || STOPPED_VEHICLE_SUBTYPES.indexOf(alert.subtype) !== -1;
+}
+
+// The whole list, newest first: from the cache copy, or rebuilt from Script Properties when it expired.
+function readSharedEvents() {
+  const cached = readCache(EVENT_LIST_CACHE_KEY);
+  if (cached !== null) return JSON.parse(cached);
+  const allProperties = PropertiesService.getScriptProperties().getProperties();
+  const now = Date.now();
+  const events = Object.keys(allProperties)
+    .filter((key) => key.indexOf(EVENT_PROPERTY_PREFIX) === 0)
+    .map((key) => JSON.parse(allProperties[key]))
+    .filter((item) => item.lastSeenAt + EVENT_RETENTION_MS >= now)
+    .sort((first, second) => second.firstSeenAt - first.firstSeenAt);
+  writeCache(EVENT_LIST_CACHE_KEY, JSON.stringify(events), 21600);
+  return events;
+}
+
+// Writes only the changed events to Script Properties (one batched call), removes expired ones,
+// and replaces the cached copy of the whole list.
+function saveSharedEvents(allEvents, changedEvents, expiredEvents) {
+  const properties = PropertiesService.getScriptProperties();
+  if (changedEvents.length) {
+    const batch = {};
+    changedEvents.forEach((item) => { batch[EVENT_PROPERTY_PREFIX + item.identifier] = JSON.stringify(item); });
+    properties.setProperties(batch);
+  }
+  expiredEvents.forEach((item) => properties.deleteProperty(EVENT_PROPERTY_PREFIX + item.identifier));
+  allEvents.sort((first, second) => second.firstSeenAt - first.firstSeenAt);
+  writeCache(EVENT_LIST_CACHE_KEY, JSON.stringify(allEvents), 21600);
+}
+
+// Remembers that `userName` just polled and returns everyone seen in the last 35 seconds.
+// Two polls landing at the same instant can drop one name for a single cycle; the next poll restores it.
+function recordPresence(userName) {
+  const cache = CacheService.getScriptCache();
+  let presence = {};
+  try { presence = JSON.parse(cache.get(PRESENCE_CACHE_KEY) || "{}"); } catch (error) { presence = {}; }
+  const now = Date.now();
+  if (userName) presence[userName] = now;
+  Object.keys(presence).forEach((name) => { if (now - presence[name] > PRESENCE_WINDOW_MS) delete presence[name]; });
+  cache.put(PRESENCE_CACHE_KEY, JSON.stringify(presence), 120);
+  return Object.keys(presence).sort();
+}

@@ -1,16 +1,23 @@
-// Right drawer (the wide one) with the Acyclica travel-times table (14 VMS routes, one value every 15
-// minutes). It is opened from the "Tiempos de viaje" tile in the left sidebar (src/components/Sidebar.tsx),
-// and App keeps it mounted so the chosen range and the last results survive closing and reopening.
+// Right drawer (the wide one) for travel times. It is opened from the "Tiempos de viaje" tile in the left
+// sidebar (src/components/Sidebar.tsx), and App keeps it mounted so both tabs keep their results when the
+// drawer is closed and reopened.
 //
-// Nothing is requested until the operator presses "Buscar": every day asked for costs one Apps Script
-// call (?src=tt, see src/api.ts), and a day not in Apps Script's cache costs 14 Acyclica calls. The form
-// starts on the evening shift of today (15:45 up to the quarter hour that has already started, see
+// Two tabs:
+// - "Para publicar" (PublishList.tsx, shown first): the minutes ready to publish on each VMS sign, calculated
+//   like column X of the workbook, plus "Copiar reporte" in the layout of its "Reporte Final" sheet.
+// - "Tabla Acyclica" (this file): the raw Acyclica table (14 VMS routes, one value every 15 minutes).
+//
+// Nothing is requested until the operator presses "Buscar" or "Calcular": every day asked for costs one Apps
+// Script call (?src=tt, see src/api.ts), and a day not in Apps Script's cache costs 14 Acyclica calls. The table
+// form starts on the evening shift of today (15:45 up to the quarter hour that has already started, see
 // src/travelTimes/timeWindow.ts), and a range may span several days, one request per day.
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { TravelTimeColumn, TravelTimeTable } from "../../shared/types";
 import { Icon } from "../icons";
-import { copyPlainText, formatClockTime } from "../format";
+import { formatClockTime } from "../format";
+import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
+import { PublishList } from "./PublishList";
 import { fetchApiText } from "../api";
 import {
   SLOT_LABELS,
@@ -23,6 +30,7 @@ import {
 
 interface TravelTimesDrawerProps {
   isOpen: boolean;
+  userName: string;
   onClose: () => void;
   onNotify: (message: string, isOk: boolean) => void;
 }
@@ -31,6 +39,8 @@ interface LoadStatus {
   message: string;
   isError: boolean;
 }
+
+type DrawerTab = "publish" | "table";
 
 // One end of the searched range: a Montevideo day and a 15-minute slot of it.
 interface RangeEnd {
@@ -73,7 +83,8 @@ function listDays(firstDay: string, lastDay: string): string[] {
   return days;
 }
 
-export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDrawerProps): ReactElement {
+export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: TravelTimesDrawerProps): ReactElement {
+  const [activeTab, setActiveTab] = useState<DrawerTab>("publish");
   const [rangeStart, setRangeStart] = useState<RangeEnd>(() => eveningShiftRange().start);
   const [rangeEnd, setRangeEnd] = useState<RangeEnd>(() => eveningShiftRange().end);
   // Until the operator edits the form, it follows the clock (refreshed each time the drawer opens).
@@ -171,32 +182,14 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
 
   const formatRowLabel = (row: ResultRow): string => `${SLOT_LABELS[row.slot]} ${row.day.replace(/-/g, "/")}`;
 
-  // Copies the rows for Excel: rich HTML whose cells are marked as text (so "25:41" is not
-  // turned into a clock time) plus tab-separated plain text as a fallback.
+  // Copies the rows for Excel. Values are marked as text so "25:41" is not turned into a clock time.
   const copyTable = async (): Promise<void> => {
     if (!result || !result.rows.length) return onNotify("Primero buscá un rango", false);
-    const plainText: string = result.rows
-      .map((row: ResultRow) => `${formatRowLabel(row)}\t` + result.columns.map((column: TravelTimeColumn) => formatTravelTime(readValue(row, column))).join("\t"))
-      .join("\n");
-    const textCell = (text: string, alignment: string): string => `<td style="mso-number-format:'\\@';text-align:${alignment}">${text}</td>`;
-    const html: string =
-      "<table><tbody>" +
-      result.rows
-        .map((row: ResultRow) => "<tr>" + textCell(formatRowLabel(row), "left") + result.columns.map((column: TravelTimeColumn) => textCell(formatTravelTime(readValue(row, column)), "right")).join("") + "</tr>")
-        .join("") +
-      "</tbody></table>";
-    let isCopied: boolean = false;
-    try {
-      if (window.ClipboardItem && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plainText], { type: "text/plain" }) }),
-        ]);
-        isCopied = true;
-      }
-    } catch {
-      isCopied = false;
-    }
-    if (!isCopied) isCopied = await copyPlainText(plainText);
+    const rows: ExcelCell[][] = result.rows.map((row: ResultRow) => [
+      { text: formatRowLabel(row), isText: true },
+      ...result.columns.map((column: TravelTimeColumn): ExcelCell => ({ text: formatTravelTime(readValue(row, column)), isText: true, alignment: "right" })),
+    ]);
+    const isCopied: boolean = await copyTableForExcel(rows);
     onNotify(isCopied ? `Tabla copiada (${result.rows.length} filas)` : "No se pudo copiar", isCopied);
   };
 
@@ -223,13 +216,26 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
           <div className="grow">
             <div className="eyebrow">Acyclica · cada 15 min</div>
             <h2 className="split-title">
-              Tiempos de viaje. <em>Strength en mm:ss.</em>
+              Tiempos de viaje. <em>{activeTab === "publish" ? "Listos para publicar." : "Strength en mm:ss."}</em>
             </h2>
           </div>
           <button className="icon-button" onClick={onClose} title="Cerrar" aria-label="Cerrar tiempos de viaje" style={{ color: "inherit" }}>
             <Icon name="x" size={20} />
           </button>
       </header>
+      <div className="travel-tabs segmented" role="tablist" aria-label="Vista de tiempos de viaje">
+        <button type="button" role="tab" aria-selected={activeTab === "publish"} className={activeTab === "publish" ? "is-on" : ""} onClick={() => setActiveTab("publish")}>
+          Para publicar
+        </button>
+        <button type="button" role="tab" aria-selected={activeTab === "table"} className={activeTab === "table" ? "is-on" : ""} onClick={() => setActiveTab("table")}>
+          Tabla Acyclica
+        </button>
+      </div>
+      {/* Both tabs stay mounted so switching keeps their results; the hidden one is just not shown. */}
+      <div className="travel-tab-body" hidden={activeTab !== "publish"}>
+        <PublishList userName={userName} onNotify={onNotify} />
+      </div>
+      <div className="travel-tab-body" hidden={activeTab !== "table"}>
       <div className="travel-head">
         <form
           className="travel-controls"
@@ -292,6 +298,7 @@ export function TravelTimesDrawer({ isOpen, onClose, onNotify }: TravelTimesDraw
             </tbody>
           </table>
         )}
+      </div>
       </div>
     </aside>
   );

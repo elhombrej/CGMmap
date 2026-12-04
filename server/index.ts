@@ -128,6 +128,11 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
       const lifetime: number = day === montevideoToday() ? 60000 : 30 * 60000;
       return sendBody(response, 200, await fetchWithSharedCache(cacheKey, `src=tt&day=${day}${wantsRefresh ? "&refresh=1" : ""}`, lifetime), "application/json");
     }
+    // Acyclica route diagnostics (see listAcyclicaRoutes and probeAcyclicaRoutes in Code.gs): passed straight through.
+    if (source === "ttroutes" || source === "ttprobe") {
+      const forwardedQuery: string = requestUrl.searchParams.toString();
+      return sendBody(response, 200, await fetchWithSharedCache(`feed:${forwardedQuery}`, forwardedQuery, 10 * 60000), "application/json");
+    }
     sendBody(response, 200, "unknown source", "text/plain");
   } catch (error) {
     sendBody(response, 200, "ERROR: " + (error instanceof Error ? error.message : String(error)), "text/plain; charset=utf-8");

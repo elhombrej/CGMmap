@@ -398,7 +398,7 @@ export function App(): ReactElement {
         now={now}
       />
 
-      <TravelTimesDrawer isOpen={isTravelTimesOpen} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
+      <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
 
       <ViaPublicaDrawer
         isOpen={isViaPublicaOpen}

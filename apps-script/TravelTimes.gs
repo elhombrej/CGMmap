@@ -1,0 +1,198 @@
+// ---- Acyclica travel times: one value per route per 15 minutes, for one local day -------------------
+// The route names in Acyclica start with "VMS <code> ..."; the 14 codes below become the table columns.
+const TT_ROUTE_CODES = ["2.1a", "2.1b", "2.2a", "2.2b", "4.1a", "4.1b", "4.2a", "4.2b", "5.1", "5.2a", "5.2b", "6.1", "6.2", "6.3"];
+const TT_OFFSET_MINUTES = -180;              // Montevideo: UTC-3, no daylight saving
+const TT_SLOT_MS = 15 * 60000;
+const TT_HOLD_MS = 60 * 60000;               // a reading is carried forward at most one hour
+const DEFAULT_ACYCLICA_BASE = "https://go.acyclica.com";
+
+function localToday() { return new Date(Date.now() + TT_OFFSET_MINUTES * 60000).toISOString().slice(0, 10); }
+
+function handleTravelTimes(event) {
+  const day = event.parameter.day || localToday();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("bad day, use YYYY-MM-DD");
+  const cacheKey = "tt:" + day;
+  const cached = readCache(cacheKey);
+  if (cached) {
+    const age = Date.now() - JSON.parse(cached).generatedAt;
+    if (event.parameter.refresh !== "1" || age < 60000) return cached;   // refresh is honoured at most once a minute
+  }
+  // During the shift the timer below normally has today's table ready; this path builds it on a cache miss.
+  const text = JSON.stringify(buildTravelTimes(day));
+  writeCache(cacheKey, text, day === localToday() ? 240 : 1800);
+  return text;
+}
+
+function acyclicaSettings() {
+  const properties = PropertiesService.getScriptProperties();
+  const token = properties.getProperty("ACYCLICA_API_KEY");
+  if (!token) throw new Error("ACYCLICA_API_KEY not set in Script Properties");
+  return { base: properties.getProperty("ACYCLICA_BASE") || DEFAULT_ACYCLICA_BASE, headers: { Authorization: "Token " + token } };
+}
+
+// The full Acyclica route inventory ([{ id, name, ... }]), cached 6 hours. Used by getAcyclicaRoutes and the
+// ?src=ttroutes diagnostic below.
+function getAcyclicaInventory(settings) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get("acy_inventory");
+  if (cached) return JSON.parse(cached);
+  const response = UrlFetchApp.fetch(settings.base + "/datastream/route/inventory/json", { headers: settings.headers, muteHttpExceptions: true });
+  if (response.getResponseCode() !== 200) throw new Error("route inventory HTTP " + response.getResponseCode());
+  const inventory = JSON.parse(response.getContentText()).map((route) => ({ id: route.id, name: route.name }));
+  try { cache.put("acy_inventory", JSON.stringify(inventory), 21600); } catch (error) { /* too large for the cache: fetched again next time */ }
+  return inventory;
+}
+
+function normalizeRouteName(text) { return String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+
+// code -> { id, name }. By default each code takes the first route whose name contains "VMS <code>".
+// The optional Script Property ACYCLICA_ROUTE_IDS, a JSON object such as {"4.1a": 1234}, pins a code to a
+// specific route id instead, for signs whose Acyclica name does not follow that pattern or has several matches.
+function getAcyclicaRoutes(settings) {
+  const cache = CacheService.getScriptCache();
+  const pinnedText = PropertiesService.getScriptProperties().getProperty("ACYCLICA_ROUTE_IDS") || "{}";
+  const cacheKey = "acy_routes:" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, pinnedText));
+  const cached = cache.get(cacheKey);
+  if (cached) return JSON.parse(cached);
+  const pinnedIds = JSON.parse(pinnedText);
+  const inventory = getAcyclicaInventory(settings);
+  const found = {};
+  TT_ROUTE_CODES.forEach((code) => {
+    const pinnedId = pinnedIds[code];
+    const pattern = new RegExp("(^|\\s)vms\\s*" + code.replace(".", "\\.") + "(\\s|$)");
+    const match = pinnedId !== undefined
+      ? inventory.find((route) => String(route.id) === String(pinnedId))
+      : inventory.find((route) => pattern.test(normalizeRouteName(route.name)));
+    if (match) found[code] = { id: match.id, name: match.name };
+  });
+  cache.put(cacheKey, JSON.stringify(found), 21600);
+  return found;
+}
+
+// ?src=ttroutes[&q=tres cruces] -> [{ id, name }] of the Acyclica inventory, optionally filtered by words in the name.
+// Only route ids and names are returned, never the token.
+function listAcyclicaRoutes(event) {
+  const words = normalizeRouteName(event.parameter.q || "").split(/\s+/).filter(Boolean);
+  return getAcyclicaInventory(acyclicaSettings()).filter((route) => {
+    const name = normalizeRouteName(route.name);
+    return words.every((word) => name.indexOf(word) >= 0);
+  });
+}
+
+// ?src=ttprobe&day=YYYY-MM-DD&ids=1,2,3 -> { day, routes: [{ id, name, values }] } with the same 15-minute
+// time-weighted values as the travel-time table, for comparing candidate routes. At most 20 ids per call.
+function probeAcyclicaRoutes(event) {
+  const day = event.parameter.day || localToday();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("bad day, use YYYY-MM-DD");
+  const ids = String(event.parameter.ids || "").split(",").map((id) => id.trim()).filter(Boolean).slice(0, 20);
+  if (!ids.length) throw new Error("ids missing, use ids=1,2,3");
+  const settings = acyclicaSettings();
+  const namesById = {};
+  getAcyclicaInventory(settings).forEach((route) => { namesById[String(route.id)] = route.name; });
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const dayStartMs = Date.UTC(year, month - 1, dayOfMonth) - TT_OFFSET_MINUTES * 60000;
+  const startSeconds = dayStartMs / 1000, endSeconds = startSeconds + 86399;
+  // kind=segment probes Acyclica segment ids (the "segs" of a route in the inventory) instead of route ids,
+  // to check whether the Acyclica screen builds a multi-segment route's time from its segments.
+  const kind = event.parameter.kind === "segment" ? "segment" : "route";
+  const responses = UrlFetchApp.fetchAll(ids.map((id) => ({
+    url: `${settings.base}/datastream/${kind}/csv/time/${id}/${startSeconds}/${endSeconds}`, headers: settings.headers, muteHttpExceptions: true })));
+  return {
+    day,
+    kind,
+    routes: ids.map((id, index) => {
+      const response = responses[index];
+      if (response.getResponseCode() !== 200) return { id, name: namesById[id] || "", error: "HTTP " + response.getResponseCode() };
+      return { id, name: namesById[id] || "", values: slotAverages(parseStrengthCsv(response.getContentText()), dayStartMs, 96) };
+    }),
+  };
+}
+
+function buildTravelTimes(day) {
+  const settings = acyclicaSettings();
+  const routes = getAcyclicaRoutes(settings);
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const dayStartMs = Date.UTC(year, month - 1, dayOfMonth) - TT_OFFSET_MINUTES * 60000;
+  const startSeconds = dayStartMs / 1000, endSeconds = startSeconds + 86399;   // the API allows at most one day per call
+  const slotCount = 96;
+  const available = TT_ROUTE_CODES.filter((code) => routes[code]);
+  const responses = UrlFetchApp.fetchAll(available.map((code) => ({
+    url: `${settings.base}/datastream/route/csv/time/${routes[code].id}/${startSeconds}/${endSeconds}`, headers: settings.headers, muteHttpExceptions: true })));
+  const byCode = {};
+  available.forEach((code, index) => {
+    const response = responses[index];
+    byCode[code] = response.getResponseCode() === 200
+      ? { values: slotAverages(parseStrengthCsv(response.getContentText()), dayStartMs, slotCount) }
+      : { error: "HTTP " + response.getResponseCode() };
+  });
+  const columns = TT_ROUTE_CODES.map((code) => {
+    const route = routes[code];
+    if (!route) return { code, name: "", values: new Array(slotCount).fill(null), error: "route not found in Acyclica" };
+    return { code, id: route.id, name: route.name, ...byCode[code], values: byCode[code].values || new Array(slotCount).fill(null) };
+  });
+  return { day, generatedAt: Date.now(), slotMinutes: 15, offsetMinutes: TT_OFFSET_MINUTES, columns };
+}
+
+// CSV "Timestamp,Strengths,..." (elapsed times in ms) -> [[timestampMs, strengthMs], ...] sorted by time
+function parseStrengthCsv(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const header = lines.shift().split(",");
+  const timeIndex = header.indexOf("Timestamp"), strengthIndex = header.indexOf("Strengths");
+  const points = [];
+  lines.forEach((line) => {
+    const cells = line.split(",");
+    const time = Number(cells[timeIndex]), value = Number(cells[strengthIndex]);
+    if (isFinite(time) && isFinite(value) && value > 0) points.push([time, value]);
+  });
+  return points.sort((a, b) => a[0] - b[0]);
+}
+
+// Time-weighted mean per 15-minute slot: each reading holds until the next one (matches the Acyclica screen,
+// e.g. 17:45 -> 17:40 for VMS 2.1a on 2026-11-20). Slots without any usable reading stay null.
+function slotAverages(points, dayStartMs, slotCount) {
+  const result = new Array(slotCount).fill(null);
+  let index = 0, currentValue = null, lastTime = null;
+  for (let slot = 0; slot < slotCount; slot++) {
+    const slotStart = dayStartMs + slot * TT_SLOT_MS, slotEnd = slotStart + TT_SLOT_MS;
+    let cursor = slotStart, weighted = 0, covered = 0;
+    const cover = (until) => {
+      if (currentValue === null) return;
+      const stop = Math.min(until, lastTime + TT_HOLD_MS);
+      if (stop > cursor) { weighted += currentValue * (stop - cursor); covered += stop - cursor; }
+    };
+    while (index < points.length && points[index][0] < slotEnd) {
+      const time = points[index][0];
+      if (time > cursor) { cover(time); cursor = time; }
+      currentValue = points[index][1]; lastTime = time; index++;
+    }
+    cover(slotEnd);
+    result[slot] = covered > 0 ? weighted / covered : null;
+  }
+  return result;
+}
+
+// ---- Shift timer: today's table is prepared ahead, so "Calcular" in the map answers from the cache -------
+// refreshTravelTimesTrigger runs every 5 minutes (installed once by installTravelTimesTrigger) and, only
+// between 15:30 and 21:15 Montevideo time, rebuilds today's table and stores it under the same "tt:<day>"
+// key that handleTravelTimes reads, kept 15 minutes. Outside that window it returns at once without fetching.
+// Each run is one Acyclica call per route (14), about 950 calls per day, well inside the daily fetch quota.
+const TT_TIMER_FIRST_MINUTE = 15 * 60 + 30;
+const TT_TIMER_LAST_MINUTE = 21 * 60 + 15;
+const TT_TIMER_CACHE_SECONDS = 900;
+
+function refreshTravelTimesTrigger() {
+  const localNow = new Date(Date.now() + TT_OFFSET_MINUTES * 60000);
+  const minuteOfDay = localNow.getUTCHours() * 60 + localNow.getUTCMinutes();
+  if (minuteOfDay < TT_TIMER_FIRST_MINUTE || minuteOfDay > TT_TIMER_LAST_MINUTE) return;
+  const day = localToday();
+  writeCache("tt:" + day, JSON.stringify(buildTravelTimes(day)), TT_TIMER_CACHE_SECONDS);
+}
+
+// Run once from the editor (select it and press Run): replaces any earlier copy of the timer with one
+// that calls refreshTravelTimesTrigger every 5 minutes. The first run asks you to allow "triggers".
+function installTravelTimesTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter((trigger) => trigger.getHandlerFunction() === "refreshTravelTimesTrigger")
+    .forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+  ScriptApp.newTrigger("refreshTravelTimesTrigger").timeBased().everyMinutes(5).create();
+}

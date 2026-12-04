@@ -1,0 +1,49 @@
+// Entry points of the web app: doGet routes each ?src= request to its feature file, doPost (in
+// SharedEvents.gs) takes the review and "opened" clicks. The files of this project share one global scope:
+//   Router.gs        - doGet and the two output helpers
+//   Feeds.gs         - Waze, My Maps and live buses, one download at a time
+//   Cache.gs         - chunked CacheService helpers used by every feature
+//   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
+//   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
+//
+// Google Apps Script web app: free backend for the map.
+// Secrets live in Script Properties (Project Settings > Script Properties), never in code:
+//   WAZE_URL, KML_URL                      - the two feed URLs
+//   MVD_CLIENT_ID, MVD_CLIENT_SECRET       - Intendencia de Montevideo API credentials (live buses)
+//   MVD_TOKEN_URL, BUS_API_URL             - optional overrides of the two Montevideo endpoints
+//   ACYCLICA_API_KEY                       - Acyclica API token (travel times); ACYCLICA_BASE optional (default https://go.acyclica.com)
+//   ACYCLICA_ROUTE_IDS                     - optional JSON {"4.1a": 1234, ...} pinning a sign code to an Acyclica route id
+// Usage from the page: <web app url>?src=waze | kml | bus | tt&day=YYYY-MM-DD[&refresh=1]
+//                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
+//                     <web app url>?src=state&user=Name   shared accidents / stopped vehicles with reviews (24 h)
+//                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
+//                     POST <web app url> {"action":"view","eventIdentifier":"…","userName":"…"}   someone opened the event
+// Each feed is cached for a few seconds so any number of viewers causes few upstream calls.
+
+function doGet(event) {
+  const sourceName = event.parameter.src;
+  if (sourceName === "tt") {   // travel-time table: own cache rules, own parameters
+    try { return textOutput(handleTravelTimes(event)); } catch (error) { return textOutput("ERROR: " + error.message); }
+  }
+  if (sourceName === "ttroutes" || sourceName === "ttprobe") {   // read-only diagnostics for choosing Acyclica routes
+    try { return textOutput(JSON.stringify(sourceName === "ttroutes" ? listAcyclicaRoutes(event) : probeAcyclicaRoutes(event))); }
+    catch (error) { return textOutput("ERROR: " + error.message); }
+  }
+  if (sourceName === "state") {   // shared review state for the React map (see "Shared events" below)
+    try { return jsonOutput(handleSharedState(event)); } catch (error) { return jsonOutput({ error: error.message }); }
+  }
+  if (!CACHE_SECONDS[sourceName]) return textOutput("unknown source");
+  try {
+    return textOutput(readFeed(sourceName, true));
+  } catch (error) {
+    return textOutput("ERROR: " + error.message);   // plain text so the page can show it
+  }
+}
+
+function textOutput(text) {
+  return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.TEXT);
+}
+
+function jsonOutput(value) {
+  return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+}

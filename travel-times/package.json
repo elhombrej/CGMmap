@@ -1,0 +1,10 @@
+{
+  "name": "travel-times",
+  "private": true,
+  "type": "module",
+  "description": "Checks the publish calculator (src/travelTimes/publishCalculator.ts) against the Tiempos De Viaje Formatter workbook.",
+  "scripts": {
+    "test": "tsx test/runExamples.ts",
+    "build:reference": "tsx tools/buildPublishReference.ts"
+  }
+}
