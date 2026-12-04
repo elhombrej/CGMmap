@@ -14,6 +14,7 @@
 //   ACYCLICA_API_KEY                       - Acyclica API token (travel times); ACYCLICA_BASE optional (default https://go.acyclica.com)
 //   ACYCLICA_ROUTE_IDS                     - optional JSON {"4.1a": 1234, ...} pinning a sign code to an Acyclica route id
 // Usage from the page: <web app url>?src=waze | kml | bus | tt&day=YYYY-MM-DD[&refresh=1]
+//                     <web app url>?src=ttreport   Reporte de comunicacion (6 routes, last 10 minutes)
 //                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
 //                     <web app url>?src=state&user=Name   shared accidents / stopped vehicles with reviews (24 h)
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
@@ -24,6 +25,9 @@ function doGet(event) {
   const sourceName = event.parameter.src;
   if (sourceName === "tt") {   // travel-time table: own cache rules, own parameters
     try { return textOutput(handleTravelTimes(event)); } catch (error) { return textOutput("ERROR: " + error.message); }
+  }
+  if (sourceName === "ttreport") {   // Reporte de comunicacion: last 10 minutes, 1-minute values
+    try { return textOutput(handleCommunicationReport()); } catch (error) { return textOutput("ERROR: " + error.message); }
   }
   if (sourceName === "ttroutes" || sourceName === "ttprobe") {   // read-only diagnostics for choosing Acyclica routes
     try { return textOutput(JSON.stringify(sourceName === "ttroutes" ? listAcyclicaRoutes(event) : probeAcyclicaRoutes(event))); }

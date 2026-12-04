@@ -149,11 +149,13 @@ function parseStrengthCsv(text) {
 
 // Time-weighted mean per 15-minute slot: each reading holds until the next one (matches the Acyclica screen,
 // e.g. 17:45 -> 17:40 for VMS 2.1a on 2026-11-20). Slots without any usable reading stay null.
-function slotAverages(points, dayStartMs, slotCount) {
+// slotMs defaults to 15 minutes; the communication report below uses 1 minute.
+function slotAverages(points, dayStartMs, slotCount, slotMs) {
+  const slotLength = slotMs || TT_SLOT_MS;
   const result = new Array(slotCount).fill(null);
   let index = 0, currentValue = null, lastTime = null;
   for (let slot = 0; slot < slotCount; slot++) {
-    const slotStart = dayStartMs + slot * TT_SLOT_MS, slotEnd = slotStart + TT_SLOT_MS;
+    const slotStart = dayStartMs + slot * slotLength, slotEnd = slotStart + slotLength;
     let cursor = slotStart, weighted = 0, covered = 0;
     const cover = (until) => {
       if (currentValue === null) return;
@@ -169,6 +171,49 @@ function slotAverages(points, dayStartMs, slotCount) {
     result[slot] = covered > 0 ? weighted / covered : null;
   }
   return result;
+}
+
+// ---- Reporte de comunicacion: the last 10 minutes, one value per minute, for six "Total" routes ----------
+// ?src=ttreport -> { generatedAt, firstMinute, minuteCount, columns: [{ code, id, name, values }] }. The rows are
+// the 10 whole minutes before the request (asked at 16:23:40 -> 16:13 ... 16:22, each the time-weighted mean
+// of its minute, like the 15-minute table). The routes are pinned by Acyclica id; their names are checked
+// against the inventory so a renamed or removed route shows an error instead of wrong numbers.
+const TT_REPORT_ROUTES = [
+  { code: "Rambla", id: 5402, name: "Total - Rambla - Salida" },
+  { code: "Av Italia", id: 6278, name: "Total - Av Italia - Salida (Desde 18/01/17)" },
+  { code: "8 de Oct", id: 5471, name: "Total - 8 de Oct - Salida" },
+  { code: "Gral Flores", id: 9233, name: "Total - Gral Flores - S -> N (DESDE 16/05/18)" },
+  { code: "6.2", id: 9795, name: "VMS 6.2 Total - Colon-Palacio Legislativo - Salida" },
+  { code: "6.3", id: 9793, name: "VMS 6.3 Total - Cerro-Palacio Legislativo - Salida" },
+];
+const TT_REPORT_MINUTES = 10;
+
+function handleCommunicationReport() {
+  const minuteMs = 60000;
+  const firstMinute = Math.floor(Date.now() / minuteMs) * minuteMs - TT_REPORT_MINUTES * minuteMs;
+  const cacheKey = "ttreport:" + firstMinute;
+  const cached = readCache(cacheKey);
+  if (cached) return cached;
+  const settings = acyclicaSettings();
+  const namesById = {};
+  getAcyclicaInventory(settings).forEach((route) => { namesById[String(route.id)] = route.name; });
+  // Starts an hour earlier so a reading taken before the window still counts (TT_HOLD_MS).
+  const startSeconds = Math.floor((firstMinute - TT_HOLD_MS) / 1000);
+  const endSeconds = Math.floor((firstMinute + TT_REPORT_MINUTES * minuteMs) / 1000);
+  const responses = UrlFetchApp.fetchAll(TT_REPORT_ROUTES.map((route) => ({
+    url: `${settings.base}/datastream/route/csv/time/${route.id}/${startSeconds}/${endSeconds}`, headers: settings.headers, muteHttpExceptions: true })));
+  const columns = TT_REPORT_ROUTES.map((route, index) => {
+    const empty = new Array(TT_REPORT_MINUTES).fill(null);
+    const inventoryName = namesById[String(route.id)];
+    if (!inventoryName) return { code: route.code, id: route.id, name: route.name, values: empty, error: "route not found in Acyclica" };
+    const response = responses[index];
+    if (response.getResponseCode() !== 200) return { code: route.code, id: route.id, name: inventoryName, values: empty, error: "HTTP " + response.getResponseCode() };
+    return { code: route.code, id: route.id, name: inventoryName,
+      values: slotAverages(parseStrengthCsv(response.getContentText()), firstMinute, TT_REPORT_MINUTES, minuteMs) };
+  });
+  const text = JSON.stringify({ generatedAt: Date.now(), firstMinute, minuteCount: TT_REPORT_MINUTES, columns });
+  writeCache(cacheKey, text, 60);
+  return text;
 }
 
 // ---- Shift timer: today's table is prepared ahead, so "Calcular" in the map answers from the cache -------

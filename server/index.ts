@@ -128,6 +128,11 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
       const lifetime: number = day === montevideoToday() ? 60000 : 30 * 60000;
       return sendBody(response, 200, await fetchWithSharedCache(cacheKey, `src=tt&day=${day}${wantsRefresh ? "&refresh=1" : ""}`, lifetime), "application/json");
     }
+    // Reporte de comunicación (handleCommunicationReport in TravelTimes.gs): a fresh answer each minute.
+    if (source === "ttreport") {
+      const minuteKey: number = Math.floor(Date.now() / 60000);
+      return sendBody(response, 200, await fetchWithSharedCache(`feed:ttreport:${minuteKey}`, "src=ttreport", 60000), "application/json");
+    }
     // Acyclica route diagnostics (see listAcyclicaRoutes and probeAcyclicaRoutes in Code.gs): passed straight through.
     if (source === "ttroutes" || source === "ttprobe") {
       const forwardedQuery: string = requestUrl.searchParams.toString();
