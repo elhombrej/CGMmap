@@ -189,6 +189,8 @@ export class BusLayer {
   private readonly entries: Map<string, BusEntry> = new Map();
   private showAllBuses: boolean = false;
   private showCameraBuses: boolean = false;
+  // When set, the camera-bus view shows only these buses (the ones heading to the opened event).
+  private identifierFilter: Set<string> | null = null;
 
   constructor(map: L.Map) {
     this.group = L.layerGroup().addTo(map);
@@ -197,6 +199,11 @@ export class BusLayer {
   setVisibility(showAllBuses: boolean, showCameraBuses: boolean): void {
     this.showAllBuses = showAllBuses;
     this.showCameraBuses = showCameraBuses;
+    this.applyVisibility();
+  }
+
+  setIdentifierFilter(identifiers: Set<string> | null): void {
+    this.identifierFilter = identifiers;
     this.applyVisibility();
   }
 
@@ -248,7 +255,7 @@ export class BusLayer {
 
   private applyVisibility(): void {
     this.entries.forEach((entry: BusEntry) => {
-      const isVisible: boolean = this.showAllBuses || (this.showCameraBuses && entry.bus.hasCamera);
+      const isVisible: boolean = this.showAllBuses || (this.showCameraBuses && entry.bus.hasCamera && (!this.identifierFilter || this.identifierFilter.has(entry.bus.identifier)));
       if (isVisible && !this.group.hasLayer(entry.marker)) this.group.addLayer(entry.marker);
       if (!isVisible && this.group.hasLayer(entry.marker)) this.group.removeLayer(entry.marker);
     });

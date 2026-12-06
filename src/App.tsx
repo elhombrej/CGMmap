@@ -7,6 +7,7 @@
 // "vía pública"), toasts and the name dialog. All cross-panel state (what is selected, which drawer is
 // open) lives here.
 
+import { findApproachingCameraBuses } from "./buses/approachingBuses";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
 
@@ -395,15 +396,35 @@ export function App(): ReactElement {
   // A "vía pública" work within 80 m of the selected accident or stopped vehicle: the vehicle may belong to it.
   const selectedCoordinatesForWork: LatitudeLongitude | null = selection && (selection.kind === "alert" || selection.kind === "event") ? selectionCoordinates : null;
   // With "Buses con cámara cerca" checked in the popup, opening an accident or stopped vehicle starts the
-  // camera-bus session (40 s, src/buses/useBusSession.ts), so the buses that can see the spot appear on the map.
-  // Nothing is listed: the operator clicks a bus on the map to copy its name.
+  // camera-bus session (40 s, src/buses/useBusSession.ts) and shows on the map only the camera buses that are
+  // at the spot or heading toward it (src/buses/approachingBuses.ts; buses whose heading is not known yet wait
+  // for it). Closing the popup ends a session that this checkbox started, so the other camera buses never
+  // appear. Nothing is listed: the operator clicks a bus on the map to copy its name.
   const isPrioritySelection: boolean = Boolean(
     selection && (selection.kind === "event" || (selection.kind === "alert" && (alertsByIdentifier.get(selection.identifier)?.priorityKind || eventsByIdentifier.has(selection.identifier)))),
   );
-  const { setShowCameraBuses } = busSession;
+  const { setShowCameraBuses, setFocusedBusIdentifiers } = busSession;
+  const didAutoStartBusesReference = useRef<boolean>(false);
+  const isAutoLoadActive: boolean = isPrioritySelection && settings.autoLoadCameraBuses;
   useEffect(() => {
-    if (isPrioritySelection && settings.autoLoadCameraBuses) setShowCameraBuses(true);
-  }, [isPrioritySelection, settings.autoLoadCameraBuses, selection?.identifier, setShowCameraBuses]);
+    if (!isAutoLoadActive) return;
+    if (!busSession.showCameraBuses) didAutoStartBusesReference.current = true;
+    setShowCameraBuses(true);
+    // Only the selected event matters here, not every bus refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAutoLoadActive, selection?.identifier, setShowCameraBuses]);
+  const focusedBusIdentifiers: Set<string> | null = useMemo(() => {
+    if (!isAutoLoadActive || !selectionCoordinates) return null;
+    const approaching = findApproachingCameraBuses(busSession.latestBuses, selectionCoordinates, { maximum: 40, includeUnknownHeading: false });
+    return new Set(approaching.map((suggestion) => suggestion.bus.identifier));
+  }, [isAutoLoadActive, selectionCoordinates, busSession.latestBuses]);
+  useEffect(() => {
+    setFocusedBusIdentifiers(focusedBusIdentifiers);
+    if (!focusedBusIdentifiers && didAutoStartBusesReference.current) {
+      didAutoStartBusesReference.current = false;
+      setShowCameraBuses(false);
+    }
+  }, [focusedBusIdentifiers, setFocusedBusIdentifiers, setShowCameraBuses]);
   const changeAutoLoadCameraBuses = useCallback((isOn: boolean): void => updateSettings({ autoLoadCameraBuses: isOn }), [updateSettings]);
 
   const selectedNearbyWork: NearbyWork | null = useMemo(() => {

@@ -35,6 +35,8 @@ export interface BusSessionState {
   latestFetchedAt: number | null;
   // Fetches now unless the last copy is less than 8 seconds old.
   refreshNow: () => void;
+  // Limits the camera-bus view to these buses (null: every camera bus).
+  setFocusedBusIdentifiers: (identifiers: Set<string> | null) => void;
 }
 
 export function useBusSession(map: L.Map | null): BusSessionState {
@@ -96,6 +98,10 @@ export function useBusSession(map: L.Map | null): BusSessionState {
     if (!isActiveReference.current) return;
     await fetchBuses(isForced);
   }, [fetchBuses]);
+
+  const setFocusedBusIdentifiers = useCallback((identifiers: Set<string> | null): void => {
+    busLayerReference.current?.setIdentifierFilter(identifiers);
+  }, []);
 
   const refreshNow = useCallback((): void => {
     if (Date.now() - lastFetchStartedAtReference.current < MINIMUM_REFRESH_GAP_MILLISECONDS) return;
@@ -177,6 +183,6 @@ export function useBusSession(map: L.Map | null): BusSessionState {
 
   return {
     showAllBuses, showCameraBuses, statusMessage, isError, secondsLeft, ...counts, setShowAllBuses, setShowCameraBuses,
-    latestBuses: latest.buses, latestFetchedAt: latest.fetchedAt, refreshNow,
+    latestBuses: latest.buses, latestFetchedAt: latest.fetchedAt, refreshNow, setFocusedBusIdentifiers,
   };
 }
