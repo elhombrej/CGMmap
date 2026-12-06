@@ -44,7 +44,8 @@ const MONTEVIDEO_AREA = { south: -34.95, north: -34.69, west: -56.45, east: -56.
 const OK_SCORE: number = 0.75;
 const DOUBTFUL_SCORE: number = 0.45;
 const RETRY_UNPLACED_MILLISECONDS: number = 24 * 3600000;
-const STORAGE_KEY: string = "cgm-traffic-light-places-v1";
+// v2: v1 could hold texts wrongly marked "none" while the address service was failing (6 Dec 2026).
+const STORAGE_KEY: string = "cgm-traffic-light-places-v2";
 // Lookups running at the same time, to be gentle with the address service.
 const PARALLEL_LOOKUPS: number = 2;
 // Nobody waits on these lookups, so they may take longer than the search box's 10 seconds when IDE is slow.
@@ -187,12 +188,14 @@ async function placeOne(text: string): Promise<ValidatedPlace | null> {
   if (typedParts.length === 2) queries.push(`${typedParts[0]} esquina ${typedParts[1]}, montevideo`);
   queries.push(`${readableText}, montevideo`);
   let best: { score: number; corner: IdeCorner } | null = null;
-  let answeredCount: number = 0;
-  for (const query of queries) {
+  // The first query is the corner search ("A esquina B") when the text has two streets. Only an answer to it
+  // can prove that the corner does not exist; the plain-text search often answers with streets, not corners.
+  let didCornerSearchAnswer: boolean = false;
+  for (const [queryIndex, query] of queries.entries()) {
     let corners: IdeCorner[] = [];
     try {
       corners = await fetchJson<IdeCorner[]>("candidates", { q: query, limit: "10" }, undefined, LOOKUP_TIMEOUT_MILLISECONDS);
-      answeredCount++;
+      if (queryIndex === 0) didCornerSearchAnswer = true;
     } catch {
       // The service stalled or failed: try the next query.
     }
@@ -205,7 +208,8 @@ async function placeOne(text: string): Promise<ValidatedPlace | null> {
     if (best && (best as { score: number }).score >= OK_SCORE) break;
   }
   const found = best as { score: number; corner: IdeCorner } | null;
-  if (!found && answeredCount === 0) return null;
+  // Nothing found and the decisive search never answered: unknown, try again on the next poll.
+  if (!found && !didCornerSearchAnswer) return null;
   if (!found || found.score < DOUBTFUL_SCORE) return none;
   return {
     coordinates: [found.corner.lat, found.corner.lng],
@@ -229,7 +233,11 @@ function readStoredPlaces(): Record<string, ValidatedPlace> {
 // is false, which only reads the memory and leaves it untouched). Texts the service did not answer
 // for are missing from the result (shown as "buscando ubicación" until a later poll). The memory keeps only the
 // texts of this call, so it forgets places that left the sheet's last days and does not grow forever.
-export async function placeTrafficLightLocations(texts: string[], shouldLookUpNew: boolean = true): Promise<Map<string, ValidatedPlace>> {
+export async function placeTrafficLightLocations(
+  texts: string[],
+  shouldLookUpNew: boolean = true,
+  onProgress?: (placesSoFar: Map<string, ValidatedPlace>) => void,
+): Promise<Map<string, ValidatedPlace>> {
   const stored: Record<string, ValidatedPlace> = readStoredPlaces();
   const result: Map<string, ValidatedPlace> = new Map();
   const toLookUp: Array<{ key: string; text: string }> = [];
@@ -242,6 +250,19 @@ export async function placeTrafficLightLocations(texts: string[], shouldLookUpNe
     else toLookUp.push({ key, text });
   });
   if (!shouldLookUpNew) return result;
+  // Saved after every batch, so a slow round (the service can take many seconds per lookup) keeps what it
+  // found even if the page is closed, and `onProgress` can draw the new pins right away.
+  const save = (): void => {
+    const kept: Record<string, ValidatedPlace> = {};
+    result.forEach((place: ValidatedPlace, key: string) => {
+      kept[key] = place;
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
+    } catch {
+      // Storage full or blocked: places are looked up again next time.
+    }
+  };
   for (let start: number = 0; start < toLookUp.length; start += PARALLEL_LOOKUPS) {
     const batch = toLookUp.slice(start, start + PARALLEL_LOOKUPS);
     const places: Array<ValidatedPlace | null> = await Promise.all(batch.map((item) => placeOne(item.text)));
@@ -249,15 +270,9 @@ export async function placeTrafficLightLocations(texts: string[], shouldLookUpNe
       const place: ValidatedPlace | null = places[index];
       if (place) result.set(item.key, place);
     });
+    save();
+    onProgress?.(new Map(result));
   }
-  const kept: Record<string, ValidatedPlace> = {};
-  result.forEach((place: ValidatedPlace, key: string) => {
-    kept[key] = place;
-  });
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
-  } catch {
-    // Storage full or blocked: places are looked up again next time.
-  }
+  save();
   return result;
 }

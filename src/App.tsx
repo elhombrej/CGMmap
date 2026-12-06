@@ -32,7 +32,7 @@ import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
-import { useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
+import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
 import { TRAFFIC_LIGHT_COLORS } from "./map/mapLayers";
 import { isConnectorInstalled } from "./connector/extensionConnector";
 import type { WazeSnapshot } from "../shared/types";
@@ -197,7 +197,8 @@ export function App(): ReactElement {
       }
     }
   }, [showToast]);
-  const trafficLights = useTrafficLightReports(settings.showTrafficLights, handleNewTrafficLightReports);
+  // Always polled: the "Semáforos" switch only hides the map layer, notices and the alerts drawer keep working.
+  const trafficLights = useTrafficLightReports(true, handleNewTrafficLightReports);
 
   const sharedState = useSharedState(settings.userName, handleNewEvents);
   // Pulled out so callbacks depend on the stable function, not on the state object that changes every render.
@@ -354,6 +355,28 @@ export function App(): ReactElement {
   }, [pickedPlace, cameras]);
 
   // Opens a work from the "vía pública" drawer: frame the whole affected stretch and show its popup.
+  // From the alerts drawer: a traffic-light report opens its corner on the map, or its cell in the sheet when
+  // it could not be placed; a down sensor opens its popup.
+  const openTrafficLight = useCallback((report: TrafficLightReport): void => {
+    const coordinates: LatitudeLongitude | null | undefined = report.place?.coordinates;
+    if (!coordinates) {
+      window.open(report.cellUrl, "_blank", "noopener");
+      return;
+    }
+    setSelection({ kind: "trafficLight", identifier: trafficLightGroupIdentifier(coordinates) });
+    setFocusRequest({ coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
+    if (isNarrowScreen()) closeRightPanel("alerts");
+  }, [closeRightPanel]);
+  const openSensor = useCallback((sensor: AcyclicaSensor): void => {
+    setSelection({ kind: "sensor", identifier: String(sensor.identifier) });
+    setFocusRequest({ coordinates: sensor.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
+    if (isNarrowScreen()) closeRightPanel("alerts");
+  }, [closeRightPanel]);
+  const downSensors: AcyclicaSensor[] = useMemo(
+    () => sensorStatus.sensors.filter((sensor: AcyclicaSensor) => sensor.isDown && !sensor.isIgnored),
+    [sensorStatus.sensors],
+  );
+
   const openWork = useCallback((work: ViaPublicaWork): void => {
     setSelection({ kind: "work", identifier: work.identifier });
     setFocusRequest({ coordinates: work.center, requestNumber: Date.now(), shouldKeepZoom: false, bounds: work.lines.flat() });
@@ -575,6 +598,10 @@ export function App(): ReactElement {
         onOpenEvent={(trackedEvent: TrackedEvent) => openEvent(trackedEvent.identifier)}
         onEnableBrowserNotifications={() => void enableBrowserNotifications()}
         now={now}
+        trafficLightReports={trafficLights.recentOpenReports}
+        onOpenTrafficLight={openTrafficLight}
+        downSensors={downSensors}
+        onOpenSensor={openSensor}
       />
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />

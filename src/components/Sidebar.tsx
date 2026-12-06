@@ -157,7 +157,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
           />
           <ToggleRow
             label="Semáforos (reportes)"
-            meta={settings.showTrafficLights && props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
+            meta={props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
             isChecked={settings.showTrafficLights}
             onChange={(isChecked) => updateSettings({ showTrafficLights: isChecked })}
           />
@@ -165,7 +165,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <div className={`status-line ${statusClass(props.wazeStatus)}`}>Waze: {props.wazeStatus.message}</div>
           <div className={`status-line ${statusClass(props.cameraStatus)}`}>My Maps: {props.cameraStatus.message}</div>
           <div className={`status-line ${statusClass(props.sensorStatus)}`}>Sensores: {props.sensorStatus.message}</div>
-          {settings.showTrafficLights && <div className={`status-line ${statusClass(props.trafficLightStatus)}`}>Semáforos: {props.trafficLightStatus.message}</div>}
+          <div className={`status-line ${statusClass(props.trafficLightStatus)}`}>Semáforos: {props.trafficLightStatus.message}</div>
           {settings.showTrafficLights && <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />}
         </FoldingSection>
 

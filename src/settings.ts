@@ -29,7 +29,7 @@ export interface UserSettings {
   staleAfterHours: number;
   // "Sensores Acyclica" layer: every sensor while on; down sensors are shown and announced either way.
   showSensors: boolean;
-  // "Semáforos" layer and its notifications (src/trafficLights/useTrafficLightReports.ts). On by default.
+  // "Semáforos" map layer. On by default. Its notifications (src/trafficLights/useTrafficLightReports.ts) arrive either way.
   showTrafficLights: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];

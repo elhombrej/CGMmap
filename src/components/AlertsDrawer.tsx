@@ -1,18 +1,29 @@
-// Right drawer: the shared list of accidents and stopped vehicles. "Activos" shows what is in the
-// Waze feed right now; "Historial" shows everything from the last 24 hours. Both come from the
-// backend (useSharedState polls it), so every operator sees the same list and the same reviews.
+// Right drawer: every notification of the map in one place, shared by all operators. The chips at the top
+// pick the source (Todo / Waze / Semáforos / Sensores).
+//
+// Waze: accidents and stopped vehicles. "Activos" shows what is in the Waze feed right now; "Historial" shows
+// everything from the last 24 hours. Both come from the backend (useSharedState polls it), so every operator
+// sees the same list and the same reviews.
 //
 // Review filters (Pendientes / Vistos / No ubicables) make it easy to see what still needs eyes.
 // Clicking a row asks App to fly the map there and open the popup with the review buttons.
+//
+// Semáforos and Sensores: two more lists that every operator sees alike, because they come from shared sources:
+// the open traffic-light reports of today and last night (the intake sheet, useTrafficLightReports) and the
+// Acyclica sensors that are down right now (useSensorStatus). They are the same things that raise notices.
 
 import { useMemo, useState, type ReactElement } from "react";
 import type { TrackedEvent, EventViewer } from "../../shared/types";
 import type { ConnectionState } from "../hooks/useSharedState";
 import type { UpdateSettings, UserSettings } from "../settings";
+import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
+import type { AcyclicaSensor } from "../sensors/useSensorStatus";
+import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { describeEvent, formatClockTime, formatTimeAgo } from "../format";
 
 type DrawerTab = "active" | "history";
+type NotificationSource = "all" | "waze" | "trafficLights" | "sensors";
 type ReviewFilter = "all" | "pending" | "confirmed" | "not_found";
 
 interface AlertsDrawerProps {
@@ -27,6 +38,12 @@ interface AlertsDrawerProps {
   onOpenEvent: (trackedEvent: TrackedEvent) => void;
   onEnableBrowserNotifications: () => void;
   now: number;
+  // Open traffic-light reports of today and last night; empty while the "Semáforos" switch is off.
+  trafficLightReports: TrafficLightReport[];
+  onOpenTrafficLight: (report: TrafficLightReport) => void;
+  // Sensors without data right now (the ignored ones are left out).
+  downSensors: AcyclicaSensor[];
+  onOpenSensor: (sensor: AcyclicaSensor) => void;
 }
 
 // Which review bucket an event falls in.
@@ -43,6 +60,7 @@ const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string; color: string 
 
 export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const [tab, setTab] = useState<DrawerTab>("active");
+  const [source, setSource] = useState<NotificationSource>("all");
   // Opens on "Pendientes": what still needs someone to look at it on the cameras.
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("pending");
   const { settings, updateSettings } = props;
@@ -67,14 +85,25 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const visibleEvents: TrackedEvent[] = reviewFilter === "all" ? tabEvents : tabEvents.filter((trackedEvent: TrackedEvent) => reviewBucket(trackedEvent) === reviewFilter);
 
   const isOnline: boolean = props.connectionState === "online";
+  // Traffic-light notices arrive even with the map layer off, so they are always counted and listed here.
+  const trafficLightCount: number = props.trafficLightReports.length;
+  const sourceOptions: Array<{ value: NotificationSource; label: string; count: number }> = [
+    { value: "all", label: "Todo", count: countsByFilter.pending + trafficLightCount + props.downSensors.length },
+    { value: "waze", label: "Waze", count: countsByFilter.pending },
+    { value: "trafficLights", label: "Semáforos", count: trafficLightCount },
+    { value: "sensors", label: "Sensores", count: props.downSensors.length },
+  ];
+  const showsWaze: boolean = source === "all" || source === "waze";
+  const showsTrafficLights: boolean = source === "all" || source === "trafficLights";
+  const showsSensors: boolean = source === "all" || source === "sensors";
 
   return (
     <aside className={`side-panel right ${props.isOpen ? "" : "is-hidden"}`} aria-label="Alertas" aria-hidden={!props.isOpen}>
       <header className="panel-header">
         <div className="grow">
-          <div className="eyebrow">Alertas compartidas · 24 h</div>
+          <div className="eyebrow">Notificaciones compartidas · 24 h</div>
           <h2 className="split-title">
-            Accidentes. <em>Vehículos detenidos.</em>
+            Waze. <em>Semáforos y sensores.</em>
           </h2>
           <div className="online-strip" title={props.onlineUserNames.join(", ")}>
             <span className={`online-dot ${isOnline ? "" : "is-offline"}`} />
@@ -89,7 +118,20 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       </header>
 
       <div className="panel-scroll">
+        <section className="panel-section source-section">
+          <div className="filter-chips" role="tablist" aria-label="Origen de las notificaciones">
+            {sourceOptions.map((option) => (
+              <button key={option.value} role="tab" aria-selected={source === option.value} className={`filter-chip ${source === option.value ? "is-on" : ""}`} onClick={() => setSource(option.value)}>
+                {option.label} <span className="count">{option.count}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {showsWaze && (
+          <>
         <section className="panel-section">
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Waze · accidentes y vehículos detenidos</div>
           <div className="segmented" role="tablist">
             <button role="tab" aria-selected={tab === "active"} className={tab === "active" ? "is-on" : ""} onClick={() => setTab("active")}>
               Activos {activeEvents.length}
@@ -122,6 +164,62 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
               onOpen={() => props.onOpenEvent(trackedEvent)}
             />
           ))
+        )}
+          </>
+        )}
+
+        {showsTrafficLights && (
+          <section className="panel-section drawer-subsection">
+            <div className="eyebrow">Semáforos · hoy y anoche <span className="count">{props.trafficLightReports.length}</span></div>
+            {props.trafficLightReports.length === 0 ? (
+              <div className="small muted">Sin reportes abiertos.</div>
+            ) : (
+              props.trafficLightReports.map((report: TrafficLightReport) => (
+                <button key={report.key} className="event-row" onClick={() => props.onOpenTrafficLight(report)} title={report.place?.coordinates ? "Ver en el mapa" : "Abrir la celda en la planilla"}>
+                  <span className="event-badge" style={{ ["--pin-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
+                    <Icon name="traffic-light" size={16} strokeWidth={2} />
+                  </span>
+                  <div className="grow">
+                    <div className="event-title">{report.reason || "Semáforo"} · {report.place?.label || report.locationText || "sin ubicación"}</div>
+                    <div className="event-meta">
+                      Reportado {formatClockTime(report.reportedAt)} · {formatTimeAgo(report.reportedAt, props.now)}
+                    </div>
+                    <div className="event-tags">
+                      <span className={`tag ${report.statusKind === "new" ? "is-pending" : ""}`}>{report.status || "Sin gestión"}</span>
+                      {!report.place?.coordinates && <span className="tag">{report.place ? "Sin ubicar · abrir planilla" : "Buscando ubicación"}</span>}
+                      {report.place?.confidence === "doubtful" && <span className="tag">Ubicación dudosa</span>}
+                    </div>
+                  </div>
+                </button>
+              ))
+            )}
+          </section>
+        )}
+
+        {showsSensors && (
+          <section className="panel-section drawer-subsection">
+            <div className="eyebrow">Sensores Acyclica caídos <span className="count">{props.downSensors.length}</span></div>
+            {props.downSensors.length === 0 ? (
+              <div className="small muted">Todos los sensores reportan.</div>
+            ) : (
+              props.downSensors.map((sensor: AcyclicaSensor) => (
+                <button key={sensor.identifier} className="event-row" onClick={() => props.onOpenSensor(sensor)} title="Ver en el mapa">
+                  <span className="event-badge is-sensor" style={{ ["--pin-color" as string]: SENSOR_COLORS.down }}>
+                    <Icon name="wifi-off" size={16} strokeWidth={2} />
+                  </span>
+                  <div className="grow">
+                    <div className="event-title">{sensor.name}</div>
+                    <div className="event-meta">
+                      {sensor.lastReport ? `Último dato ${formatClockTime(sensor.lastReport)} · ${formatTimeAgo(sensor.lastReport, props.now)}` : "Nunca reportó"}
+                    </div>
+                    <div className="event-tags">
+                      <span className="tag is-not-found">Caído</span>
+                    </div>
+                  </div>
+                </button>
+              ))
+            )}
+          </section>
         )}
 
         <section className="panel-section" style={{ borderTop: "1px solid var(--adg-border)", marginTop: 12 }}>

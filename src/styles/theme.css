@@ -667,3 +667,10 @@ button, input, select { font: inherit; color: inherit; }
 .unplaced-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
 .unplaced-list li { padding: 6px 8px; background: var(--adg-muted); border-left: 3px solid #f59e0b; font-size: 12px; display: grid; gap: 2px; }
 .unplaced-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 0; background: none; border: 0; cursor: pointer; font: inherit; font-size: 12px; color: #b45309; text-align: left; }
+
+/* Traffic lights and down sensors under the events in the alerts drawer (AlertsDrawer.tsx). */
+.drawer-subsection { border-top: 1px solid var(--adg-border); margin-top: 12px; }
+.drawer-subsection .eyebrow { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.drawer-subsection .eyebrow .count { color: var(--adg-muted-fg); }
+.source-section { padding-bottom: 4px; }
+.source-section .filter-chips { margin-top: 0; }

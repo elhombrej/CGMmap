@@ -1,5 +1,5 @@
 // Traffic-light reports from the public intake sheet, for the "Semáforos" layer. Polls Apps Script
-// (?src=semaforos, apps-script/TrafficLights.gs) every POLL_MINUTES while the switch is on, places each typed
+// (?src=semaforos, apps-script/TrafficLights.gs) every POLL_MINUTES, even with the map layer off (notices always arrive), places each typed
 // location on the map (placeValidation.ts), groups the reports of the same corner, and calls `onNewReports`
 // with the reports it has not seen before (only today's and last night's, and never the ones already solved),
 // so src/App.tsx can show a toast, play the sound and send a browser notice. The reports already notified are remembered in localStorage, so a reload does not repeat them.
@@ -52,6 +52,8 @@ export interface TrafficLightGroup {
 
 export interface TrafficLightState {
   groups: TrafficLightGroup[];
+  // Open reports from today and last night (the same ones that raise notices), newest first, for the alerts drawer.
+  recentOpenReports: TrafficLightReport[];
   unplaced: TrafficLightReport[];
   sheetUrl: string;
   loadedAt: number | null;
@@ -66,7 +68,7 @@ const PREVIOUS_NIGHT_START_HOUR: number = 18;
 const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
 
 // The earliest report time that still deserves a notice: 18:00 (Montevideo) of the previous day.
-function notificationWindowStart(now: number): number {
+export function notificationWindowStart(now: number): number {
   const local: Date = new Date(now + MONTEVIDEO_OFFSET_MILLISECONDS);
   const todayMidnightUtc: number = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - MONTEVIDEO_OFFSET_MILLISECONDS;
   return todayMidnightUtc - (24 - PREVIOUS_NIGHT_START_HOUR) * 3600000;
@@ -81,13 +83,19 @@ function classifyStatus(status: string): TrafficLightStatusKind {
   return text && text !== "-" ? "in_progress" : "new";
 }
 
-// Groups placed reports by corner (points closer than about 11 m count as the same corner).
+// The corner a place belongs to (points closer than about 11 m count as the same corner). The alerts drawer
+// uses it to open the right pin for a report.
+export function trafficLightGroupIdentifier(coordinates: LatitudeLongitude): string {
+  return `${coordinates[0].toFixed(4)},${coordinates[1].toFixed(4)}`;
+}
+
+// Groups placed reports by corner (trafficLightGroupIdentifier).
 function groupReports(reports: TrafficLightReport[], now: number): TrafficLightGroup[] {
   const groups: Map<string, TrafficLightGroup> = new Map();
   reports.forEach((report: TrafficLightReport) => {
     const place: ValidatedPlace | null = report.place;
     if (!place?.coordinates) return;
-    const identifier: string = `${place.coordinates[0].toFixed(4)},${place.coordinates[1].toFixed(4)}`;
+    const identifier: string = trafficLightGroupIdentifier(place.coordinates);
     const group: TrafficLightGroup | undefined = groups.get(identifier);
     if (group) group.reports.push(report);
     else groups.set(identifier, { identifier, coordinates: place.coordinates, place, reports: [report], statusKind: report.statusKind, latestAt: report.reportedAt });
@@ -114,7 +122,7 @@ function readNotifiedKeys(): Set<string> | null {
 
 // Polls while `isEnabled`; `onNewReports` receives the reports not announced before (already placed).
 export function useTrafficLightReports(isEnabled: boolean, onNewReports: (reports: TrafficLightReport[]) => void): TrafficLightState {
-  const [state, setState] = useState<TrafficLightState>({ groups: [], unplaced: [], sheetUrl: "", loadedAt: null, errorMessage: "" });
+  const [state, setState] = useState<TrafficLightState>({ groups: [], recentOpenReports: [], unplaced: [], sheetUrl: "", loadedAt: null, errorMessage: "" });
   const onNewReportsReference = useRef(onNewReports);
   onNewReportsReference.current = onNewReports;
 
@@ -131,8 +139,10 @@ export function useTrafficLightReports(isEnabled: boolean, onNewReports: (report
         const place: ValidatedPlace | null = places.get(normalizePlaceText(report.locationText)) ?? null;
         return { ...report, statusKind: classifyStatus(report.status), place, cellUrl: `${sheetUrl}&range=E${report.row}` };
       });
+      const windowStart: number = notificationWindowStart(now);
       setState({
         groups: groupReports(reports, now),
+        recentOpenReports: reports.filter((report: TrafficLightReport) => report.reportedAt >= windowStart && report.statusKind !== "resolved"),
         unplaced: reports.filter((report: TrafficLightReport) => !report.place?.coordinates && report.statusKind !== "resolved"),
         sheetUrl,
         loadedAt: now,
@@ -165,7 +175,9 @@ export function useTrafficLightReports(isEnabled: boolean, onNewReports: (report
         if (!isLookingUp && knownPlaces.size < new Set(texts.map(normalizePlaceText)).size) {
           isLookingUp = true;
           try {
-            const allPlaces: Map<string, ValidatedPlace> = await placeTrafficLightLocations(texts, true);
+            const allPlaces: Map<string, ValidatedPlace> = await placeTrafficLightLocations(texts, true, (placesSoFar) => {
+              if (!isCancelled) publish(answer, placesSoFar);
+            });
             if (!isCancelled) publish(answer, allPlaces);
           } finally {
             isLookingUp = false;
