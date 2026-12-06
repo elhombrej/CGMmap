@@ -1,8 +1,8 @@
 // Traffic-light reports from the public intake sheet, for the "Semáforos" layer. Polls Apps Script
 // (?src=semaforos, apps-script/TrafficLights.gs) every POLL_MINUTES while the switch is on, places each typed
 // location on the map (placeValidation.ts), groups the reports of the same corner, and calls `onNewReports`
-// with the reports it has not seen before, so src/App.tsx can show a toast, play the sound and send a browser
-// notice. The reports already notified are remembered in localStorage, so a reload does not repeat them.
+// with the reports it has not seen before (only today's and last night's, and never the ones already solved),
+// so src/App.tsx can show a toast, play the sound and send a browser notice. The reports already notified are remembered in localStorage, so a reload does not repeat them.
 // MapView draws `groups`; the Sidebar lists `unplaced` with a link to fix each cell.
 
 import { useEffect, useRef, useState } from "react";
@@ -60,8 +60,17 @@ export interface TrafficLightState {
 
 const POLL_MINUTES: number = 3;
 const NOTIFIED_STORAGE_KEY: string = "cgm-traffic-light-notified-v1";
-// On the very first run in a browser only the reports of the last half hour are announced.
-const FIRST_RUN_WINDOW_MILLISECONDS: number = 30 * 60000;
+// Only reports from today (Montevideo time) and from the previous night, starting at this hour, are announced.
+const PREVIOUS_NIGHT_START_HOUR: number = 18;
+// Uruguay is UTC-3 all year.
+const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
+
+// The earliest report time that still deserves a notice: 18:00 (Montevideo) of the previous day.
+function notificationWindowStart(now: number): number {
+  const local: Date = new Date(now + MONTEVIDEO_OFFSET_MILLISECONDS);
+  const todayMidnightUtc: number = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - MONTEVIDEO_OFFSET_MILLISECONDS;
+  return todayMidnightUtc - (24 - PREVIOUS_NIGHT_START_HOUR) * 3600000;
+}
 // A fixed traffic light stays on the map (muted) this long after its last report, then disappears.
 const RESOLVED_VISIBLE_MILLISECONDS: number = 12 * 3600000;
 
@@ -142,10 +151,10 @@ export function useTrafficLightReports(isEnabled: boolean, onNewReports: (report
         if (isCancelled) return;
         const reports: TrafficLightReport[] = publish(answer, knownPlaces);
         const notifiedKeys: Set<string> | null = readNotifiedKeys();
-        const isFirstRun: boolean = notifiedKeys === null;
-        const now: number = Date.now();
+        // Announced: not announced before in this browser, from today or last night, and not already fixed.
+        const windowStart: number = notificationWindowStart(Date.now());
         const freshReports: TrafficLightReport[] = reports.filter(
-          (report: TrafficLightReport) => !notifiedKeys?.has(report.key) && (!isFirstRun || now - report.reportedAt < FIRST_RUN_WINDOW_MILLISECONDS),
+          (report: TrafficLightReport) => !notifiedKeys?.has(report.key) && report.reportedAt >= windowStart && report.statusKind !== "resolved",
         );
         try {
           localStorage.setItem(NOTIFIED_STORAGE_KEY, JSON.stringify(reports.map((report: TrafficLightReport) => report.key)));
