@@ -35,6 +35,8 @@ export interface UserSettings {
   collapsedSections: string[];
   watchAccidents: boolean;
   watchStopped: boolean;
+  // Opening an accident or stopped vehicle also shows the camera buses on the map (the popup's "Buses con cámara cerca" checkbox).
+  autoLoadCameraBuses: boolean;
   playSound: boolean;
   browserNotifications: boolean;
   seenEventIdentifiers: string[];
@@ -66,6 +68,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   collapsedSections: [],
   watchAccidents: true,
   watchStopped: true,
+  autoLoadCameraBuses: true,
   playSound: false,
   browserNotifications: false,
   seenEventIdentifiers: [],

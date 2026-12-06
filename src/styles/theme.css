@@ -609,29 +609,12 @@ button, input, select { font: inherit; color: inherit; }
 .sensor-state.is-down { color: #b91c1c; border-color: #db2424; background: rgba(219, 36, 36, .08); }
 .sensor-state.is-ignored { color: var(--adg-muted-fg); border-color: #8a8a8a; background: var(--adg-muted); }
 
-/* "Buses con cámara cerca" in the accident / stopped-vehicle popup (ApproachingBusesSection, FeaturePopup.tsx). */
-.approaching-buses { margin: 10px 0 4px; padding-top: 10px; border-top: 1px solid var(--adg-border); }
-.approaching-head {
-  display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; text-align: left;
-  font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--adg-teal-ink);
+/* "Buses con cámara cerca" checkbox in the accident / stopped-vehicle popup (AutoLoadBusesCheckbox, FeaturePopup.tsx). */
+.auto-buses {
+  display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; padding-top: 10px; border-top: 1px solid var(--adg-border); cursor: pointer;
+  font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--adg-teal-ink);
 }
-.approaching-head:focus-visible { outline: 2px solid var(--adg-teal); outline-offset: 2px; }
-.approaching-chevron { transition: transform .3s var(--adg-ease); }
-.approaching-chevron.is-closed { transform: rotate(-90deg); }
-.approaching-body { margin-top: 8px; }
-.approaching-footer { display: flex; justify-content: space-between; margin-top: 6px; }
-.approaching-footer .text-link { font-size: 11px; letter-spacing: .08em; }
-.approaching-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.approaching-bus {
-  display: grid; gap: 1px; width: 100%; text-align: left; padding: 6px 8px; cursor: pointer; font: inherit; color: inherit;
-  background: var(--adg-muted); border: 1px solid transparent; border-left: 3px solid var(--adg-teal);
-  transition: border-color .2s var(--adg-ease), background .2s var(--adg-ease);
-}
-.approaching-bus:hover { border-color: var(--adg-teal); background: var(--adg-card); }
-.approaching-bus:focus-visible { outline: 2px solid var(--adg-teal); outline-offset: 2px; }
-.approaching-bus.is-here { border-left-color: #16a34a; }
-.approaching-bus.is-unknown { border-left-color: #8a8a8a; }
-.approaching-title { font-size: 13px; }
+.auto-buses input { accent-color: var(--adg-teal); width: 14px; height: 14px; margin: 0; }
 
 /* "Dirección" and "Tipo de obstrucción" in the event popups (ReportChoicesFields, FeaturePopup.tsx). */
 .report-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }

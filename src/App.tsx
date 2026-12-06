@@ -14,7 +14,6 @@ import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, W
 import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
-import { findApproachingCameraBuses, type ApproachingBus } from "./buses/approachingBuses";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { AlertPopup, CameraPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
@@ -395,29 +394,17 @@ export function App(): ReactElement {
 
   // A "vía pública" work within 80 m of the selected accident or stopped vehicle: the vehicle may belong to it.
   const selectedCoordinatesForWork: LatitudeLongitude | null = selection && (selection.kind === "alert" || selection.kind === "event") ? selectionCoordinates : null;
-  // Camera buses heading to the opened accident or stopped vehicle (src/buses/approachingBuses.ts). Nothing is
-  // computed until the operator opens the popup's closed "Buses con cámara cerca" block: that asks useBusSession
-  // for fresh positions (at most once per 8 seconds) and lists only the buses that pass this point.
+  // With "Buses con cámara cerca" checked in the popup, opening an accident or stopped vehicle starts the
+  // camera-bus session (40 s, src/buses/useBusSession.ts), so the buses that can see the spot appear on the map.
+  // Nothing is listed: the operator clicks a bus on the map to copy its name.
   const isPrioritySelection: boolean = Boolean(
     selection && (selection.kind === "event" || (selection.kind === "alert" && (alertsByIdentifier.get(selection.identifier)?.priorityKind || eventsByIdentifier.has(selection.identifier)))),
   );
-  const { refreshNow: refreshBusesNow, setShowCameraBuses } = busSession;
-  // The event the operator asked buses for, and when; asking again (Actualizar) just moves the time forward.
-  const [busesRequest, setBusesRequest] = useState<{ identifier: string; requestedAt: number } | null>(null);
-  const selectedIdentifier: string | undefined = selection?.identifier;
-  const loadBuses = useCallback((): void => {
-    if (!selectedIdentifier) return;
-    setBusesRequest({ identifier: selectedIdentifier, requestedAt: Date.now() });
-    refreshBusesNow();
-  }, [selectedIdentifier, refreshBusesNow]);
-  const hasAskedForBuses: boolean = isPrioritySelection && busesRequest !== null && busesRequest.identifier === selectedIdentifier;
-  const approachingBuses: ApproachingBus[] | null | undefined = useMemo(() => {
-    if (!hasAskedForBuses || !busesRequest || !selectionCoordinates) return undefined;
-    // Positions older than the throttle window (8 s) before the request are not good enough: wait for the fresh ones.
-    if (!busSession.latestFetchedAt || busSession.latestFetchedAt < busesRequest.requestedAt - 8000) return null;
-    return findApproachingCameraBuses(busSession.latestBuses, selectionCoordinates);
-  }, [hasAskedForBuses, busesRequest, selectionCoordinates, busSession.latestBuses, busSession.latestFetchedAt]);
-  const showCameraBuses = useCallback((): void => setShowCameraBuses(true), [setShowCameraBuses]);
+  const { setShowCameraBuses } = busSession;
+  useEffect(() => {
+    if (isPrioritySelection && settings.autoLoadCameraBuses) setShowCameraBuses(true);
+  }, [isPrioritySelection, settings.autoLoadCameraBuses, selection?.identifier, setShowCameraBuses]);
+  const changeAutoLoadCameraBuses = useCallback((isOn: boolean): void => updateSettings({ autoLoadCameraBuses: isOn }), [updateSettings]);
 
   const selectedNearbyWork: NearbyWork | null = useMemo(() => {
     if (!selectedCoordinatesForWork || !viaPublica.works.length) return null;
@@ -445,10 +432,8 @@ export function App(): ReactElement {
           onNotify={notify}
           nearbyWork={selectedNearbyWork}
           onOpenWork={openWork}
-          approachingBuses={approachingBuses}
-          busesFetchedAt={busSession.latestFetchedAt}
-          onLoadBuses={loadBuses}
-          onShowCameraBuses={showCameraBuses}
+          autoLoadBuses={settings.autoLoadCameraBuses}
+          onChangeAutoLoadBuses={changeAutoLoadCameraBuses}
         />
       );
     }
@@ -460,7 +445,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, approachingBuses, busSession.latestFetchedAt, loadBuses, showCameraBuses, trafficLightGroupsByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, settings.autoLoadCameraBuses, changeAutoLoadCameraBuses, trafficLightGroupsByIdentifier]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {

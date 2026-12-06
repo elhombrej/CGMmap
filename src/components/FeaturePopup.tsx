@@ -17,10 +17,8 @@ import { describeLocation, type StreetLocation } from "../geocoding/streetLookup
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
-import type { ApproachingBus } from "../buses/approachingBuses";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
-import { toTitleCase } from "../buses/busLayer";
 
 // The street and its two cross streets for a point on the map, looked up once when a popup opens (IDE Uruguay,
 // through src/geocoding/streetLookup.ts, the same lookup "Copiar fila" uses). Until it answers, or when it fails,
@@ -267,112 +265,21 @@ interface AlertPopupProps {
   // Set by App when a work of the "vía pública" list is close to this report.
   nearbyWork?: NearbyWork | null;
   onOpenWork?: (work: ViaPublicaWork) => void;
-  // Camera buses heading to this event (src/buses/approachingBuses.ts). undefined: the operator has not asked
-  // for them yet (nothing is computed); null: asked, positions still loading; a list: the result.
-  approachingBuses?: ApproachingBus[] | null;
-  busesFetchedAt?: number | null;
-  // The operator opened the buses section: App fetches fresh positions and computes the list for this point.
-  onLoadBuses?: () => void;
-  onShowCameraBuses?: () => void;
+  // The "Buses con cámara cerca" checkbox: its state and its change handler, kept in the settings by App.
+  autoLoadBuses?: boolean;
+  onChangeAutoLoadBuses?: (isOn: boolean) => void;
 }
 
-interface ApproachingBusesSectionProps {
-  approachingBuses: ApproachingBus[] | null | undefined;
-  busesFetchedAt: number | null;
-  onNotify: (message: string, isOk: boolean) => void;
-  onLoadBuses: () => void;
-  onShowCameraBuses?: () => void;
-}
-
-// How long "Buscando buses" may last before the section offers a retry.
-const BUSES_LOADING_PATIENCE_MILLISECONDS: number = 12000;
-
-// "Buses con cámara cerca": a closed, collapsible block of the event popup. Nothing about buses is loaded or
-// computed until the operator opens it; opening it asks App for fresh positions (onLoadBuses) and lists only
-// the camera buses that will pass this point. Clicking a bus copies "CUTCSA 598" for the camera system.
-// AlertPopup keys it by event, so every event starts closed.
-function ApproachingBusesSection({ approachingBuses, busesFetchedAt, onNotify, onLoadBuses, onShowCameraBuses }: ApproachingBusesSectionProps): ReactElement {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
-  const [hasTimedOut, setHasTimedOut] = useState<boolean>(false);
-  const isLoading: boolean = approachingBuses === null;
-  // Positions that never arrive (the bus feed failed) must not leave "Buscando buses…" on screen forever.
-  useEffect(() => {
-    if (!isLoading) {
-      setHasTimedOut(false);
-      return;
-    }
-    const timer: number = window.setTimeout(() => setHasTimedOut(true), BUSES_LOADING_PATIENCE_MILLISECONDS);
-    return () => window.clearTimeout(timer);
-  }, [isLoading]);
-  const toggle = (): void => {
-    const willOpen: boolean = !isOpen;
-    setIsOpen(willOpen);
-    if (willOpen && approachingBuses === undefined) onLoadBuses();
-  };
-  const relationText = (suggestion: ApproachingBus): string =>
-    suggestion.relation === "here"
-      ? "está en el lugar"
-      : suggestion.relation === "approaching"
-        ? `a ${formatDistance(suggestion.distanceMeters)} · llega en ~${suggestion.etaMinutes} min`
-        : `a ${formatDistance(suggestion.distanceMeters)} · rumbo aún desconocido`;
+// "Buses con cámara cerca": a checkbox, nothing to read. While it is checked, opening an accident or stopped
+// vehicle makes App show the camera buses on the map (see the effect in src/App.tsx).
+function AutoLoadBusesCheckbox({ isChecked, onChange }: { isChecked: boolean; onChange: (isChecked: boolean) => void }): ReactElement {
   return (
-    <div className="approaching-buses">
-      <button type="button" className="approaching-head" onClick={toggle} aria-expanded={isOpen}>
-        <Icon name="bus" size={14} />
-        <span className="grow">Buses con cámara cerca</span>
-        <Icon name="chevron-down" size={14} className={isOpen ? "approaching-chevron" : "approaching-chevron is-closed"} />
-      </button>
-      {isOpen && (
-        <div className="approaching-body">
-          {approachingBuses === undefined || (isLoading && !hasTimedOut) ? (
-            <div className="small muted">Buscando buses…</div>
-          ) : approachingBuses === null ? (
-            <div className="small muted">
-              No se pudieron cargar las posiciones. <button className="text-link" onClick={onLoadBuses}>Reintentar</button>
-            </div>
-          ) : approachingBuses.length === 0 ? (
-            <div className="small muted">Ninguno se acerca en este momento{busesFetchedAt ? ` (posiciones de las ${formatClockTime(busesFetchedAt)})` : ""}.</div>
-          ) : (
-            <ul className="approaching-list">
-              {approachingBuses.map((suggestion: ApproachingBus) => {
-                const { bus } = suggestion;
-                const cameraName: string = `${bus.company} ${bus.fleetNumber}`;
-                return (
-                  <li key={bus.identifier}>
-                    <button
-                      className={`approaching-bus is-${suggestion.relation}`}
-                      title="Copiar empresa y número de coche para abrir su cámara"
-                      onClick={async () => {
-                        const isCopied: boolean = await copyPlainText(cameraName);
-                        onNotify(isCopied ? `Copiado: ${cameraName}` : "No se pudo copiar", isCopied);
-                      }}
-                    >
-                      <span className="approaching-title">
-                        <strong>{cameraName}</strong>
-                        {bus.line && <span> · {bus.line}{bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}</span>}
-                      </span>
-                      <span className="small muted">{relationText(suggestion)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {approachingBuses !== undefined && !isLoading && (
-            <div className="approaching-footer">
-              <button className="text-link" onClick={onLoadBuses}>Actualizar</button>
-              {onShowCameraBuses && <button className="text-link" onClick={onShowCameraBuses}>Ver en el mapa</button>}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+    <label className="auto-buses" title="Al abrir un accidente o vehículo detenido, mostrar en el mapa los buses con cámara">
+      <input type="checkbox" checked={isChecked} onChange={(changeEvent) => onChange(changeEvent.target.checked)} />
+      <Icon name="bus" size={14} />
+      <span>Buses con cámara cerca</span>
+    </label>
   );
-}
-
-// 850 -> "850 m", 1240 -> "1,2 km".
-function formatDistance(meters: number): string {
-  return meters < 1000 ? `${Math.round(meters / 10) * 10} m` : `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
 }
 
 // "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped.
@@ -391,7 +298,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, approachingBuses, busesFetchedAt = null, onLoadBuses, onShowCameraBuses }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, autoLoadBuses = false, onChangeAutoLoadBuses }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const location: StreetLocation = useStreetLocation(source?.coordinates, source?.street ?? "");
   const [choices, changeChoices] = useReportChoices({ alert, trackedEvent }, source?.identifier ?? "");
@@ -424,9 +331,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
         </div>
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
-      {isPriority && onLoadBuses && (
-        <ApproachingBusesSection key={source.identifier} approachingBuses={approachingBuses} busesFetchedAt={busesFetchedAt} onNotify={onNotify} onLoadBuses={onLoadBuses} onShowCameraBuses={onShowCameraBuses} />
-      )}
+      {isPriority && onChangeAutoLoadBuses && <AutoLoadBusesCheckbox isChecked={autoLoadBuses} onChange={onChangeAutoLoadBuses} />}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
       <div className="popup-actions">
