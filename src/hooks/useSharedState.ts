@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { EventReview, EventViewer, ReviewRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
+import { readCached, writeCached } from "../browserCache";
 
 export type ConnectionState = "connecting" | "online" | "offline";
 
@@ -43,6 +44,8 @@ const STATE_POLL_MILLISECONDS: number = 5000;
 const WAZE_POLL_MILLISECONDS: number = 60000;
 // A poll that has not answered by then is dropped; the next one starts on schedule.
 const POLL_TIMEOUT_MILLISECONDS: number = 25000;
+// A saved Waze snapshot or event list older than this is not shown: old incidents must never look current.
+const RECENT_COPY_MILLISECONDS: number = 10 * 60000;
 const NEW_EVENT_WINDOW_MILLISECONDS: number = 3 * 60000;
 // A click that the backend never confirms (lost request) stops overriding the shared list after this long.
 const PENDING_REVIEW_LIFETIME_MILLISECONDS: number = 30000;
@@ -68,8 +71,10 @@ function isSameReview(serverReview: EventReview | null | undefined, localReview:
 // `onNewEvents` receives events that appeared since the previous poll, so App can show toasts and play a sound.
 export function useSharedState(userName: string, onNewEvents: (events: TrackedEvent[]) => void): SharedState {
   const [connectionState, setConnectionState] = useState<ConnectionState>("connecting");
-  const [wazeSnapshot, setWazeSnapshot] = useState<WazeSnapshot | null>(null);
-  const [trackedEvents, setTrackedEvents] = useState<TrackedEvent[]>([]);
+  // Copies from the last minutes (see src/browserCache.ts) fill the map at once; the first polls replace them.
+  const [wazeSnapshot, setWazeSnapshot] = useState<WazeSnapshot | null>(() => readCached<WazeSnapshot>("waze", RECENT_COPY_MILLISECONDS)?.value ?? null);
+  const [trackedEvents, setTrackedEvents] = useState<TrackedEvent[]>(() => readCached<TrackedEvent[]>("events", RECENT_COPY_MILLISECONDS)?.value ?? []);
+  const lastSavedEventsReference = useRef<string>("");
   const [onlineUserNames, setOnlineUserNames] = useState<string[]>([]);
   // The message plus a counter, so the same error twice still shows a second toast.
   const [serverError, setServerError] = useState<ServerError | null>(null);
@@ -129,6 +134,11 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
     // identical lets React and the map skip re-rendering the popup and rebuilding every pin on each poll.
     const nextEvents: TrackedEvent[] = overlayPendingReviews(events);
     setTrackedEvents((previous: TrackedEvent[]) => (JSON.stringify(previous) === JSON.stringify(nextEvents) ? previous : nextEvents));
+    const nextEventsText: string = JSON.stringify(nextEvents);
+    if (nextEventsText !== lastSavedEventsReference.current) {
+      lastSavedEventsReference.current = nextEventsText;
+      writeCached("events", nextEvents);
+    }
     const knownIdentifiers: Set<string> | null = knownIdentifiersReference.current;
     if (knownIdentifiers) {
       const newEvents: TrackedEvent[] = events.filter(
@@ -169,6 +179,7 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
     try {
       const snapshot: WazeSnapshot = parseWazeFeed(JSON.parse(await fetchApiText("waze", {}, POLL_TIMEOUT_MILLISECONDS)), Date.now());
       setWazeSnapshot(snapshot);
+      writeCached("waze", snapshot);
     } catch (error) {
       // Keep the last good alerts on screen and only report the problem.
       const errorMessage: string = error instanceof Error ? error.message : String(error);

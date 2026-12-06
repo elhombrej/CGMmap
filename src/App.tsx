@@ -16,6 +16,7 @@ import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
+import { readCached, writeCached } from "./browserCache";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { AlertPopup, CameraPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
@@ -89,8 +90,13 @@ export function App(): ReactElement {
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
-  const [cameras, setCameras] = useState<CameraFeature[]>([]);
-  const [cameraStatus, setCameraStatus] = useState<LoadStatus>({ message: "Cargando…", isError: false });
+  // The camera list of the last visit (up to 7 days old) is shown at once; the fresh list replaces it when it arrives.
+  const [savedCameras] = useState(() => readCached<CameraFeature[]>("cameras", 7 * 24 * 3600000));
+  const [cameras, setCameras] = useState<CameraFeature[]>(() => savedCameras?.value ?? []);
+  const [cameraStatus, setCameraStatus] = useState<LoadStatus>(() => ({
+    message: savedCameras ? `${savedCameras.value.length} cámaras · guardadas, actualizando…` : "Cargando…",
+    isError: false,
+  }));
   // The place picked in the address search; MapView draws it and its popup lists the nearest cameras.
   const [pickedPlace, setPickedPlace] = useState<ResolvedPlace | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -219,10 +225,18 @@ export function App(): ReactElement {
   useEffect(() => {
     loadCameras()
       .then((loadedCameras: CameraFeature[]) => {
-        setCameras(loadedCameras);
+        // The same list keeps the same array, so the map does not redraw its 600+ pins for nothing.
+        setCameras((previous: CameraFeature[]) => (JSON.stringify(previous) === JSON.stringify(loadedCameras) ? previous : loadedCameras));
+        writeCached("cameras", loadedCameras);
         setCameraStatus({ message: `${loadedCameras.length} cámaras · ${formatClockTime(Date.now())}`, isError: false });
       })
-      .catch((error: unknown) => setCameraStatus({ message: "No se pudo cargar: " + (error instanceof Error ? error.message : String(error)), isError: true }));
+      .catch((error: unknown) => {
+        // With a saved copy on screen the failure is only a note; the cameras stay usable.
+        const reason: string = error instanceof Error ? error.message : String(error);
+        setCameraStatus(savedCameras ? { message: `${savedCameras.value.length} cámaras guardadas · no se pudo actualizar (${reason})`, isError: true } : { message: "No se pudo cargar: " + reason, isError: true });
+      });
+    // Only the first open loads the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Which Waze reports count (sidebar "Zona de Waze", src/waze/wazeArea.ts).
