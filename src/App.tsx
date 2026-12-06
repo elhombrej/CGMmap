@@ -355,14 +355,12 @@ export function App(): ReactElement {
   }, [pickedPlace, cameras]);
 
   // Opens a work from the "vía pública" drawer: frame the whole affected stretch and show its popup.
-  // From the alerts drawer: a traffic-light report opens its corner on the map, or its cell in the sheet when
-  // it could not be placed; a down sensor opens its popup.
+  // From the alerts drawer: a traffic-light report opens its corner on the map (nothing happens while it is not
+  // placed yet); a down sensor opens its popup.
   const openTrafficLight = useCallback((report: TrafficLightReport): void => {
     const coordinates: LatitudeLongitude | null | undefined = report.place?.coordinates;
-    if (!coordinates) {
-      window.open(report.cellUrl, "_blank", "noopener");
-      return;
-    }
+    // A report not placed on the map yet has nothing to show; the drawer never opens the sheet.
+    if (!coordinates) return;
     setSelection({ kind: "trafficLight", identifier: trafficLightGroupIdentifier(coordinates) });
     setFocusRequest({ coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
     if (isNarrowScreen()) closeRightPanel("alerts");
@@ -599,6 +597,7 @@ export function App(): ReactElement {
         onEnableBrowserNotifications={() => void enableBrowserNotifications()}
         now={now}
         trafficLightReports={trafficLights.recentOpenReports}
+        isLookingUpTrafficLightPlaces={trafficLights.isLookingUpPlaces}
         onOpenTrafficLight={openTrafficLight}
         downSensors={downSensors}
         onOpenSensor={openSensor}

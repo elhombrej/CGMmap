@@ -97,7 +97,7 @@ function UnplacedTrafficLights({ reports }: { reports: TrafficLightReport[] }): 
           {reports.map((report: TrafficLightReport) => (
             <li key={report.key}>
               <strong>"{report.locationText || "(vacío)"}"</strong>
-              {!report.place && <span className="muted">Buscando la ubicación (el buscador de direcciones no respondió)</span>}
+              {!report.place && <span className="muted">El servicio de direcciones no respondió; se vuelve a intentar cada 3 minutos</span>}
               <span className="muted">
                 {new Date(report.reportedAt).toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Montevideo" })} · {report.reason || "Sin motivo"}
               </span>

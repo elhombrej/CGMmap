@@ -56,6 +56,9 @@ export interface TrafficLightState {
   recentOpenReports: TrafficLightReport[];
   unplaced: TrafficLightReport[];
   sheetUrl: string;
+  // True while new places are being looked up. A report without a place while this is false means the
+  // address service did not answer the last attempt (it is tried again on the next poll).
+  isLookingUpPlaces: boolean;
   loadedAt: number | null;
   errorMessage: string;
 }
@@ -122,7 +125,7 @@ function readNotifiedKeys(): Set<string> | null {
 
 // Polls while `isEnabled`; `onNewReports` receives the reports not announced before (already placed).
 export function useTrafficLightReports(isEnabled: boolean, onNewReports: (reports: TrafficLightReport[]) => void): TrafficLightState {
-  const [state, setState] = useState<TrafficLightState>({ groups: [], recentOpenReports: [], unplaced: [], sheetUrl: "", loadedAt: null, errorMessage: "" });
+  const [state, setState] = useState<TrafficLightState>({ groups: [], recentOpenReports: [], unplaced: [], sheetUrl: "", isLookingUpPlaces: false, loadedAt: null, errorMessage: "" });
   const onNewReportsReference = useRef(onNewReports);
   onNewReportsReference.current = onNewReports;
 
@@ -132,7 +135,7 @@ export function useTrafficLightReports(isEnabled: boolean, onNewReports: (report
     // True while new places are being looked up, so a slow round is not started twice by the next poll.
     let isLookingUp: boolean = false;
     // Builds the state from the reports and the places known so far.
-    const publish = (answer: TrafficLightResponse, places: Map<string, ValidatedPlace>): TrafficLightReport[] => {
+    const publish = (answer: TrafficLightResponse, places: Map<string, ValidatedPlace>, isLookingUpPlaces: boolean): TrafficLightReport[] => {
       const sheetUrl: string = `https://docs.google.com/spreadsheets/d/${answer.sheetId}/edit#gid=${answer.sheetGid}`;
       const now: number = Date.now();
       const reports: TrafficLightReport[] = answer.reports.map((report: RawTrafficLightReport) => {
@@ -145,6 +148,7 @@ export function useTrafficLightReports(isEnabled: boolean, onNewReports: (report
         recentOpenReports: reports.filter((report: TrafficLightReport) => report.reportedAt >= windowStart && report.statusKind !== "resolved"),
         unplaced: reports.filter((report: TrafficLightReport) => !report.place?.coordinates && report.statusKind !== "resolved"),
         sheetUrl,
+        isLookingUpPlaces,
         loadedAt: now,
         errorMessage: "",
       });
@@ -159,7 +163,8 @@ export function useTrafficLightReports(isEnabled: boolean, onNewReports: (report
         const texts: string[] = answer.reports.map((report) => report.locationText);
         const knownPlaces: Map<string, ValidatedPlace> = await placeTrafficLightLocations(texts, false);
         if (isCancelled) return;
-        const reports: TrafficLightReport[] = publish(answer, knownPlaces);
+        const willLookUp: boolean = isLookingUp || knownPlaces.size < new Set(texts.map(normalizePlaceText)).size;
+        const reports: TrafficLightReport[] = publish(answer, knownPlaces, willLookUp);
         const notifiedKeys: Set<string> | null = readNotifiedKeys();
         // Announced: not announced before in this browser, from today or last night, and not already fixed.
         const windowStart: number = notificationWindowStart(Date.now());
@@ -176,9 +181,9 @@ export function useTrafficLightReports(isEnabled: boolean, onNewReports: (report
           isLookingUp = true;
           try {
             const allPlaces: Map<string, ValidatedPlace> = await placeTrafficLightLocations(texts, true, (placesSoFar) => {
-              if (!isCancelled) publish(answer, placesSoFar);
+              if (!isCancelled) publish(answer, placesSoFar, true);
             });
-            if (!isCancelled) publish(answer, allPlaces);
+            if (!isCancelled) publish(answer, allPlaces, false);
           } finally {
             isLookingUp = false;
           }

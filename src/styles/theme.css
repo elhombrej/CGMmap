@@ -296,6 +296,8 @@ button, input, select { font: inherit; color: inherit; }
   transition: background .3s var(--adg-ease);
 }
 .event-row:hover { background: var(--adg-muted); }
+.event-row:disabled { cursor: default; color: inherit; }
+.event-row:disabled:hover { background: transparent; }
 .event-row.is-unread::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--adg-teal); }
 .event-row.is-ended { opacity: .72; }
 .event-row .grow { flex: 1; min-width: 0; }

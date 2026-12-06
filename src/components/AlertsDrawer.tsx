@@ -40,6 +40,8 @@ interface AlertsDrawerProps {
   now: number;
   // Open traffic-light reports of today and last night; empty while the "Semáforos" switch is off.
   trafficLightReports: TrafficLightReport[];
+  // True while the app is looking up the places of new reports (useTrafficLightReports).
+  isLookingUpTrafficLightPlaces: boolean;
   onOpenTrafficLight: (report: TrafficLightReport) => void;
   // Sensors without data right now (the ignored ones are left out).
   downSensors: AcyclicaSensor[];
@@ -175,7 +177,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
               <div className="small muted">Sin reportes abiertos.</div>
             ) : (
               props.trafficLightReports.map((report: TrafficLightReport) => (
-                <button key={report.key} className="event-row" onClick={() => props.onOpenTrafficLight(report)} title={report.place?.coordinates ? "Ver en el mapa" : "Abrir la celda en la planilla"}>
+                <button key={report.key} className="event-row" onClick={() => props.onOpenTrafficLight(report)} disabled={!report.place?.coordinates} title={report.place?.coordinates ? "Ver en el mapa" : "Todavía sin ubicar en el mapa"}>
                   <span className="event-badge" style={{ ["--pin-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
                     <Icon name="traffic-light" size={16} strokeWidth={2} />
                   </span>
@@ -186,7 +188,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
                     </div>
                     <div className="event-tags">
                       <span className={`tag ${report.statusKind === "new" ? "is-pending" : ""}`}>{report.status || "Sin gestión"}</span>
-                      {!report.place?.coordinates && <span className="tag">{report.place ? "Sin ubicar · abrir planilla" : "Buscando ubicación"}</span>}
+                      {!report.place?.coordinates && <span className="tag">{report.place ? "Sin ubicar" : props.isLookingUpTrafficLightPlaces ? "Buscando ubicación" : "Servicio de direcciones sin respuesta"}</span>}
                       {report.place?.confidence === "doubtful" && <span className="tag">Ubicación dudosa</span>}
                     </div>
                   </div>
