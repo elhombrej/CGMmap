@@ -7,7 +7,7 @@
 // The sheet is full of misspellings ("acevefo dias"), old street names ("Propios"), loose wording ("hacia la
 // Rambla", a whole sentence after the corner) and rows with no place at all. So the text is cleaned first
 // (old names replaced, names that contain " y " protected), split into its two streets, looked up in IDE
-// Uruguay as a corner, and every corner IDE offers is scored by how much its street names resemble the typed
+// Uruguay as a corner (or first in the offline OpenStreetMap corner list, which works when IDE is down), and every corner offered is scored by how much its street names resemble the typed
 // ones (`scoreCorner`). IDE's first answer is not trusted on its own: for "Belloni y osvaldo Rodriguez" it
 // offers "Osiris Rodríguez Castillos" first and the right "Osvaldo Rodríguez" third.
 //   "ok"        the corner matches what was typed: drawn on the map
@@ -71,9 +71,19 @@ const GENERIC_WORDS: Set<string> = new Set(
     "el y e esq esquina montevideo rural").split(" "),
 );
 
-// "Avda. 18 de Julio" -> ["18", "julio"]: the words that identify a street.
+// "Avda. 18 de Julio" -> ["18", "julio"]: the words that identify a street. Numbers count whatever their
+// length, so "1 de Julio" is not taken for "18 de Julio".
 function streetTokens(text: string): string[] {
-  return normalizePlaceText(text).replace(/[^a-z0-9 ]/g, " ").split(" ").filter((word: string) => word.length >= 2 && !GENERIC_WORDS.has(word));
+  return normalizePlaceText(text)
+    .replace(/[^a-z0-9 ]/g, " ")
+    .split(" ")
+    .filter((word: string) => (word.length >= 2 || /^\d$/.test(word)) && !GENERIC_WORDS.has(word));
+}
+
+// How closely the whole typed name is spelled like the official one (identifying words joined), 0..1. Breaks
+// ties between corners that `streetLikeness` scores the same: "Garibaldi" is Garibaldi, not Giribaldi.
+function spellingCloseness(typedText: string, officialName: string): number {
+  return wordLikeness(streetTokens(typedText).join(""), streetTokens(officialName).join(""));
 }
 
 // Edit distance turned into a 0..1 likeness ("acevefo" vs "acevedo" = 0.86).
@@ -184,10 +194,13 @@ async function placeOne(text: string): Promise<ValidatedPlace | null> {
   const typedParts: string[] = splitCornerText(cleaned);
   if (!typedParts.length || !streetTokens(cleaned).length) return none;
   const readableText: string = cleaned.replace(new RegExp(` ${PROTECTED_Y} `, "g"), " y ");
+  // The offline corner list answers at once and does not depend on any service: when it is sure, IDE is not asked.
+  const offline: CornerCandidate | null = await findOfflineCorner(typedParts);
+  if (offline && offline.score >= OK_SCORE) return toValidatedPlace(offline, now);
   const queries: string[] = [];
   if (typedParts.length === 2) queries.push(`${typedParts[0]} esquina ${typedParts[1]}, montevideo`);
   queries.push(`${readableText}, montevideo`);
-  let best: { score: number; corner: IdeCorner } | null = null;
+  let best: CornerCandidate | null = offline;
   // The first query is the corner search ("A esquina B") when the text has two streets. Only an answer to it
   // can prove that the corner does not exist; the plain-text search often answers with streets, not corners.
   let didCornerSearchAnswer: boolean = false;
@@ -203,21 +216,82 @@ async function placeOne(text: string): Promise<ValidatedPlace | null> {
       .filter((corner: IdeCorner) => corner.type === "ESQUINA" && (corner.departamento ?? "").toUpperCase() === "MONTEVIDEO" && isInsideMontevideo([corner.lat, corner.lng]))
       .forEach((corner: IdeCorner) => {
         const score: number = scoreCorner(typedParts, corner.address);
-        if (!best || score > best.score) best = { score, corner };
+        if (!best || score > best.score) best = { score, coordinates: [corner.lat, corner.lng], label: readableCornerName(corner.address) };
       });
-    if (best && (best as { score: number }).score >= OK_SCORE) break;
+    if (best && (best as CornerCandidate).score >= OK_SCORE) break;
   }
-  const found = best as { score: number; corner: IdeCorner } | null;
-  // Nothing found and the decisive search never answered: unknown, try again on the next poll.
-  if (!found && !didCornerSearchAnswer) return null;
+  const found = best as CornerCandidate | null;
+  // Nothing usable and the decisive search never answered: unknown, try again on the next poll.
+  if ((!found || found.score < DOUBTFUL_SCORE) && !didCornerSearchAnswer) return null;
   if (!found || found.score < DOUBTFUL_SCORE) return none;
+  return toValidatedPlace(found, now);
+}
+
+// A corner offered by IDE Uruguay or by the offline list, with its score against the typed text.
+interface CornerCandidate {
+  score: number;
+  coordinates: LatitudeLongitude;
+  label: string;
+}
+
+function toValidatedPlace(candidate: CornerCandidate, now: number): ValidatedPlace {
   return {
-    coordinates: [found.corner.lat, found.corner.lng],
-    label: readableCornerName(found.corner.address),
-    confidence: found.score >= OK_SCORE ? "ok" : "doubtful",
-    score: Math.round(found.score * 100) / 100,
+    coordinates: candidate.coordinates,
+    label: candidate.label,
+    confidence: candidate.score >= OK_SCORE ? "ok" : "doubtful",
+    score: Math.round(candidate.score * 100) / 100,
     checkedAt: now,
   };
+}
+
+// public/data/montevideo-corners.json: every Montevideo corner from OpenStreetMap, built once from a
+// Geofabrik extract (see scripts/build_corners.py). `corners` rows are [first name index, second name index,
+// latitude, longitude]. It lets reports be placed while IDE Uruguay is down (it was, on 6 Dec 2026).
+interface OfflineCornerFile {
+  names: string[];
+  corners: Array<[number, number, number, number]>;
+}
+
+let offlineCornersRequest: Promise<OfflineCornerFile | null> | null = null;
+
+// Loads the corner list once per page (about 200 KB compressed). A failed load is tried again next time.
+function loadOfflineCorners(): Promise<OfflineCornerFile | null> {
+  if (!offlineCornersRequest) {
+    offlineCornersRequest = fetch(`${import.meta.env.BASE_URL}data/montevideo-corners.json`)
+      .then((response: Response) => (response.ok ? (response.json() as Promise<OfflineCornerFile>) : null))
+      .catch(() => null)
+      .then((file: OfflineCornerFile | null) => {
+        if (!file) offlineCornersRequest = null;
+        return file;
+      });
+  }
+  return offlineCornersRequest;
+}
+
+// The offline corner that best matches the two typed streets, scored like IDE's answers (`scoreCorner`).
+// Each street name is compared once per typed street, then every corner is scored from those two lists.
+async function findOfflineCorner(typedParts: string[]): Promise<CornerCandidate | null> {
+  if (typedParts.length !== 2) return null;
+  const file: OfflineCornerFile | null = await loadOfflineCorners();
+  if (!file) return null;
+  const firstLikeness: number[] = file.names.map((name: string) => streetLikeness(typedParts[0], name));
+  const secondLikeness: number[] = file.names.map((name: string) => streetLikeness(typedParts[1], name));
+  const firstCloseness: number[] = file.names.map((name: string) => spellingCloseness(typedParts[0], name));
+  const secondCloseness: number[] = file.names.map((name: string) => spellingCloseness(typedParts[1], name));
+  let best: CornerCandidate | null = null;
+  let bestCloseness: number = -1;
+  file.corners.forEach(([firstName, secondName, latitude, longitude]: [number, number, number, number]) => {
+    const inTypedOrder: number = Math.min(firstLikeness[firstName], secondLikeness[secondName]);
+    const reversed: number = Math.min(firstLikeness[secondName], secondLikeness[firstName]);
+    const score: number = Math.max(inTypedOrder, reversed);
+    const isTypedOrder: boolean = inTypedOrder >= reversed;
+    const closeness: number = isTypedOrder ? firstCloseness[firstName] + secondCloseness[secondName] : firstCloseness[secondName] + secondCloseness[firstName];
+    if (best && (score < best.score || (score === best.score && closeness <= bestCloseness))) return;
+    const label: string = isTypedOrder ? `${file.names[firstName]} y ${file.names[secondName]}` : `${file.names[secondName]} y ${file.names[firstName]}`;
+    best = { score, coordinates: [latitude, longitude], label };
+    bestCloseness = closeness;
+  });
+  return best;
 }
 
 function readStoredPlaces(): Record<string, ValidatedPlace> {
