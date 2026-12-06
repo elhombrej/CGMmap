@@ -175,6 +175,12 @@ function calculateAllRoutes(reference: PublishReference, table: TravelTimeTable,
   return { day, weekday, generatedAt: table.generatedAt, shiftSlots, focusSlotIndex: chooseFocusSlotIndex(day, shiftSlots), routeResults };
 }
 
+// The family of a route: "2.1a" -> "2". When one sign of a family cannot be published, the operator holds
+// the whole family, so the list marks every route of it (see `blockedFamilies` below).
+function routeFamily(routeCode: string): string {
+  return routeCode.split(".")[0];
+}
+
 // Short sign name: "VMS 6.3 Total - Cerro-Palacio Legislativo - Salida" -> "Cerro-Palacio Legislativo - Salida".
 function shortVmsName(vmsName: string): string {
   return vmsName.replace(/^VMS\s+\S+\s+(Total|Parcial)\s+-\s+/i, "").replace(/^\d+\.\d+[ab]?\s+/i, "");
@@ -237,8 +243,9 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
   const copyReport = async (): Promise<void> => {
     if (!result) return onNotify("Primero tocá Calcular", false);
     const reportDate: string = `${result.day.split("-").reverse().join("/")} ${result.day === today ? formatClockTime(Date.now()) : ""}`.trim();
-    const header: ExcelCell[] = ["Operador", "VMS", "Turno", "Fecha", "Dia Semana", "Hora", "Tiempo Acyclica", "Tiempo Estimado", "Tiempo Publicado"].map((text: string) => ({ text }));
-    const rows: ExcelCell[][] = [header];
+    // Values only, no title row: the operator pastes under the titles already in the sheet
+    // (Operador, VMS, Turno, Fecha, Dia Semana, Hora, Tiempo Acyclica, Tiempo Estimado, Tiempo Publicado).
+    const rows: ExcelCell[][] = [];
     result.routeResults.forEach((routeResult: RouteResult) => {
       const firstIndex: number = Math.max(0, routeResult.rows.findIndex((row: TravelTimeRow) => row.slot === FIRST_REPORT_SLOT));
       routeResult.rows.slice(firstIndex).forEach((row: TravelTimeRow) => {
@@ -256,10 +263,19 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
       });
     });
     const isCopied: boolean = await copyTableForExcel(rows);
-    onNotify(isCopied ? `Reporte copiado (${rows.length - 1} filas)` : "No se pudo copiar", isCopied);
+    onNotify(isCopied ? `Reporte copiado (${rows.length} filas)` : "No se pudo copiar", isCopied);
   };
 
   const focusSlot: string | undefined = result?.shiftSlots[result.focusSlotIndex];
+
+  // Families with at least one "No publicar" in the focused slot; every route of them gets the red mark.
+  const blockedFamilies: Set<string> = useMemo(() => {
+    const families: Set<string> = new Set();
+    result?.routeResults.forEach((routeResult: RouteResult) => {
+      if (isBlockedValue(routeResult.rows[result.focusSlotIndex]?.published ?? null)) families.add(routeFamily(routeResult.route.routeCode));
+    });
+    return families;
+  }, [result]);
 
   return (
     <>
@@ -363,7 +379,9 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
                   const previousRow: TravelTimeRow | undefined = routeResult.rows[result.focusSlotIndex - 1];
                   const published: PublishedValue = focusRow?.published ?? null;
                   return (
-                    <li key={routeResult.route.routeCode} className={`publish-item ${isBlockedValue(published) ? "is-blocked" : ""} ${published === null || published === "" ? "is-missing" : ""}`}>
+                    <li
+                      key={routeResult.route.routeCode}
+                      className={`publish-item ${isBlockedValue(published) ? "is-blocked" : ""} ${blockedFamilies.has(routeFamily(routeResult.route.routeCode)) ? "is-family-blocked" : ""} ${published === null || published === "" ? "is-missing" : ""}`}>
                       <div className="publish-code">{routeResult.route.routeCode}</div>
                       <div className="publish-name">
                         {shortVmsName(routeResult.route.vms)}

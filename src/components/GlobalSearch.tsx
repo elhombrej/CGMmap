@@ -4,8 +4,8 @@
 // full list of its kind. With an empty box the dropdown shows the operator's recent searches.
 //
 // Where each kind comes from:
-//   - Ubicaciones: streets, numbers, corners ("Rivera y Artigas") and places in Montevideo, from the free
-//     IDE Uruguay API (src/geocoding/ideUruguay.ts). Only asked when "Todo" or "Ubicaciones" is selected.
+//   - Ubicaciones: streets, numbers, corners ("Rivera y Artigas") and places in Montevideo, from two free
+//     services asked in parallel (src/geocoding/placeSearch.ts). Only asked when "Todo" or "Ubicaciones" is selected.
 //   - Cámaras: the My Maps cameras, matched locally by name and fields.
 //   - Eventos: the shared accidents and stopped vehicles of the last 24 hours, matched by street, city or label.
 // Picking calls App back: `onPickPlace` (pin and nearest cameras), `onPickCamera` (fly there and open it)
@@ -17,7 +17,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import type { TrackedEvent } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
-import { resolveAddress, searchAddresses, type AddressSuggestion, type ResolvedPlace } from "../geocoding/ideUruguay";
+import { resolveAddress, type AddressSuggestion, type ResolvedPlace } from "../geocoding/ideUruguay";
+import { searchPlaces } from "../geocoding/placeSearch";
 import { describeEvent, formatTimeAgo } from "../format";
 import { Icon } from "../icons";
 
@@ -38,7 +39,7 @@ const CATEGORY_CHIPS: Array<{ value: SearchCategory; label: string }> = [
   { value: "events", label: "Eventos" },
 ];
 
-const TYPING_PAUSE_MILLISECONDS: number = 300;
+const TYPING_PAUSE_MILLISECONDS: number = 200;
 const MINIMUM_PLACE_QUERY_LENGTH: number = 3;
 // How many of each kind "Todo" shows before the "Ver todas" link.
 const PREVIEW_COUNT: number = 4;
@@ -134,7 +135,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
   const cameraMatches: CameraFeature[] = useMemo(() => findCameras(cameras, normalizedQuery), [cameras, normalizedQuery]);
   const eventMatches: TrackedEvent[] = useMemo(() => findEvents(trackedEvents, normalizedQuery), [trackedEvents, normalizedQuery]);
 
-  // Asks IDE Uruguay after a short typing pause, only when places are part of the selected chip. The
+  // Asks the place services after a short typing pause, only when places are part of the selected chip. The
   // cleanup cancels the timer and any request in flight, so only the newest text can fill "Ubicaciones".
   useEffect(() => {
     setPlaceErrorMessage("");
@@ -154,7 +155,11 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
     setPlaceSuggestions([]);
     setIsLoadingPlaces(true);
     const timer: number = window.setTimeout(() => {
-      searchAddresses(normalizedQuery, abortController.signal)
+      // The list fills as soon as the faster service answers; the slower one adds to it.
+      searchPlaces(normalizedQuery, abortController.signal, (partial: AddressSuggestion[]) => {
+        setPlaceSuggestions(partial);
+        if (partial.length) setIsLoadingPlaces(false);
+      })
         .then((answer: AddressSuggestion[]) => {
           answerCacheReference.current.set(normalizedQuery, answer);
           setPlaceSuggestions(answer);
@@ -326,7 +331,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
 
   const placesSection: ReactElement | null = shouldSearchPlaces ? (
     <section className="search-section">
-      {sectionHeading("places", "Ubicaciones", placeSuggestions.length, "IDE Uruguay")}
+      {sectionHeading("places", "Ubicaciones", placeSuggestions.length)}
       {!hasPlaceQuery && <div className="search-row is-empty">Escribí al menos 3 letras.</div>}
       {hasPlaceQuery && placeErrorMessage && <div className="search-row is-empty is-error">{placeErrorMessage}</div>}
       {hasPlaceQuery && !placeErrorMessage && placeSuggestions.length === 0 && (

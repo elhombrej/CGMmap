@@ -398,7 +398,7 @@ button, input, select { font: inherit; color: inherit; }
 .leaflet-tooltip { border-radius: 0; border: 1px solid var(--adg-border); background: var(--adg-card); color: var(--adg-fg); box-shadow: var(--adg-shadow-hover); padding: 4px 8px; font-weight: 500; }
 .leaflet-tooltip::before { display: none; }
 /* Two-line hover tooltips (cameras and "vía pública" works): the name, then the description in muted text. */
-.leaflet-tooltip.rich-tooltip { max-width: 300px; white-space: normal; }
+.leaflet-tooltip.rich-tooltip { min-width: 220px; max-width: 300px; white-space: normal; }
 .rich-tooltip .tooltip-title { display: block; }
 .rich-tooltip .tooltip-subtext { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--adg-muted-fg); }
 /* "Vía pública" lines thin out when zoomed far, like the Waze lines. */
@@ -464,6 +464,8 @@ button, input, select { font: inherit; color: inherit; }
 .travel-table tbody tr:nth-child(even) td { background: var(--adg-muted); }
 .travel-table td.is-empty { color: var(--adg-muted-fg); }
 .travel-table th.is-error b { color: var(--adg-danger); }
+.travel-table tbody tr.is-to-publish td { font-weight: 700; color: var(--adg-fg); box-shadow: inset 0 -2px 0 var(--adg-teal); }
+.publish-tag { margin-left: 6px; font-size: 9px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-teal-ink); }
 .travel-table tbody tr.is-latest td { box-shadow: inset 0 -2px 0 var(--adg-teal); }
 
 /* Tabs of the travel-times drawer: "Para publicar" and "Tabla Acyclica" (TravelTimesDrawer.tsx). */
@@ -481,7 +483,7 @@ button, input, select { font: inherit; color: inherit; }
 .publish-value { font-size: 26px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .publish-unit { margin-left: 4px; font-size: 11px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-muted-fg); }
 .publish-item.is-blocked .publish-value { font-size: 12px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--adg-danger); }
-.publish-item.is-blocked { box-shadow: inset 3px 0 0 var(--adg-danger); padding-left: 8px; }
+.publish-item.is-blocked, .publish-item.is-family-blocked { box-shadow: inset 3px 0 0 var(--adg-danger); padding-left: 8px; }
 .publish-item.is-missing .publish-value { color: var(--adg-muted-fg); }
 .publish-table td.is-blocked { color: var(--adg-danger); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 
@@ -543,3 +545,33 @@ button, input, select { font: inherit; color: inherit; }
 .work-summary { margin-top: 4px; line-height: 1.4; }
 .work-phones { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; }
 .work-description { white-space: pre-line; font-size: 13px; line-height: 1.5; max-height: 180px; padding-top: 8px; border-top: 1px solid var(--adg-border); }
+
+/* Folding sidebar sections (Sidebar.tsx FoldingSection). */
+.section-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; }
+.section-toggle .eyebrow { margin: 0; }
+.section-chevron { color: var(--adg-muted-fg); transition: transform .3s var(--adg-ease, cubic-bezier(.22,1,.36,1)); }
+.folding-section.is-collapsed .section-chevron { transform: rotate(-90deg); }
+.folding-section.is-collapsed { padding-bottom: 18px; }
+.section-body { margin-top: 10px; }
+
+/* Camera hover card (mapLayers.ts cameraTooltipMarkup). */
+.rich-tooltip .tooltip-eyebrow { display: block; font-size: 10px; font-weight: 500; letter-spacing: .25em; text-transform: uppercase; color: var(--adg-teal-ink); margin-bottom: 2px; }
+.rich-tooltip .tooltip-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; font-weight: 400; }
+.rich-tooltip .tooltip-table td { padding: 2px 0; vertical-align: top; border-top: 1px solid var(--adg-border); }
+.rich-tooltip .tooltip-table td:first-child { color: var(--adg-muted-fg); padding-right: 8px; width: 40%; }
+.rich-tooltip .tooltip-html { margin-top: 6px; font-size: 12px; font-weight: 400; line-height: 1.4; max-height: 180px; overflow: hidden; }
+.rich-tooltip .tooltip-html img { max-width: 220px; height: auto; display: block; }
+.rich-tooltip .tooltip-hint { display: block; margin-top: 8px; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-teal-ink); }
+
+/* Popup extras (FeaturePopup.tsx). */
+.thumbs-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--adg-muted-fg); }
+.expected-event { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 10px; border: 1px solid #ca8a04; background: color-mix(in srgb, #ca8a04 10%, transparent); color: inherit; text-align: left; cursor: pointer; font-size: 13px; line-height: 1.4; }
+.expected-event:hover { border-color: var(--adg-teal); }
+.expected-event .icon { color: #a16207; flex: none; margin-top: 1px; }
+.expected-event .small { display: block; }
+
+/* Street name shown on right click (MapView). */
+.street-name-popup .leaflet-popup-content { margin: 8px 12px; font-weight: 500; }
+
+/* Acyclica sensors (MapView). */
+.map-pin.is-sensor { border-radius: 0; }

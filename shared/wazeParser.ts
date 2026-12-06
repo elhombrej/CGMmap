@@ -98,6 +98,8 @@ export function parseWazeFeed(rawFeed: RawWazeFeed, fetchedAt: number): WazeSnap
       reliability: Number(rawAlert.reliability) || 0,
       confidence: Number(rawAlert.confidence) || 0,
       thumbsUpCount: Number(rawAlert.nThumbsUp) || 0,
+      roadType: Number(rawAlert.roadType) || 0,
+      heading: rawAlert.magvar === undefined || rawAlert.magvar === null || !Number.isFinite(Number(rawAlert.magvar)) ? null : Number(rawAlert.magvar),
       priorityKind,
     });
   });
@@ -115,6 +117,7 @@ export function parseWazeFeed(rawFeed: RawWazeFeed, fetchedAt: number): WazeSnap
       street: readText(rawJam.street),
       city: readText(rawJam.city),
       coordinates,
+      publishedAt: Number(rawJam.pubMillis) || 0,
       details: [
         ["Nivel", String(level)],
         ["Velocidad", Number.isFinite(speed) ? `${Math.round(speed)} km/h` : ""],
@@ -135,6 +138,7 @@ export function parseWazeFeed(rawFeed: RawWazeFeed, fetchedAt: number): WazeSnap
       street: readText(rawIrregularity.street),
       city: readText(rawIrregularity.city),
       coordinates,
+      publishedAt: Number(rawIrregularity.detectionDateMillis) || 0,
       details: [
         ["Severidad", readText(rawIrregularity.severity)],
         ["Alertas", readText(rawIrregularity.alertsCount)],

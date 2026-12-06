@@ -15,8 +15,8 @@ import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
-import { MapView, fitMapToContent, type FocusRequest, type MapSelection } from "./map/MapView";
-import { AlertPopup, CameraPopup, LinePopup, PlacePopup, WorkPopup, type NearbyCamera } from "./components/FeaturePopup";
+import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
+import { AlertPopup, CameraPopup, LinePopup, PlacePopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
@@ -26,9 +26,13 @@ import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
-import { NameDialog } from "./components/NameDialog";
+import { NameDialog, type OperatorName } from "./components/NameDialog";
 import { Icon } from "./icons";
-import { describeEvent, formatClockTime } from "./format";
+import { copyPlainText, describeEvent, formatClockTime } from "./format";
+import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
+import { useSensorStatus, type SensorChange } from "./sensors/useSensorStatus";
+import { isConnectorInstalled } from "./connector/extensionConnector";
+import type { WazeSnapshot } from "../shared/types";
 
 // A toast is either a new event (clickable, opens it) or a short confirmation message.
 interface Toast {
@@ -37,6 +41,8 @@ interface Toast {
   iconName: string;
   color: string;
   eventIdentifier: string | null;
+  // Where clicking the toast moves the map (a sensor), when it is not an event.
+  coordinates?: LatitudeLongitude;
 }
 
 // A short beep for new events when the user enabled sound.
@@ -75,7 +81,8 @@ export function App(): ReactElement {
   const closeRightPanel = useCallback((panel: RightPanel): void => {
     setRightPanel((previous: RightPanel | null) => (previous === panel ? null : previous));
   }, []);
-  const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.userName);
+  // Asked until both first and last name are known (browsers from before the last name was asked see it once).
+  const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
@@ -89,6 +96,8 @@ export function App(): ReactElement {
   const toastCounterReference = useRef<number>(0);
   const settingsReference = useRef(settings);
   settingsReference.current = settings;
+  // The current Waze area filter, for the new-event handler (which is created before the cameras load).
+  const areaFilterReference = useRef<WazeAreaFilter | null>(null);
 
   // Applies the chosen theme to the whole page (theme.css switches its tokens on data-theme="dark").
   useEffect(() => {
@@ -113,7 +122,10 @@ export function App(): ReactElement {
   // New events from the server: toasts, sound and browser notification, only for the kinds this user follows.
   const handleNewEvents = useCallback((newEvents: TrackedEvent[]): void => {
     const currentSettings = settingsReference.current;
-    const watchedEvents: TrackedEvent[] = newEvents.filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped));
+    const areaFilter: WazeAreaFilter | null = areaFilterReference.current;
+    const watchedEvents: TrackedEvent[] = newEvents
+      .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped))
+      .filter((trackedEvent: TrackedEvent) => !areaFilter || (areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt)));
     if (!watchedEvents.length) return;
     if (watchedEvents.length <= 3) {
       watchedEvents.forEach((trackedEvent: TrackedEvent) =>
@@ -132,12 +144,37 @@ export function App(): ReactElement {
     }
   }, [showToast]);
 
+  // Sensor down / back up: a toast (clicking it frames the sensor), a sound and a browser notice, like a new event.
+  const handleSensorChanges = useCallback((changes: SensorChange[]): void => {
+    const currentSettings = settingsReference.current;
+    changes.slice(0, 4).forEach(({ sensor, hasGoneDown }: SensorChange) => {
+      showToast(
+        { text: `${hasGoneDown ? "Sensor caído" : "Sensor de nuevo en línea"} · ${sensor.name}`, iconName: hasGoneDown ? "wifi-off" : "radio", color: hasGoneDown ? "#db2424" : "#16a34a", eventIdentifier: null, coordinates: sensor.coordinates },
+        hasGoneDown ? 15000 : 9000,
+      );
+    });
+    if (changes.length > 4) showToast({ text: `${changes.length} sensores cambiaron de estado`, iconName: "radio", color: "#287c8a", eventIdentifier: null }, 9000);
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+      try {
+        const first: SensorChange = changes[0];
+        new Notification(changes.length === 1 ? `${first.hasGoneDown ? "Sensor caído" : "Sensor en línea"}: ${first.sensor.name}` : `${changes.length} sensores cambiaron de estado`, { body: "Mapa CGM · Acyclica" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+  const sensorStatus = useSensorStatus(handleSensorChanges);
+
   const sharedState = useSharedState(settings.userName, handleNewEvents);
   // Pulled out so callbacks depend on the stable function, not on the state object that changes every render.
   const sendReview = sharedState.sendReview;
   const sendView = sharedState.sendView;
   const busSession = useBusSession(map);
-  const viaPublica = useViaPublica(settings.showViaPublica, settings.viaPublicaStates, settings.viaPublicaKind);
+  // With the CGM Conector installed the works load even while the layer is off, so stopped vehicles can be
+  // checked against them ("Posible evento previsto"); the map only draws them while the layer is on.
+  const viaPublica = useViaPublica(settings.showViaPublica || isConnectorInstalled(), settings.viaPublicaStates, settings.viaPublicaKind);
+  const mapWorks: ViaPublicaWork[] = settings.showViaPublica ? viaPublica.works : [];
 
   // Server-side errors (for example a review on an expired event) appear as toasts.
   useEffect(() => {
@@ -154,18 +191,51 @@ export function App(): ReactElement {
       .catch((error: unknown) => setCameraStatus({ message: "No se pudo cargar: " + (error instanceof Error ? error.message : String(error)), isError: true }));
   }, []);
 
+  // Which Waze reports count (sidebar "Zona de Waze", src/waze/wazeArea.ts).
+  const areaFilter: WazeAreaFilter = useMemo(
+    () =>
+      createWazeAreaFilter(
+        { wazeArea: settings.wazeArea, wazeCameraRadiusMeters: settings.wazeCameraRadiusMeters, hideWazeRoutes: settings.hideWazeRoutes, staleAfterHours: settings.staleAfterHours },
+        cameras.map((camera: CameraFeature) => camera.coordinates),
+      ),
+    [settings.wazeArea, settings.wazeCameraRadiusMeters, settings.hideWazeRoutes, settings.staleAfterHours, cameras],
+  );
+  areaFilterReference.current = areaFilter;
+
+  // The Waze feed inside the covered area. Accidents and stopped vehicles older than the limit become ordinary
+  // reports: same pin family as the rest, no blinking, no review buttons.
+  const wazeSnapshot: WazeSnapshot | null = useMemo(() => {
+    const snapshot: WazeSnapshot | null = sharedState.wazeSnapshot;
+    if (!snapshot) return null;
+    return {
+      ...snapshot,
+      alerts: snapshot.alerts
+        .filter(areaFilter.isAlertCovered)
+        .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert)),
+      lines: snapshot.lines.filter(areaFilter.isLineCovered),
+    };
+    // `now` re-checks the age limit twice a minute.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedState.wazeSnapshot, areaFilter, now]);
+
+  // The shared accidents and stopped vehicles inside the area and still live (drawer, unread count, map rings).
+  const trackedEvents: TrackedEvent[] = useMemo(
+    () => sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
+    [sharedState.trackedEvents, areaFilter, now],
+  );
+
   // Fast lookups for the popup and selection coordinates.
   const alertsByIdentifier: Map<string, WazeAlertFeature> = useMemo(
-    () => new Map((sharedState.wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => [alert.identifier, alert])),
-    [sharedState.wazeSnapshot],
+    () => new Map((wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => [alert.identifier, alert])),
+    [wazeSnapshot],
   );
   const linesByIdentifier: Map<string, WazeLineFeature> = useMemo(
-    () => new Map((sharedState.wazeSnapshot?.lines ?? []).map((line: WazeLineFeature) => [line.identifier, line])),
-    [sharedState.wazeSnapshot],
+    () => new Map((wazeSnapshot?.lines ?? []).map((line: WazeLineFeature) => [line.identifier, line])),
+    [wazeSnapshot],
   );
   const eventsByIdentifier: Map<string, TrackedEvent> = useMemo(
-    () => new Map(sharedState.trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent])),
-    [sharedState.trackedEvents],
+    () => new Map(trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent])),
+    [trackedEvents],
   );
   const camerasByIdentifier: Map<string, CameraFeature> = useMemo(() => new Map(cameras.map((camera: CameraFeature) => [camera.identifier, camera])), [cameras]);
   const worksByIdentifier: Map<string, ViaPublicaWork> = useMemo(
@@ -239,6 +309,30 @@ export function App(): ReactElement {
       .slice(0, 5);
   }, [pickedPlace, cameras]);
 
+  // Opens a work from the "vía pública" drawer: frame the whole affected stretch and show its popup.
+  const openWork = useCallback((work: ViaPublicaWork): void => {
+    setSelection({ kind: "work", identifier: work.identifier });
+    setFocusRequest({ coordinates: work.center, requestNumber: Date.now(), shouldKeepZoom: false, bounds: work.lines.flat() });
+    if (isNarrowScreen()) closeRightPanel("viaPublica");
+  }, [closeRightPanel]);
+
+  // The first name goes into "Recibe" and "Registra" when an event is copied for the incident sheet.
+  const operatorFirstName: string = settings.firstName || settings.userName.split(" ")[0] || "";
+
+  // A "vía pública" work within 80 m of the selected accident or stopped vehicle: the vehicle may belong to it.
+  const selectedCoordinatesForWork: LatitudeLongitude | null = selection && (selection.kind === "alert" || selection.kind === "event") ? selectionCoordinates : null;
+  const selectedNearbyWork: NearbyWork | null = useMemo(() => {
+    if (!selectedCoordinatesForWork || !viaPublica.works.length) return null;
+    let closest: NearbyWork | null = null;
+    viaPublica.works.forEach((work: ViaPublicaWork) => {
+      work.lines.flat().forEach((point: LatitudeLongitude) => {
+        const meters: number = distanceMeters(selectedCoordinatesForWork, point);
+        if (meters <= 80 && (!closest || meters < closest.distanceMeters)) closest = { work, distanceMeters: meters };
+      });
+    });
+    return closest;
+  }, [selectedCoordinatesForWork, viaPublica.works]);
+
   // The React content of the single map popup, rendered by MapView through a portal.
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
@@ -249,16 +343,20 @@ export function App(): ReactElement {
           trackedEvent={eventsByIdentifier.get(selection.identifier)}
           isOnline={isOnline}
           onReview={handleReview}
+          operatorFirstName={operatorFirstName}
+          onNotify={notify}
+          nearbyWork={selectedNearbyWork}
+          onOpenWork={openWork}
         />
       );
     }
-    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} />;
+    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -268,13 +366,6 @@ export function App(): ReactElement {
     setFocusRequest({ coordinates: trackedEvent.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [eventsByIdentifier, alertsByIdentifier, closeRightPanel]);
-
-  // Opens a work from the "vía pública" drawer: frame the whole affected stretch and show its popup.
-  const openWork = useCallback((work: ViaPublicaWork): void => {
-    setSelection({ kind: "work", identifier: work.identifier });
-    setFocusRequest({ coordinates: work.center, requestNumber: Date.now(), shouldKeepZoom: false, bounds: work.lines.flat() });
-    if (isNarrowScreen()) closeRightPanel("viaPublica");
-  }, [closeRightPanel]);
 
   // The "Vía pública" switch in the sidebar: turning it on shows the layer and opens its drawer with the
   // options; turning it off hides the layer and closes the drawer if it was open.
@@ -289,19 +380,19 @@ export function App(): ReactElement {
   const unreadIdentifiers: Set<string> = useMemo(
     () =>
       new Set(
-        sharedState.trackedEvents
+        trackedEvents
           .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !seenIdentifiers.has(trackedEvent.identifier))
           .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped))
           .map((trackedEvent: TrackedEvent) => trackedEvent.identifier),
       ),
-    [sharedState.trackedEvents, seenIdentifiers, settings.watchAccidents, settings.watchStopped],
+    [trackedEvents, seenIdentifiers, settings.watchAccidents, settings.watchStopped],
   );
 
   // While the drawer is open, everything in it counts as read. Only identifiers still in the 24-hour list are kept.
   useEffect(() => {
     if (!isAlertsDrawerOpen || unreadIdentifiers.size === 0) return;
-    updateSettings({ seenEventIdentifiers: sharedState.trackedEvents.map((trackedEvent: TrackedEvent) => trackedEvent.identifier) });
-  }, [isAlertsDrawerOpen, unreadIdentifiers, sharedState.trackedEvents, updateSettings]);
+    updateSettings({ seenEventIdentifiers: trackedEvents.map((trackedEvent: TrackedEvent) => trackedEvent.identifier) });
+  }, [isAlertsDrawerOpen, unreadIdentifiers, trackedEvents, updateSettings]);
 
   const enableBrowserNotifications = async (): Promise<void> => {
     const permission: NotificationPermission = "Notification" in window ? await Notification.requestPermission() : "denied";
@@ -309,19 +400,27 @@ export function App(): ReactElement {
     if (permission !== "granted") notify("El navegador no permitió los avisos", false);
   };
 
-  const fitMap = (): void => {
-    if (!map) return;
-    const coordinates: LatitudeLongitude[] = [
-      ...(settings.showCameras ? cameras.map((camera: CameraFeature) => camera.coordinates) : []),
-      ...(settings.showWaze ? (sharedState.wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => alert.coordinates) : []),
-    ];
-    fitMapToContent(map, coordinates);
+  // A camera pin was clicked: copy its name for the video system (the hover card shows the rest).
+  const copyCameraName = useCallback(async (camera: CameraFeature): Promise<void> => {
+    const isCopied: boolean = await copyPlainText(camera.name);
+    notify(isCopied ? `Copiado: ${camera.name}` : "No se pudo copiar", isCopied);
+  }, [notify]);
+
+  const saveOperatorName = (name: OperatorName): void => {
+    updateSettings({ firstName: name.firstName, lastName: name.lastName, userName: `${name.firstName} ${name.lastName}` });
+    setIsNameDialogOpen(false);
   };
 
-  const wazeStatus: LoadStatus = sharedState.wazeSnapshot
-    ? sharedState.wazeSnapshot.errorMessage
-      ? { message: `error (${sharedState.wazeSnapshot.errorMessage})`, isError: true }
-      : { message: `${sharedState.wazeSnapshot.alerts.length} alertas · ${formatClockTime(sharedState.wazeSnapshot.fetchedAt)}`, isError: false }
+  const sensorLoadStatus: LoadStatus = sensorStatus.errorMessage
+    ? { message: `error (${sensorStatus.errorMessage})`, isError: true }
+    : sensorStatus.loadedAt
+      ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: sensorStatus.downCount > 0 }
+      : { message: "Cargando…", isError: false };
+
+  const wazeStatus: LoadStatus = wazeSnapshot
+    ? wazeSnapshot.errorMessage
+      ? { message: `error (${wazeSnapshot.errorMessage})`, isError: true }
+      : { message: `${wazeSnapshot.alerts.length} alertas · ${formatClockTime(wazeSnapshot.fetchedAt)}`, isError: false }
     : { message: isOnline ? "Cargando…" : "esperando al servidor", isError: sharedState.connectionState === "offline" };
 
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
@@ -331,7 +430,7 @@ export function App(): ReactElement {
     <div className={shellClasses}>
       <TopBar
         cameras={cameras}
-        trackedEvents={sharedState.trackedEvents}
+        trackedEvents={trackedEvents}
         onOpenEvent={openEvent}
         onPickCamera={pickCamera}
         onPickPlace={pickPlace}
@@ -347,11 +446,14 @@ export function App(): ReactElement {
       {/* Everything under the top bar. Panels, drawers and toasts are positioned inside this box. */}
       <div className="app-body">
       <MapView
-        wazeSnapshot={sharedState.wazeSnapshot}
-        trackedEvents={sharedState.trackedEvents}
+        wazeSnapshot={wazeSnapshot}
+        trackedEvents={trackedEvents}
         cameras={cameras}
         pickedPlace={pickedPlace}
-        viaPublicaWorks={viaPublica.works}
+        viaPublicaWorks={mapWorks}
+        sensors={sensorStatus.sensors}
+        showSensors={settings.showSensors}
+        onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}
         showWaze={settings.showWaze}
         baseMapName={settings.baseMapName}
@@ -370,9 +472,11 @@ export function App(): ReactElement {
         settings={settings}
         updateSettings={updateSettings}
         cameraCount={cameras.length}
-        wazeAlertCount={sharedState.wazeSnapshot?.alerts.length ?? 0}
+        wazeAlertCount={wazeSnapshot?.alerts.length ?? 0}
         cameraStatus={cameraStatus}
         wazeStatus={wazeStatus}
+        sensorStatus={sensorLoadStatus}
+        sensorDownCount={sensorStatus.downCount}
         busSession={busSession}
         isTravelTimesOpen={isTravelTimesOpen}
         onToggleTravelTimes={() => toggleRightPanel("travelTimes")}
@@ -380,13 +484,12 @@ export function App(): ReactElement {
         isViaPublicaOpen={isViaPublicaOpen}
         onSetViaPublicaLayer={setViaPublicaLayer}
         onToggleViaPublica={() => toggleRightPanel("viaPublica")}
-        onFitMap={fitMap}
         onClose={() => setIsSidebarOpen(false)}
       />
 
       <AlertsDrawer
         isOpen={isAlertsDrawerOpen}
-        trackedEvents={sharedState.trackedEvents}
+        trackedEvents={trackedEvents}
         unreadIdentifiers={unreadIdentifiers}
         connectionState={sharedState.connectionState}
         onlineUserNames={sharedState.onlineUserNames}
@@ -417,6 +520,7 @@ export function App(): ReactElement {
             onClick={() => {
               setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toast.toastIdentifier));
               if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
+              else if (toast.coordinates) setFocusRequest({ coordinates: toast.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
             }}
           >
             <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
@@ -430,12 +534,10 @@ export function App(): ReactElement {
 
       {isNameDialogOpen && (
         <NameDialog
-          initialName={settings.userName}
-          canCancel={Boolean(settings.userName)}
-          onSave={(userName: string) => {
-            updateSettings({ userName });
-            setIsNameDialogOpen(false);
-          }}
+          initialFirstName={settings.firstName || settings.userName.split(" ")[0] || ""}
+          initialLastName={settings.lastName || settings.userName.split(" ").slice(1).join(" ")}
+          canCancel={Boolean(settings.firstName && settings.lastName)}
+          onSave={saveOperatorName}
           onCancel={() => setIsNameDialogOpen(false)}
         />
       )}

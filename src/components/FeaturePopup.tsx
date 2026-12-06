@@ -6,7 +6,7 @@
 // backend through useSharedState; the backend stores who did it for 24 hours and every user sees it on their next poll (about 5 s).
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import type { EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
@@ -14,6 +14,40 @@ import type { ViaPublicaWork } from "../viaPublica/viaPublica";
 import { CAMERA_COLOR, type PinRingState } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
+import { buildEventReportRow, type ReportSource } from "../events/eventReportRow";
+
+// "Montevideo" is where almost everything happens, so the city is only shown when it is somewhere else.
+function cityIfNotMontevideo(city: string): string {
+  return /^montevideo$/i.test(city.trim()) ? "" : city;
+}
+
+interface CopyRowButtonProps {
+  source: ReportSource;
+  operatorFirstName: string;
+  onNotify: (message: string, isOk: boolean) => void;
+}
+
+// "Copiar fila": copies the event as one row of the incident sheet (src/events/eventReportRow.ts builds it).
+// The street and corners are looked up when clicked, so the button says so while it waits.
+function CopyRowButton({ source, operatorFirstName, onNotify }: CopyRowButtonProps): ReactElement {
+  const [isBusy, setIsBusy] = useState<boolean>(false);
+  const copyRow = async (): Promise<void> => {
+    setIsBusy(true);
+    try {
+      const row: string[] = await buildEventReportRow(source, operatorFirstName);
+      const isCopied: boolean = await copyPlainText(row.join("\t"));
+      const corners: string = row[3] && row[4] ? ` entre ${row[3]} y ${row[4]}` : row[3] ? ` esquina ${row[3]}` : "";
+      onNotify(isCopied ? `Fila copiada: ${row[2]}${corners}` : "No se pudo copiar", isCopied);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+  return (
+    <button className="button" onClick={() => void copyRow()} disabled={isBusy} title="Copia la fila para pegar en la planilla de incidentes">
+      <Icon name="table" size={14} /> {isBusy ? "Buscando esquinas…" : "Copiar fila"}
+    </button>
+  );
+}
 
 interface PopupHeaderProps {
   iconName: string;
@@ -134,16 +168,41 @@ function ReviewSection({ trackedEvent, isOnline, onReview }: ReviewSectionProps)
   );
 }
 
+// A street work from "Actividad en vía pública" next to a stopped vehicle: the vehicle may be part of it.
+export interface NearbyWork {
+  work: ViaPublicaWork;
+  distanceMeters: number;
+}
+
 interface AlertPopupProps {
   alert: WazeAlertFeature | undefined;
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
+  operatorFirstName: string;
+  onNotify: (message: string, isOk: boolean) => void;
+  // Set by App when a work of the "vía pública" list is close to this report.
+  nearbyWork?: NearbyWork | null;
+  onOpenWork?: (work: ViaPublicaWork) => void;
+}
+
+// "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped.
+function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; onOpenWork?: (work: ViaPublicaWork) => void }): ReactElement {
+  const { work, distanceMeters } = nearbyWork;
+  return (
+    <button className="expected-event" onClick={() => onOpenWork?.(work)} title="Ver la actividad en vía pública">
+      <Icon name="construction" size={16} />
+      <span>
+        <strong>Posible evento previsto</strong> · {work.kindLabel} a {Math.round(distanceMeters)} m
+        <span className="small muted"> {[work.companyName, work.reasonLabel, work.dateText].filter(Boolean).join(" · ")}</span>
+      </span>
+    </button>
+  );
 }
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   if (!source) return null;
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
@@ -160,15 +219,23 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview }: AlertPop
       <DetailTable
         rows={[
           ["Calle", source.street],
-          ["Ciudad", source.city],
+          ["Ciudad", cityIfNotMontevideo(source.city)],
           ["Descripción", source.description],
           ["Publicado", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
           ["Confiabilidad", alert ? `${alert.reliability}/10` : ""],
-          ["Votos", alert ? String(alert.thumbsUpCount) : ""],
         ]}
       />
+      {alert && (
+        <div className="thumbs-line" title="Conductores que confirmaron el reporte en Waze">
+          <Icon name="thumbs-up" size={14} /> {alert.thumbsUpCount} {alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"} en Waze
+        </div>
+      )}
+      {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
+      <div className="popup-actions">
+        <CopyRowButton source={{ alert, trackedEvent }} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+      </div>
     </div>
   );
 }
@@ -205,12 +272,24 @@ export function WorkPopup({ work }: { work: ViaPublicaWork | undefined }): React
 }
 
 // A congestion or irregularity line.
-export function LinePopup({ line }: { line: WazeLineFeature | undefined }): ReactElement | null {
+// Congestions also get "Copiar fila", copied as a "Demora".
+interface LinePopupProps {
+  line: WazeLineFeature | undefined;
+  operatorFirstName: string;
+  onNotify: (message: string, isOk: boolean) => void;
+}
+
+export function LinePopup({ line, operatorFirstName, onNotify }: LinePopupProps): ReactElement | null {
   if (!line) return null;
   return (
     <div className="popup">
       <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={line.street || line.name} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
-      <DetailTable rows={[["Ciudad", line.city], ...line.details]} />
+      <DetailTable rows={[["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
+      {line.layer === "jams" && (
+        <div className="popup-actions">
+          <CopyRowButton source={{ line }} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+        </div>
+      )}
     </div>
   );
 }

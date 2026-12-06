@@ -67,7 +67,7 @@ const SUBTITLE_BY_KIND: Record<AddressSuggestion["kind"], string> = {
 // "AVENIDA 18 DE JULIO 1234, MONTEVIDEO, MONTEVIDEO" -> "Avenida 18 de Julio 1234". The API answers in
 // upper case; small connecting words stay lower case so the names read naturally.
 const LOWER_CASE_WORDS: Set<string> = new Set(["de", "del", "la", "las", "los", "y", "e", "el", "a"]);
-function toReadableName(upperCaseText: string): string {
+export function toReadableName(upperCaseText: string): string {
   return upperCaseText
     .replace(/,\s*MONTEVIDEO(,\s*MONTEVIDEO)?$/i, "")
     .toLowerCase()
@@ -95,20 +95,20 @@ function buildQueries(text: string): string[] {
 const REQUEST_TIMEOUT_MILLISECONDS: number = 10000;
 
 // One GET to the API. `signal` lets the caller cancel (newer typing); the timeout cancels it too.
-async function fetchJson<ResponseBody>(path: string, parameters: Record<string, string>, signal?: AbortSignal): Promise<ResponseBody> {
+export async function fetchJson<ResponseBody>(path: string, parameters: Record<string, string>, signal?: AbortSignal): Promise<ResponseBody> {
   const timeoutController: AbortController = new AbortController();
   const timer: number = window.setTimeout(() => timeoutController.abort(), REQUEST_TIMEOUT_MILLISECONDS);
   const cancelWithCaller = (): void => timeoutController.abort();
   signal?.addEventListener("abort", cancelWithCaller);
   try {
     const response: Response = await fetch(`${API_BASE_URL}/${path}?${new URLSearchParams(parameters).toString()}`, { signal: timeoutController.signal });
-    if (!response.ok) throw new Error(`IDE Uruguay respondió con error ${response.status}.`);
+    if (!response.ok) throw new Error(`El buscador de direcciones respondió con error ${response.status}.`);
     return (await response.json()) as ResponseBody;
   } catch (error) {
     if (signal?.aborted) throw error;
     // A timeout, or a network failure: when the service is overloaded its error pages carry no CORS
     // header, so the browser only reports "Failed to fetch". Both get the same plain message.
-    if (timeoutController.signal.aborted || error instanceof TypeError) throw new Error("IDE Uruguay no responde. Probá de nuevo en un momento.");
+    if (timeoutController.signal.aborted || error instanceof TypeError) throw new Error("El buscador de direcciones no responde. Probá de nuevo en un momento.");
     throw error;
   } finally {
     window.clearTimeout(timer);

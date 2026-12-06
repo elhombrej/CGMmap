@@ -1,13 +1,14 @@
-// Left sidebar: layer switches, base map, and the tiles that open the right drawers (travel times and
-// "vía pública"). Turning on the "Vía pública" switch also opens its drawer, where its options live. Search and
-// the operator's name live in the top bar (src/components/TopBar.tsx). Config cards from the old page (Waze sources, refresh intervals,
-// manual My Maps refresh) are gone: the server polls Waze for everyone, and My Maps loads on open.
+// Left sidebar: layer switches, which Waze reports count, the tiles that open the right drawers (travel times
+// and "vía pública") and the view options. Every section folds with a click on its title; the folded ones are
+// remembered per browser (settings.collapsedSections). Turning on the "Vía pública" switch also opens its
+// drawer, where its options live. Search and the operator's name live in the top bar (src/components/TopBar.tsx).
 // src/App.tsx renders this component and owns all the state it displays.
 
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { UpdateSettings, UserSettings } from "../settings";
 import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
+import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
 
@@ -24,6 +25,8 @@ interface SidebarProps {
   wazeAlertCount: number;
   cameraStatus: LoadStatus;
   wazeStatus: LoadStatus;
+  sensorStatus: LoadStatus;
+  sensorDownCount: number;
   busSession: BusSessionState;
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
@@ -31,17 +34,50 @@ interface SidebarProps {
   isViaPublicaOpen: boolean;
   onSetViaPublicaLayer: (isChecked: boolean) => void;
   onToggleViaPublica: () => void;
-  onFitMap: () => void;
   onClose: () => void;
 }
+
+// Radius choices for the "Cerca de las cámaras" preset.
+const CAMERA_RADIUS_OPTIONS: number[] = [300, 500, 800, 1200, 2000];
+// Hours after which an accident or stopped vehicle stops counting as live (0 = never).
+const STALE_HOURS_OPTIONS: number[] = [3, 6, 12, 24, 0];
 
 function statusClass(status: LoadStatus): string {
   if (status.isError) return "is-error";
   return status.message && !status.message.startsWith("Cargando") ? "is-ok" : "";
 }
 
+interface FoldingSectionProps {
+  sectionKey: string;
+  title: string;
+  settings: UserSettings;
+  updateSettings: UpdateSettings;
+  children: ReactNode;
+}
+
+// A sidebar section whose title folds and unfolds it. The state lives in the settings so it survives a reload.
+function FoldingSection({ sectionKey, title, settings, updateSettings, children }: FoldingSectionProps): ReactElement {
+  const isCollapsed: boolean = settings.collapsedSections.includes(sectionKey);
+  const toggle = (): void =>
+    updateSettings({
+      collapsedSections: isCollapsed
+        ? settings.collapsedSections.filter((key: string) => key !== sectionKey)
+        : [...settings.collapsedSections, sectionKey],
+    });
+  return (
+    <section className={`panel-section folding-section ${isCollapsed ? "is-collapsed" : ""}`}>
+      <button type="button" className="section-toggle" onClick={toggle} aria-expanded={!isCollapsed}>
+        <span className="eyebrow grow">{title}</span>
+        <Icon name="chevron-down" size={16} className="section-chevron" />
+      </button>
+      {!isCollapsed && <div className="section-body">{children}</div>}
+    </section>
+  );
+}
+
 export function Sidebar(props: SidebarProps): ReactElement {
   const { settings, updateSettings, busSession } = props;
+  const sectionProps = { settings, updateSettings };
   return (
     <aside className={`side-panel left ${props.isOpen ? "" : "is-hidden"}`} aria-label="Panel de capas" aria-hidden={!props.isOpen}>
       <header className="panel-header">
@@ -57,8 +93,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
       </header>
 
       <div className="panel-scroll">
-        <section className="panel-section">
-          <div className="eyebrow">Capas</div>
+        <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
           <ToggleRow label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} />
           <ToggleRow label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} />
           <ToggleRow
@@ -79,13 +114,48 @@ export function Sidebar(props: SidebarProps): ReactElement {
             isChecked={settings.showViaPublica}
             onChange={props.onSetViaPublicaLayer}
           />
+          <ToggleRow
+            label="Sensores Acyclica"
+            meta={props.sensorDownCount ? `${props.sensorDownCount} caído${props.sensorDownCount === 1 ? "" : "s"}` : ""}
+            isChecked={settings.showSensors}
+            onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
+          />
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           <div className={`status-line ${statusClass(props.wazeStatus)}`}>Waze: {props.wazeStatus.message}</div>
           <div className={`status-line ${statusClass(props.cameraStatus)}`}>My Maps: {props.cameraStatus.message}</div>
-        </section>
+          <div className={`status-line ${statusClass(props.sensorStatus)}`}>Sensores: {props.sensorStatus.message}</div>
+        </FoldingSection>
 
-        <section className="panel-section">
-          <div className="eyebrow">Herramientas</div>
+        <FoldingSection sectionKey="waze" title="Zona de Waze" {...sectionProps}>
+          <label className="field-label" htmlFor="waze-area-select">Reportes que se muestran</label>
+          <select id="waze-area-select" className="select-input" value={settings.wazeArea} onChange={(changeEvent) => updateSettings({ wazeArea: changeEvent.target.value as WazeAreaPreset })}>
+            {WAZE_AREA_PRESETS.map((preset) => (
+              <option key={preset.value} value={preset.value}>{preset.label}</option>
+            ))}
+          </select>
+          {settings.wazeArea === "cameras" && (
+            <>
+              <label className="field-label" htmlFor="waze-radius-select" style={{ marginTop: 12 }}>Distancia a la cámara más cercana</label>
+              <select id="waze-radius-select" className="select-input" value={settings.wazeCameraRadiusMeters} onChange={(changeEvent) => updateSettings({ wazeCameraRadiusMeters: Number(changeEvent.target.value) })}>
+                {CAMERA_RADIUS_OPTIONS.map((meters: number) => (
+                  <option key={meters} value={meters}>{meters < 1000 ? `${meters} m` : `${meters / 1000} km`}</option>
+                ))}
+              </select>
+            </>
+          )}
+          <div style={{ marginTop: 8 }}>
+            <ToggleRow label="Ocultar rutas nacionales" isChecked={settings.hideWazeRoutes} onChange={(isChecked) => updateSettings({ hideWazeRoutes: isChecked })} />
+          </div>
+          <label className="field-label" htmlFor="waze-stale-select" style={{ marginTop: 4 }}>Accidentes y detenidos dejan de avisar después de</label>
+          <select id="waze-stale-select" className="select-input" value={settings.staleAfterHours} onChange={(changeEvent) => updateSettings({ staleAfterHours: Number(changeEvent.target.value) })}>
+            {STALE_HOURS_OPTIONS.map((hours: number) => (
+              <option key={hours} value={hours}>{hours ? `${hours} horas` : "Nunca"}</option>
+            ))}
+          </select>
+          <p className="small muted" style={{ margin: "8px 0 0" }}>Waze a veces mantiene un reporte por días (por ejemplo una obra marcada como vehículo detenido). Pasado ese tiempo queda en el mapa como reporte común, sin parpadear ni avisar.</p>
+        </FoldingSection>
+
+        <FoldingSection sectionKey="tools" title="Herramientas" {...sectionProps}>
           <button className={`launch-tile ${props.isTravelTimesOpen ? "is-active" : ""}`} onClick={props.onToggleTravelTimes} aria-expanded={props.isTravelTimesOpen}>
             <Icon name="clock" size={20} />
             <span className="grow">
@@ -104,10 +174,9 @@ export function Sidebar(props: SidebarProps): ReactElement {
             </span>
             <span aria-hidden="true">{props.isViaPublicaOpen ? "←" : "→"}</span>
           </button>
-        </section>
+        </FoldingSection>
 
-        <section className="panel-section">
-          <div className="eyebrow">Vista</div>
+        <FoldingSection sectionKey="view" title="Vista" {...sectionProps}>
           <ToggleRow label="Modo oscuro" isChecked={settings.isDarkMode} onChange={(isChecked) => updateSettings({ isDarkMode: isChecked })} />
           <label className="field-label" htmlFor="base-map-select" style={{ marginTop: 12 }}>Mapa base</label>
           <select id="base-map-select" className="select-input" value={BASE_MAPS[settings.baseMapName] ? settings.baseMapName : DEFAULT_BASE_MAP} onChange={(changeEvent) => updateSettings({ baseMapName: changeEvent.target.value })}>
@@ -115,12 +184,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
               <option key={baseMapName} value={baseMapName}>{baseMapName}</option>
             ))}
           </select>
-          <div className="button-row" style={{ marginTop: 16 }}>
-            <button className="button" onClick={props.onFitMap}>
-              <Icon name="maximize" size={14} /> Ajustar
-            </button>
-          </div>
-        </section>
+        </FoldingSection>
       </div>
     </aside>
   );

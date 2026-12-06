@@ -37,6 +37,13 @@ interface LoadStatus {
 
 const MINUTE_MILLISECONDS: number = 60000;
 
+// "25:34 (26)": the Acyclica time plus the whole minutes to communicate, rounded to the nearest minute
+// (from :30 up goes to the next one). Empty minutes show an em dash.
+function formatWithRoundedMinutes(milliseconds: number | null | undefined): string {
+  if (milliseconds === null || milliseconds === undefined) return "—";
+  return `${formatTravelTime(milliseconds)} (${Math.round(Math.round(milliseconds / 1000) / 60)})`;
+}
+
 // Uruguay is UTC-3 all year, so a fixed offset gives Montevideo's clock.
 const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
 
@@ -72,17 +79,17 @@ export function CommunicationReport({ onNotify }: CommunicationReportProps): Rea
     }
   };
 
-  const minuteStarts: number[] = report
-    ? Array.from({ length: report.minuteCount }, (_unused: unknown, index: number) => report.firstMinute + index * MINUTE_MILLISECONDS)
-    : [];
+  // Row indexes from the newest minute to the oldest: the first row is the one to communicate.
+  const rowIndexes: number[] = report ? Array.from({ length: report.minuteCount }, (_unused: unknown, index: number) => report.minuteCount - 1 - index) : [];
+  const minuteStartOf = (rowIndex: number): number => (report ? report.firstMinute + rowIndex * MINUTE_MILLISECONDS : 0);
 
   // Copies a header row with the route names, then one row per minute. Values are text so Excel keeps "26:51".
   const copyReport = async (): Promise<void> => {
     if (!report) return onNotify("Primero generá el reporte", false);
     const header: ExcelCell[] = [{ text: "Hora", isText: true }, ...report.columns.map((column: ReportColumn): ExcelCell => ({ text: column.name, isText: true }))];
-    const rows: ExcelCell[][] = minuteStarts.map((minuteStart: number, rowIndex: number) => [
-      { text: formatMinuteLabel(minuteStart), isText: true },
-      ...report.columns.map((column: ReportColumn): ExcelCell => ({ text: formatTravelTime(column.values[rowIndex]), isText: true, alignment: "right" })),
+    const rows: ExcelCell[][] = rowIndexes.map((rowIndex: number) => [
+      { text: formatMinuteLabel(minuteStartOf(rowIndex)), isText: true },
+      ...report.columns.map((column: ReportColumn): ExcelCell => ({ text: formatWithRoundedMinutes(column.values[rowIndex]), isText: true, alignment: "right" })),
     ]);
     const isCopied: boolean = await copyTableForExcel([header, ...rows]);
     onNotify(isCopied ? `Reporte copiado (${rows.length} minutos)` : "No se pudo copiar", isCopied);
@@ -93,7 +100,7 @@ export function CommunicationReport({ onNotify }: CommunicationReportProps): Rea
       <div className="travel-head">
         <div className="travel-controls">
           <p className="small muted grow" style={{ margin: 0 }}>
-            Los 10 minutos anteriores a cuando tocás Generar, un valor por minuto.
+            Los 10 minutos anteriores a cuando tocás Generar, del más nuevo al más viejo. El primero es el que se publica.
           </p>
           <button type="button" className="button primary with-brackets" onClick={() => void generate()} disabled={isLoading}>
             <Icon name="refresh-cw" size={14} className={isLoading ? "is-spinning" : ""} /> {isLoading ? "Generando…" : "Generar"} <span className="arrow">→</span>
@@ -121,14 +128,17 @@ export function CommunicationReport({ onNotify }: CommunicationReportProps): Rea
               </tr>
             </thead>
             <tbody>
-              {minuteStarts.map((minuteStart: number, rowIndex: number) => (
-                <tr key={minuteStart}>
-                  <td>{formatMinuteLabel(minuteStart)}</td>
+              {rowIndexes.map((rowIndex: number, position: number) => (
+                <tr key={rowIndex} className={position === 0 ? "is-to-publish" : ""}>
+                  <td>
+                    {formatMinuteLabel(minuteStartOf(rowIndex))}
+                    {position === 0 && <span className="publish-tag">publicar</span>}
+                  </td>
                   {report.columns.map((column: ReportColumn) => {
                     const value: number | null = column.values[rowIndex];
                     return (
                       <td key={column.id} className={value === null ? "is-empty" : ""}>
-                        {formatTravelTime(value)}
+                        {formatWithRoundedMinutes(value)}
                       </td>
                     );
                   })}

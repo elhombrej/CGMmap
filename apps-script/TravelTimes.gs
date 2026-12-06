@@ -216,6 +216,35 @@ function handleCommunicationReport() {
   return text;
 }
 
+// ---- Acyclica sensors inside Montevideo, for the "Sensores Acyclica" layer and the sensor-down alerts ------
+// ?src=sensors -> { generatedAt, sensors: [{ id, name, latitude, longitude, lastReport }] } where lastReport is
+// the epoch milliseconds of the sensor's last report (Acyclica's device inventory gives it in seconds).
+// The map decides what "down" means (no report for a while) and which sensors to ignore. Cached 60 seconds.
+// Devices of the national roads office ("DNV - ...") and test units are left out: the CGM does not cover routes.
+const SENSOR_AREA = { south: -34.94, north: -34.70, west: -56.45, east: -56.03 };   // Montevideo, not Canelones
+
+function handleSensors() {
+  const cached = readCache("sensors");
+  if (cached) return cached;
+  const settings = acyclicaSettings();
+  const response = UrlFetchApp.fetch(settings.base + "/datastream/device/inventory/json", { headers: settings.headers, muteHttpExceptions: true });
+  if (response.getResponseCode() !== 200) throw new Error("device inventory HTTP " + response.getResponseCode());
+  const sensors = JSON.parse(response.getContentText())
+    .filter((device) => device.latitude >= SENSOR_AREA.south && device.latitude <= SENSOR_AREA.north
+      && device.longitude >= SENSOR_AREA.west && device.longitude <= SENSOR_AREA.east)
+    .filter((device) => !/^\s*(DNV\b|TEST\b)/i.test(String(device.name || "")))
+    .map((device) => ({
+      id: device.id,
+      name: String(device.name || "").trim() || String(device.description || "").trim(),
+      latitude: device.latitude,
+      longitude: device.longitude,
+      lastReport: (Number(device.last_report) || 0) * 1000,
+    }));
+  const text = JSON.stringify({ generatedAt: Date.now(), sensors });
+  writeCache("sensors", text, 60);
+  return text;
+}
+
 // ---- Shift timer: today's table is prepared ahead, so "Calcular" in the map answers from the cache -------
 // refreshTravelTimesTrigger runs every 5 minutes (installed once by installTravelTimesTrigger) and, only
 // between 15:30 and 21:15 Montevideo time, rebuilds today's table and stores it under the same "tt:<day>"

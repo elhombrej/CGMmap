@@ -4,9 +4,14 @@
 
 import { useCallback, useState } from "react";
 import type { ViaPublicaState } from "./viaPublica/viaPublica";
+import type { WazeAreaPreset } from "./waze/wazeArea";
 
 export interface UserSettings {
+  // What other operators see ("Micaella Pérez"): first name and last name joined.
   userName: string;
+  // Asked separately by NameDialog; the first name alone fills "Recibe" and "Registra" in copied rows.
+  firstName: string;
+  lastName: string;
   baseMapName: string;
   isDarkMode: boolean;
   mapView: [number, number, number] | null;
@@ -16,6 +21,16 @@ export interface UserSettings {
   showViaPublica: boolean;
   viaPublicaStates: ViaPublicaState[];
   viaPublicaKind: string;
+  // Which Waze reports count (src/waze/wazeArea.ts), set in the sidebar's "Waze" section.
+  wazeArea: WazeAreaPreset;
+  wazeCameraRadiusMeters: number;
+  hideWazeRoutes: boolean;
+  // Accidents and stopped vehicles older than this stop counting as live (0 = never).
+  staleAfterHours: number;
+  // "Sensores Acyclica" layer: every sensor while on; down sensors are shown and announced either way.
+  showSensors: boolean;
+  // Sidebar sections the operator folded (by section key).
+  collapsedSections: string[];
   watchAccidents: boolean;
   watchStopped: boolean;
   playSound: boolean;
@@ -29,6 +44,8 @@ const STORAGE_KEY: string = "cgm-map-settings-v2";
 
 const DEFAULT_SETTINGS: UserSettings = {
   userName: "",
+  firstName: "",
+  lastName: "",
   baseMapName: "Papel",
   // Light (white) theme by default; dark is a choice in the sidebar.
   isDarkMode: false,
@@ -38,6 +55,12 @@ const DEFAULT_SETTINGS: UserSettings = {
   showViaPublica: false,
   viaPublicaStates: ["ENCURSO"],
   viaPublicaKind: "TODOS_SINENTARIMADO",
+  wazeArea: "cameras",
+  wazeCameraRadiusMeters: 800,
+  hideWazeRoutes: true,
+  staleAfterHours: 12,
+  showSensors: false,
+  collapsedSections: [],
   watchAccidents: true,
   watchStopped: true,
   playSound: false,

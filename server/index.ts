@@ -128,6 +128,8 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
       const lifetime: number = day === montevideoToday() ? 60000 : 30 * 60000;
       return sendBody(response, 200, await fetchWithSharedCache(cacheKey, `src=tt&day=${day}${wantsRefresh ? "&refresh=1" : ""}`, lifetime), "application/json");
     }
+    // Acyclica sensors (handleSensors in TravelTimes.gs).
+    if (source === "sensors") return sendBody(response, 200, await fetchWithSharedCache("feed:sensors", "src=sensors", 60000), "application/json");
     // Reporte de comunicación (handleCommunicationReport in TravelTimes.gs): a fresh answer each minute.
     if (source === "ttreport") {
       const minuteKey: number = Math.floor(Date.now() / 60000);

@@ -98,11 +98,19 @@ export function tooltipMarkup(title: string, subtext: string = ""): string {
   return `<span class="tooltip-title">${escapeHtml(title)}</span>${subtextMarkup}`;
 }
 
-// Plain text of the (already sanitised) My Maps description HTML, shortened for a tooltip.
-export function htmlToShortText(html: string, maximumLength: number = 140): string {
-  if (!html) return "";
-  const container: HTMLDivElement = document.createElement("div");
-  container.innerHTML = html.replace(/<br\s*\/?>/gi, " ").replace(/<\/(p|div|tr|li)>/gi, " ");
-  const text: string = (container.textContent ?? "").replace(/\s+/g, " ").trim();
-  return text.length > maximumLength ? `${text.slice(0, maximumLength - 1).trimEnd()}…` : text;
+// Hover card of a camera: the same facts as its popup (layer, name, My Maps fields and description) plus a
+// hint that a click copies the name. MapView binds it; the description HTML was sanitised in parseKml.ts.
+export function cameraTooltipMarkup(camera: { name: string; layerName: string; descriptionHtml: string; extraFields: Array<[string, string]> }): string {
+  const rows: string = camera.extraFields
+    .filter(([, value]) => value !== "" && value !== "0")
+    .map(([label, value]) => `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`)
+    .join("");
+  return [
+    `<span class="tooltip-eyebrow">${escapeHtml(camera.layerName)}</span>`,
+    `<span class="tooltip-title">${escapeHtml(camera.name)}</span>`,
+    rows ? `<table class="tooltip-table">${rows}</table>` : "",
+    camera.descriptionHtml ? `<div class="tooltip-html">${camera.descriptionHtml}</div>` : "",
+    `<span class="tooltip-hint">Clic para copiar el nombre</span>`,
+  ].join("");
 }
+

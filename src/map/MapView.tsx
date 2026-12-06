@@ -14,8 +14,10 @@ import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, createPinMarker, htmlToShortText, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
-import { describeEvent } from "../format";
+import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
+import { describeEvent, formatTimeAgo } from "../format";
+import { findStreetName } from "../geocoding/streetLookup";
+import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import { summarizeDescription, type ViaPublicaWork } from "../viaPublica/viaPublica";
 
@@ -48,6 +50,9 @@ interface MapViewProps {
   pickedPlace: ResolvedPlace | null;
   // "Actividad en vía pública" works (empty while the layer is off), from useViaPublica.
   viaPublicaWorks: ViaPublicaWork[];
+  // Acyclica sensors (useSensorStatus). Down sensors are drawn even when `showSensors` is off.
+  sensors: AcyclicaSensor[];
+  showSensors: boolean;
   showCameras: boolean;
   showWaze: boolean;
   baseMapName: string;
@@ -57,6 +62,8 @@ interface MapViewProps {
   popupContent: ReactNode;
   focusRequest: FocusRequest | null;
   onSelect: (selection: MapSelection | null) => void;
+  // A camera pin was clicked: App copies its name (the hover card already shows everything the popup would).
+  onCameraClick: (camera: CameraFeature) => void;
   onViewChange: (view: [number, number, number]) => void;
   onMapReady: (map: L.Map | null) => void;
 }
@@ -81,11 +88,14 @@ export function MapView(props: MapViewProps): ReactElement {
   const wazeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const placeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const viaPublicaGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const sensorGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
   const popupReference = useRef<L.Popup | null>(null);
   // Callbacks change on every App render; refs let the Leaflet handlers always call the latest one.
   const onSelectReference = useRef(props.onSelect);
   onSelectReference.current = props.onSelect;
+  const onCameraClickReference = useRef(props.onCameraClick);
+  onCameraClickReference.current = props.onCameraClick;
   const onViewChangeReference = useRef(props.onViewChange);
   onViewChangeReference.current = props.onViewChange;
 
@@ -98,6 +108,7 @@ export function MapView(props: MapViewProps): ReactElement {
     // Works go first so cameras and Waze pins stay clickable above the lines.
     viaPublicaGroupReference.current.addTo(leafletMap);
     cameraGroupReference.current.addTo(leafletMap);
+    sensorGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
     placeGroupReference.current.addTo(leafletMap);
     const container: HTMLElement = leafletMap.getContainer();
@@ -114,6 +125,20 @@ export function MapView(props: MapViewProps): ReactElement {
     popupReference.current = L.popup({ maxWidth: 340, minWidth: 260, autoPanPadding: [40, 40] }).setContent(popupContainer);
     leafletMap.on("popupclose", (popupEvent: L.PopupEvent) => {
       if (popupEvent.popup === popupReference.current) onSelectReference.current(null);
+    });
+    // Right click anywhere: a small popup with the name of the nearest street (IDE Uruguay, see streetLookup.ts).
+    const streetPopup: L.Popup = L.popup({ autoPan: false, closeButton: false, className: "street-name-popup", offset: [0, -4] });
+    let streetRequestNumber: number = 0;
+    leafletMap.on("contextmenu", (mouseEvent: L.LeafletMouseEvent) => {
+      const requestNumber: number = ++streetRequestNumber;
+      streetPopup.setLatLng(mouseEvent.latlng).setContent("Buscando calle…").openOn(leafletMap);
+      findStreetName([mouseEvent.latlng.lat, mouseEvent.latlng.lng])
+        .then((streetName: string) => {
+          if (requestNumber === streetRequestNumber) streetPopup.setContent(streetName || "Sin calle cercana");
+        })
+        .catch(() => {
+          if (requestNumber === streetRequestNumber) streetPopup.setContent("No se pudo buscar la calle");
+        });
     });
     setMap(leafletMap);
     // React StrictMode and hot reload mount this twice; clearing the state stops other effects
@@ -164,9 +189,9 @@ export function MapView(props: MapViewProps): ReactElement {
     if (!props.showCameras) return;
     props.cameras.forEach((camera: CameraFeature) => {
         const marker: L.Marker = createPinMarker(camera.coordinates, "cctv", CAMERA_COLOR, "camera");
-        // The description from My Maps appears under the name, so hovering is enough to tell cameras apart.
-        marker.bindTooltip(tooltipMarkup(camera.name, htmlToShortText(camera.descriptionHtml)), { direction: "top", offset: [0, -8], className: "rich-tooltip" });
-        marker.on("click", () => onSelectReference.current({ kind: "camera", identifier: camera.identifier }));
+        // Hovering shows the whole camera card; clicking copies the name for the video system.
+        marker.bindTooltip(cameraTooltipMarkup(camera), { direction: "top", offset: [0, -8], className: "rich-tooltip" });
+        marker.on("click", () => onCameraClickReference.current(camera));
         cameraGroup.addLayer(marker);
       });
   }, [props.cameras, props.showCameras]);
@@ -196,6 +221,25 @@ export function MapView(props: MapViewProps): ReactElement {
       });
     });
   }, [props.viaPublicaWorks]);
+
+  // Acyclica sensors: down ones blink red like an accident (and are always drawn), working ones are small teal
+  // dots while the switch is on, and the ones known to be out of service for good are grey.
+  useEffect(() => {
+    const sensorGroup: L.LayerGroup = sensorGroupReference.current;
+    sensorGroup.clearLayers();
+    props.sensors.forEach((sensor: AcyclicaSensor) => {
+      const isAlarm: boolean = sensor.isDown && !sensor.isIgnored;
+      if (!isAlarm && !props.showSensors) return;
+      const marker: L.Marker = isAlarm
+        ? createPinMarker(sensor.coordinates, "radio", "#db2424", "priority", null)
+        : createPinMarker(sensor.coordinates, "radio", sensor.isDown ? "#8a8a8a" : "#287c8a", "report");
+      const statusText: string = sensor.isDown
+        ? `${sensor.isIgnored ? "Fuera de servicio" : "Sensor caído"} · último dato ${sensor.lastReport ? formatTimeAgo(sensor.lastReport) : "nunca"}`
+        : `Funcionando · último dato ${formatTimeAgo(sensor.lastReport)}`;
+      marker.bindTooltip(tooltipMarkup(sensor.name, statusText), { direction: "top", offset: [0, -12], className: "rich-tooltip" });
+      sensorGroup.addLayer(marker);
+    });
+  }, [props.sensors, props.showSensors]);
 
   // The address search result: the street in teal under a dark pin. Clicking the pin reopens its popup.
   useEffect(() => {
@@ -260,16 +304,24 @@ export function MapView(props: MapViewProps): ReactElement {
     const popup: L.Popup | null = popupReference.current;
     if (!map || !popup) return;
     if (props.selection && props.selectionCoordinates) {
-      popup.setLatLng(props.selectionCoordinates);
-      if (!map.hasLayer(popup)) popup.openOn(map);
+      if (!map.hasLayer(popup)) {
+        // Opening: Leaflet may pan once so the whole popup is visible.
+        popup.setLatLng(props.selectionCoordinates);
+        popup.openOn(map);
+      } else {
+        // Already open (a poll refreshed the coordinates): move it without pulling the map back to it.
+        updateWithoutPanning(popup, () => popup.setLatLng(props.selectionCoordinates!));
+      }
     } else if (map.hasLayer(popup)) {
       map.closePopup(popup);
     }
   }, [map, props.selection, props.selectionCoordinates]);
 
   // React rendered new popup content (for example a review arrived): let Leaflet re-measure and re-position it.
+  // Without panning: after the first look the operator moves the map freely, and every poll re-renders the popup.
   useLayoutEffect(() => {
-    popupReference.current?.update();
+    const popup: L.Popup | null = popupReference.current;
+    if (popup) updateWithoutPanning(popup, () => popup.update());
   }, [props.popupContent]);
 
   // Fly to a place requested from the drawer, a toast or the camera search. The fly animation cancels
@@ -308,7 +360,15 @@ export function MapView(props: MapViewProps): ReactElement {
   );
 }
 
-// Fits the map to every visible camera and Waze point. Used by the sidebar "Ajustar" button.
-export function fitMapToContent(map: L.Map, coordinates: LatitudeLongitude[]): void {
-  if (coordinates.length) map.fitBounds(L.latLngBounds(coordinates), { padding: [40, 40], maxZoom: 16 });
+// Runs a popup change with Leaflet's auto-pan switched off. Leaflet pans the map to keep a popup in view on
+// every update, which pulled the map back to the selected event each time the shared state was polled.
+function updateWithoutPanning(popup: L.Popup, change: () => void): void {
+  const options: L.PopupOptions = popup.options;
+  const autoPan: boolean | undefined = options.autoPan;
+  options.autoPan = false;
+  try {
+    change();
+  } finally {
+    options.autoPan = autoPan;
+  }
 }

@@ -43,7 +43,8 @@ const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string; color: string 
 
 export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const [tab, setTab] = useState<DrawerTab>("active");
-  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
+  // Opens on "Pendientes": what still needs someone to look at it on the cameras.
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("pending");
   const { settings, updateSettings } = props;
 
   // Only the kinds this user follows; the server still tracks both for everybody.

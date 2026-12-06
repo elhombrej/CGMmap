@@ -27,6 +27,10 @@ export interface WazeAlertFeature {
   reliability: number;
   confidence: number;
   thumbsUpCount: number;
+  // Direction the reporting driver was travelling, in degrees (0 = north, 90 = east), from Waze's "magvar".
+  heading: number | null;
+  // Waze road class (1 street, 2 primary street, 3 freeway, 4 ramp, 6 primary highway, 7 minor highway), 0 if unknown.
+  roadType: number;
   priorityKind: PriorityEventKind | null;
 }
 
@@ -40,6 +44,8 @@ export interface WazeLineFeature {
   city: string;
   coordinates: LatitudeLongitude[];
   details: Array<[string, string]>;
+  // When Waze first reported the jam (0 when unknown), used as "Fecha inicio" in the copied row.
+  publishedAt: number;
 }
 
 // The latest parsed Waze feed (parsed in the browser by shared/wazeParser.ts).
