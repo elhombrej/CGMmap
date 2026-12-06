@@ -19,6 +19,7 @@ import type { TrackedEvent } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import { resolveAddress, type AddressSuggestion, type ResolvedPlace } from "../geocoding/ideUruguay";
 import { searchPlaces } from "../geocoding/placeSearch";
+import { resolveSection } from "../geocoding/streetSection";
 import { describeEvent, formatTimeAgo } from "../format";
 import { Icon } from "../icons";
 
@@ -52,6 +53,7 @@ const PLACE_ICON_BY_KIND: Record<AddressSuggestion["kind"], string> = {
   address: "map-pin",
   corner: "locate-fixed",
   place: "map-pin",
+  section: "route",
 };
 
 // Something the operator picked before, kept in this browser so it can be picked again from the empty box.
@@ -219,7 +221,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
     setIsListOpen(false);
     setIsResolvingPlace(true);
     rememberSearch({ type: "place", suggestion });
-    resolveAddress(suggestion)
+    (suggestion.section ? resolveSection(suggestion) : resolveAddress(suggestion))
       .then((place: ResolvedPlace) => onPickPlace(place))
       .catch((error: unknown) => {
         setPlaceErrorMessage(error instanceof Error ? error.message : String(error));

@@ -125,7 +125,10 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
   // first saw in the last few minutes count as new, so a backend that is still warming up (or a page that
   // missed polls while asleep) does not raise alarms for old events.
   const applyEvents = useCallback((events: TrackedEvent[], serverTime: number = Date.now()): void => {
-    setTrackedEvents(overlayPendingReviews(events));
+    // The state is polled every 5 seconds and mostly has not changed. Keeping the same array when the content is
+    // identical lets React and the map skip re-rendering the popup and rebuilding every pin on each poll.
+    const nextEvents: TrackedEvent[] = overlayPendingReviews(events);
+    setTrackedEvents((previous: TrackedEvent[]) => (JSON.stringify(previous) === JSON.stringify(nextEvents) ? previous : nextEvents));
     const knownIdentifiers: Set<string> | null = knownIdentifiersReference.current;
     if (knownIdentifiers) {
       const newEvents: TrackedEvent[] = events.filter(
@@ -149,7 +152,8 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
       const response: SharedStateResponse = JSON.parse(await fetchApiText("state", { user: userNameReference.current }, POLL_TIMEOUT_MILLISECONDS));
       if (response.error) throw new Error(response.error);
       applyEvents(response.events ?? [], response.serverTime);
-      setOnlineUserNames(response.onlineUserNames ?? []);
+      const nextUserNames: string[] = response.onlineUserNames ?? [];
+      setOnlineUserNames((previous: string[]) => (previous.join("\u0001") === nextUserNames.join("\u0001") ? previous : nextUserNames));
       setConnectionState("online");
     } catch (error) {
       setConnectionState("offline");

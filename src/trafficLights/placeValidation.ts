@@ -268,30 +268,54 @@ function loadOfflineCorners(): Promise<OfflineCornerFile | null> {
   return offlineCornersRequest;
 }
 
-// The offline corner that best matches the two typed streets, scored like IDE's answers (`scoreCorner`).
-// Each street name is compared once per typed street, then every corner is scored from those two lists.
-async function findOfflineCorner(typedParts: string[]): Promise<CornerCandidate | null> {
-  if (typedParts.length !== 2) return null;
+// One offline corner scored against two typed streets.
+export interface OfflineCornerMatch extends CornerCandidate {
+  // The official names in the order they were typed: [first typed street, second typed street].
+  names: [string, string];
+}
+
+// The best offline corners for two typed streets, scored like IDE's answers (`scoreCorner`), best first and
+// without repeats. Each street name is compared once per typed street, then every corner is scored from those
+// two lists. Used to place sheet reports (`findOfflineCorner`) and by the top-bar search (streetSection.ts).
+export async function findOfflineCorners(typedParts: string[], limit: number, minimumScore: number = 0): Promise<OfflineCornerMatch[]> {
+  if (typedParts.length !== 2) return [];
   const file: OfflineCornerFile | null = await loadOfflineCorners();
-  if (!file) return null;
+  if (!file) return [];
   const firstLikeness: number[] = file.names.map((name: string) => streetLikeness(typedParts[0], name));
   const secondLikeness: number[] = file.names.map((name: string) => streetLikeness(typedParts[1], name));
   const firstCloseness: number[] = file.names.map((name: string) => spellingCloseness(typedParts[0], name));
   const secondCloseness: number[] = file.names.map((name: string) => spellingCloseness(typedParts[1], name));
-  let best: CornerCandidate | null = null;
-  let bestCloseness: number = -1;
+  const matches: Array<OfflineCornerMatch & { closeness: number }> = [];
   file.corners.forEach(([firstName, secondName, latitude, longitude]: [number, number, number, number]) => {
     const inTypedOrder: number = Math.min(firstLikeness[firstName], secondLikeness[secondName]);
     const reversed: number = Math.min(firstLikeness[secondName], secondLikeness[firstName]);
     const score: number = Math.max(inTypedOrder, reversed);
+    if (score < minimumScore || score <= 0) return;
     const isTypedOrder: boolean = inTypedOrder >= reversed;
+    const names: [string, string] = isTypedOrder ? [file.names[firstName], file.names[secondName]] : [file.names[secondName], file.names[firstName]];
     const closeness: number = isTypedOrder ? firstCloseness[firstName] + secondCloseness[secondName] : firstCloseness[secondName] + secondCloseness[firstName];
-    if (best && (score < best.score || (score === best.score && closeness <= bestCloseness))) return;
-    const label: string = isTypedOrder ? `${file.names[firstName]} y ${file.names[secondName]}` : `${file.names[secondName]} y ${file.names[firstName]}`;
-    best = { score, coordinates: [latitude, longitude], label };
-    bestCloseness = closeness;
+    matches.push({ score, coordinates: [latitude, longitude], label: `${names[0]} y ${names[1]}`, names, closeness });
   });
-  return best;
+  matches.sort((first, second) => second.score - first.score || second.closeness - first.closeness);
+  // The same two streets cross again further along: those are different corners and stay in the list.
+  return matches.slice(0, limit).map(({ closeness: _closeness, ...match }) => match);
+}
+
+// The offline corner that best matches the two typed streets.
+async function findOfflineCorner(typedParts: string[]): Promise<CornerCandidate | null> {
+  return (await findOfflineCorners(typedParts, 1))[0] ?? null;
+}
+
+// "Ciudadela y canelones" -> ["Ciudadela", "canelones"] after the same cleaning the sheet texts get (old street
+// names replaced). Empty when the text does not name two streets.
+export function typedCornerStreets(text: string): string[] {
+  const parts: string[] = splitCornerText(cleanLocationText(text)).map((part: string) => part.replace(new RegExp(PROTECTED_Y, "g"), "y"));
+  return parts.length === 2 ? parts : [];
+}
+
+// One street name typed on its own, with old names replaced ("Propios" -> "Bulevar Batlle y Ordóñez").
+export function cleanStreetName(text: string): string {
+  return cleanLocationText(text).replace(new RegExp(PROTECTED_Y, "g"), "y");
 }
 
 function readStoredPlaces(): Record<string, ValidatedPlace> {

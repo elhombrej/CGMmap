@@ -236,6 +236,14 @@ export function App(): ReactElement {
   );
   areaFilterReference.current = areaFilter;
 
+  // Which events are past the age limit right now, as text. The clock ticks twice a minute, but the answer
+  // rarely changes; the two memos below depend on this text instead of on `now`, so they keep the same objects
+  // between ticks and the map does not redraw every Waze pin and line (and the open popup does not re-render).
+  const staleSignature: string =
+    (sharedState.wazeSnapshot?.alerts ?? []).filter((alert: WazeAlertFeature) => alert.priorityKind && areaFilter.isStale(alert.publishedAt, now)).map((alert: WazeAlertFeature) => alert.identifier).join("|") +
+    "#" +
+    sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => areaFilter.isStale(trackedEvent.publishedAt, now)).map((trackedEvent: TrackedEvent) => trackedEvent.identifier).join("|");
+
   // The Waze feed inside the covered area. Accidents and stopped vehicles older than the limit become ordinary
   // reports: same pin family as the rest, no blinking, no review buttons.
   const wazeSnapshot: WazeSnapshot | null = useMemo(() => {
@@ -248,14 +256,15 @@ export function App(): ReactElement {
         .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert)),
       lines: snapshot.lines.filter(areaFilter.isLineCovered),
     };
-    // `now` re-checks the age limit twice a minute.
+    // `staleSignature` re-checks the age limit as time passes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedState.wazeSnapshot, areaFilter, now]);
+  }, [sharedState.wazeSnapshot, areaFilter, staleSignature]);
 
   // The shared accidents and stopped vehicles inside the area and still live (drawer, unread count, map rings).
   const trackedEvents: TrackedEvent[] = useMemo(
     () => sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
-    [sharedState.trackedEvents, areaFilter, now],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sharedState.trackedEvents, areaFilter, staleSignature],
   );
 
   // Fast lookups for the popup and selection coordinates.
@@ -386,20 +395,28 @@ export function App(): ReactElement {
 
   // A "vía pública" work within 80 m of the selected accident or stopped vehicle: the vehicle may belong to it.
   const selectedCoordinatesForWork: LatitudeLongitude | null = selection && (selection.kind === "alert" || selection.kind === "event") ? selectionCoordinates : null;
-  // Camera buses heading to the opened accident or stopped vehicle (src/buses/approachingBuses.ts). Opening one
-  // asks useBusSession for fresh positions (at most once per 8 seconds); null means none have arrived yet.
+  // Camera buses heading to the opened accident or stopped vehicle (src/buses/approachingBuses.ts). Nothing is
+  // computed until the operator opens the popup's closed "Buses con cámara cerca" block: that asks useBusSession
+  // for fresh positions (at most once per 8 seconds) and lists only the buses that pass this point.
   const isPrioritySelection: boolean = Boolean(
     selection && (selection.kind === "event" || (selection.kind === "alert" && (alertsByIdentifier.get(selection.identifier)?.priorityKind || eventsByIdentifier.has(selection.identifier)))),
   );
   const { refreshNow: refreshBusesNow, setShowCameraBuses } = busSession;
-  useEffect(() => {
-    if (isPrioritySelection) refreshBusesNow();
-  }, [isPrioritySelection, selection?.identifier, refreshBusesNow]);
-  const approachingBuses: ApproachingBus[] | null = useMemo(() => {
-    if (!isPrioritySelection || !selectionCoordinates) return [];
-    if (!busSession.latestFetchedAt) return null;
+  // The event the operator asked buses for, and when; asking again (Actualizar) just moves the time forward.
+  const [busesRequest, setBusesRequest] = useState<{ identifier: string; requestedAt: number } | null>(null);
+  const selectedIdentifier: string | undefined = selection?.identifier;
+  const loadBuses = useCallback((): void => {
+    if (!selectedIdentifier) return;
+    setBusesRequest({ identifier: selectedIdentifier, requestedAt: Date.now() });
+    refreshBusesNow();
+  }, [selectedIdentifier, refreshBusesNow]);
+  const hasAskedForBuses: boolean = isPrioritySelection && busesRequest !== null && busesRequest.identifier === selectedIdentifier;
+  const approachingBuses: ApproachingBus[] | null | undefined = useMemo(() => {
+    if (!hasAskedForBuses || !busesRequest || !selectionCoordinates) return undefined;
+    // Positions older than the throttle window (8 s) before the request are not good enough: wait for the fresh ones.
+    if (!busSession.latestFetchedAt || busSession.latestFetchedAt < busesRequest.requestedAt - 8000) return null;
     return findApproachingCameraBuses(busSession.latestBuses, selectionCoordinates);
-  }, [isPrioritySelection, selectionCoordinates, busSession.latestBuses, busSession.latestFetchedAt]);
+  }, [hasAskedForBuses, busesRequest, selectionCoordinates, busSession.latestBuses, busSession.latestFetchedAt]);
   const showCameraBuses = useCallback((): void => setShowCameraBuses(true), [setShowCameraBuses]);
 
   const selectedNearbyWork: NearbyWork | null = useMemo(() => {
@@ -430,6 +447,7 @@ export function App(): ReactElement {
           onOpenWork={openWork}
           approachingBuses={approachingBuses}
           busesFetchedAt={busSession.latestFetchedAt}
+          onLoadBuses={loadBuses}
           onShowCameraBuses={showCameraBuses}
         />
       );
@@ -442,7 +460,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, approachingBuses, busSession.latestFetchedAt, showCameraBuses, trafficLightGroupsByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, approachingBuses, busSession.latestFetchedAt, loadBuses, showCameraBuses, trafficLightGroupsByIdentifier]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {

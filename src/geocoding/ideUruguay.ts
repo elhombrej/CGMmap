@@ -10,6 +10,7 @@
 // src/components/GlobalSearch.tsx calls both and hands the resolved place to App, which shows it on the map.
 
 import type { LatitudeLongitude } from "../../shared/types";
+import type { StreetSectionReference } from "./streetSection";
 
 const API_BASE_URL: string = "https://direcciones.ide.uy/api/v1/geocode";
 const MONTEVIDEO_DEPARTMENT: string = "MONTEVIDEO";
@@ -33,12 +34,14 @@ interface IdeCandidate {
 // A suggestion shown in the dropdown.
 export interface AddressSuggestion {
   identifier: string;
-  kind: "street" | "address" | "corner" | "place";
+  kind: "street" | "address" | "corner" | "place" | "section";
   // Main line, for example "Avenida 18 de Julio 1234" or "Bulevar General Artigas esq. Avenida General Rivera".
   title: string;
   // Second line: what kind of result it is.
   subtitle: string;
   candidate: IdeCandidate;
+  // Only for kind "section" ("25 de Mayo entre Colón y Solís", src/geocoding/streetSection.ts): its two corners.
+  section?: StreetSectionReference;
 }
 
 // A picked suggestion with everything the map needs.
@@ -62,6 +65,7 @@ const SUBTITLE_BY_KIND: Record<AddressSuggestion["kind"], string> = {
   address: "Dirección",
   corner: "Esquina",
   place: "Lugar",
+  section: "Tramo de calle",
 };
 
 // "AVENIDA 18 DE JULIO 1234, MONTEVIDEO, MONTEVIDEO" -> "Avenida 18 de Julio 1234". The API answers in
@@ -128,13 +132,12 @@ export async function searchAddresses(text: string, signal?: AbortSignal): Promi
   const seenTitles: Set<string> = new Set();
   answers.flat().forEach((candidate: IdeCandidate) => {
     const kind: AddressSuggestion["kind"] | undefined = KIND_BY_TYPE[candidate.type];
-    if (!kind || (candidate.departamento ?? "").toUpperCase() !== MONTEVIDEO_DEPARTMENT) return;
-    // A place of interest reads best as "Terminal Tres Cruces" with its address underneath.
-    const title: string = kind === "place" && candidate.inmueble ? toReadableName(candidate.inmueble) : toReadableName(candidate.address);
+    // Points of interest (shops, museums, banks…) are not offered: the search is for streets, corners and numbers.
+    if (!kind || kind === "place" || (candidate.departamento ?? "").toUpperCase() !== MONTEVIDEO_DEPARTMENT) return;
+    const title: string = toReadableName(candidate.address);
     if (seenTitles.has(title)) return;
     seenTitles.add(title);
-    const subtitle: string = kind === "place" ? toReadableName(candidate.address.replace(/^.*? - /, "")) : SUBTITLE_BY_KIND[kind];
-    suggestions.push({ identifier: `${candidate.type}:${candidate.idCalle}:${candidate.idCalleEsq}:${candidate.portalNumber}:${title}`, kind, title, subtitle, candidate });
+    suggestions.push({ identifier: `${candidate.type}:${candidate.idCalle}:${candidate.idCalleEsq}:${candidate.portalNumber}:${title}`, kind, title, subtitle: SUBTITLE_BY_KIND[kind], candidate });
   });
   return suggestions.slice(0, MAXIMUM_SUGGESTIONS);
 }

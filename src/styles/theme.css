@@ -398,7 +398,7 @@ button, input, select { font: inherit; color: inherit; }
 .leaflet-popup-content { margin: 0; font-size: 13px; line-height: 1.5; min-width: 260px; }
 /* Event popups grew (cross streets, dropdowns, buses on the way): on short screens they scroll inside
    instead of running off the top of the map. */
-.leaflet-popup-content:has(.popup) { max-height: calc(100vh - 240px); overflow-y: auto; overscroll-behavior: contain; }
+.map-popup .leaflet-popup-content { max-height: calc(100vh - 240px); overflow-y: auto; overscroll-behavior: contain; }
 .leaflet-container a.leaflet-popup-close-button { color: var(--adg-muted-fg); top: 6px; right: 6px; }
 .leaflet-tooltip { border-radius: 0; border: 1px solid var(--adg-border); background: var(--adg-card); color: var(--adg-fg); box-shadow: var(--adg-shadow-hover); padding: 4px 8px; font-weight: 500; }
 .leaflet-tooltip::before { display: none; }
@@ -609,10 +609,18 @@ button, input, select { font: inherit; color: inherit; }
 .sensor-state.is-down { color: #b91c1c; border-color: #db2424; background: rgba(219, 36, 36, .08); }
 .sensor-state.is-ignored { color: var(--adg-muted-fg); border-color: #8a8a8a; background: var(--adg-muted); }
 
-/* "Buses con cámara en camino" in the accident / stopped-vehicle popup (ApproachingBusesSection, FeaturePopup.tsx). */
+/* "Buses con cámara cerca" in the accident / stopped-vehicle popup (ApproachingBusesSection, FeaturePopup.tsx). */
 .approaching-buses { margin: 10px 0 4px; padding-top: 10px; border-top: 1px solid var(--adg-border); }
-.approaching-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--adg-teal-ink); margin-bottom: 6px; }
-.approaching-head .text-link { font-size: 11px; letter-spacing: .08em; }
+.approaching-head {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; text-align: left;
+  font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--adg-teal-ink);
+}
+.approaching-head:focus-visible { outline: 2px solid var(--adg-teal); outline-offset: 2px; }
+.approaching-chevron { transition: transform .3s var(--adg-ease); }
+.approaching-chevron.is-closed { transform: rotate(-90deg); }
+.approaching-body { margin-top: 8px; }
+.approaching-footer { display: flex; justify-content: space-between; margin-top: 6px; }
+.approaching-footer .text-link { font-size: 11px; letter-spacing: .08em; }
 .approaching-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .approaching-bus {
   display: grid; gap: 1px; width: 100%; text-align: left; padding: 6px 8px; cursor: pointer; font: inherit; color: inherit;

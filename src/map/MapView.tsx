@@ -7,7 +7,7 @@
 // supplies `popupContent`; MapView renders that React content into a single Leaflet popup through a
 // portal, so the popup buttons stay live React components. `onMapReady` hands the map to the bus layer.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -147,7 +147,7 @@ export function MapView(props: MapViewProps): ReactElement {
       const center: L.LatLng = leafletMap.getCenter();
       onViewChangeReference.current([center.lat, center.lng, leafletMap.getZoom()]);
     });
-    popupReference.current = L.popup({ maxWidth: 340, minWidth: 260, autoPanPadding: [40, 40] }).setContent(popupContainer);
+    popupReference.current = L.popup({ maxWidth: 340, minWidth: 260, autoPanPadding: [40, 40], className: "map-popup" }).setContent(popupContainer);
     leafletMap.on("popupclose", (popupEvent: L.PopupEvent) => {
       if (popupEvent.popup === popupReference.current) onSelectReference.current(null);
     });
@@ -303,6 +303,12 @@ export function MapView(props: MapViewProps): ReactElement {
 
   // Ring state per event, so priority pins can show it: a review decision wins, then "viewed" when anyone
   // opened the popup, otherwise null (blinking).
+  // The shared state is polled every few seconds and gives a new `trackedEvents` array each time, but the ring
+  // states rarely change. The map is rebuilt only when its content changes (compared as text), because a new
+  // map makes the Waze effect below redraw every line and pin on the map.
+  const ringStateSignature: string = props.trackedEvents
+    .map((trackedEvent: TrackedEvent) => `${trackedEvent.identifier}:${trackedEvent.review?.status ?? ((trackedEvent.viewers ?? []).length > 0 ? "viewed" : "")}`)
+    .join("|");
   const ringStateByIdentifier: Map<string, PinRingState> = useMemo(
     () =>
       new Map(
@@ -311,7 +317,8 @@ export function MapView(props: MapViewProps): ReactElement {
           trackedEvent.review?.status ?? ((trackedEvent.viewers ?? []).length > 0 ? "viewed" : null),
         ]),
       ),
-    [props.trackedEvents],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ringStateSignature],
   );
 
   // Waze: lines underneath, regular reports above, accidents and stopped vehicles on top.
@@ -362,12 +369,33 @@ export function MapView(props: MapViewProps): ReactElement {
     }
   }, [map, props.selection, props.selectionCoordinates]);
 
-  // React rendered new popup content (for example a review arrived): let Leaflet re-measure and re-position it.
-  // Without panning: after the first look the operator moves the map freely, and every poll re-renders the popup.
-  useLayoutEffect(() => {
-    const popup: L.Popup | null = popupReference.current;
-    if (popup) updateWithoutPanning(popup, () => popup.update());
-  }, [props.popupContent]);
+  // React changed the popup content's size (a review arrived, a section opened): let Leaflet re-measure and
+  // re-position the popup, without panning (after the first look the operator moves the map freely).
+  // Leaflet's own `popup.update()` would also rebuild the content node, which sent the scroll back to the top
+  // and flickered on every poll; only the layout and position are redone here, and the scroll is kept.
+  // Watching the size, not every render, also skips the work when a poll re-renders identical content.
+  useEffect(() => {
+    let frame: number = 0;
+    const relayout = (): void => {
+      frame = 0;
+      const popup: L.Popup | null = popupReference.current;
+      if (!popup || !map || !map.hasLayer(popup)) return;
+      const scroller: HTMLElement | null = popup.getElement()?.querySelector<HTMLElement>(".leaflet-popup-content") ?? null;
+      const scrollTop: number = scroller?.scrollTop ?? 0;
+      const internals = popup as unknown as { _updateLayout: () => void; _updatePosition: () => void };
+      internals._updateLayout();
+      internals._updatePosition();
+      if (scroller) scroller.scrollTop = scrollTop;
+    };
+    const observer: ResizeObserver = new ResizeObserver(() => {
+      if (!frame) frame = window.requestAnimationFrame(relayout);
+    });
+    observer.observe(popupContainer);
+    return () => {
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [map, popupContainer]);
 
   // Fly to a place requested from the drawer, a toast or the camera search. The fly animation cancels
   // Leaflet's own popup auto-pan, so once it ends the map is nudged until the whole popup is visible.

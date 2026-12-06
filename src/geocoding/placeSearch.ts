@@ -2,12 +2,15 @@
 // and their answers are merged into one list, without saying where each result came from:
 //   - IDE Uruguay (src/geocoding/ideUruguay.ts): official streets, street numbers and corners. Usually answers
 //     in a tenth of a second, but sometimes stalls for several seconds.
-//   - Photon (https://photon.komoot.io, OpenStreetMap data, no key, open to browsers): places such as
-//     shopping centres, schools, hospitals and neighbourhoods. Answers in under a second.
+//   - Photon (https://photon.komoot.io, OpenStreetMap data, no key, open to browsers): streets and
+//     neighbourhoods. Answers in under a second. Points of interest (shops, museums…) are never offered.
+//   - The offline corner list (src/geocoding/streetSection.ts): "25 de mayo y colon" gives the corner and
+//     "25 de mayo entre colon y solis" gives that stretch of street, at once and without any service.
 // `onUpdate` receives the merged list each time one of them answers, so the dropdown fills as soon as the
 // faster one is back. An error is only reported when both fail.
 
 import { searchAddresses, type AddressSuggestion } from "./ideUruguay";
+import { findCornerSuggestions, findStreetSections, parseSectionQuery } from "./streetSection";
 
 const PHOTON_URL: string = "https://photon.komoot.io/api/";
 // Montevideo as west, south, east, north (Photon's bbox order).
@@ -48,6 +51,10 @@ function comparableTitle(title: string): string {
 function toSuggestion(feature: PhotonFeature): AddressSuggestion | null {
   const properties = feature.properties;
   if (!properties.name) return null;
+  // Only streets and neighbourhoods: shops, museums, banks and the like are not wanted in this search.
+  const isStreetFeature: boolean = properties.osm_key === "highway" && !/bus_stop/.test(properties.osm_value);
+  const isNeighbourhood: boolean = properties.osm_key === "place" && /^(suburb|neighbourhood|quarter)$/.test(properties.osm_value);
+  if (!isStreetFeature && !isNeighbourhood) return null;
   if (properties.state && !/montevideo/i.test(properties.state)) return null;
   const [longitude, latitude] = feature.geometry.coordinates;
   const isStreet: boolean = properties.osm_key === "highway" && !/bus_stop/.test(properties.osm_value);
@@ -99,27 +106,51 @@ function mergeSuggestions(officialResults: AddressSuggestion[], placeResults: Ad
   return merged.slice(0, MAXIMUM_SUGGESTIONS);
 }
 
-// Asks both services in parallel. Resolves with the final merged list; rejects only when both failed.
+// True when the text names a crossing ("A y B", "A esquina B", "A entre B y C"). Photon has no corners, so it adds
+// nothing there but loose streets and places.
+function looksLikeCrossing(text: string): boolean {
+  return /\s(?:y|e|esq|esquina|entre|con)\s/i.test(text);
+}
+
+// Asks the offline list at once and the services in parallel. A "A entre B y C" text that the list understands
+// answers with the section alone. Resolves with the final merged list; rejects only when every source failed.
 export async function searchPlaces(text: string, signal: AbortSignal, onUpdate: (suggestions: AddressSuggestion[]) => void): Promise<AddressSuggestion[]> {
+  if (parseSectionQuery(text)) {
+    const sections: AddressSuggestion[] = await findStreetSections(text);
+    if (sections.length) {
+      if (!signal.aborted) onUpdate(sections);
+      return sections;
+    }
+  }
+  let offlineResults: AddressSuggestion[] = [];
   let officialResults: AddressSuggestion[] = [];
   let placeResults: AddressSuggestion[] = [];
   const publish = (): void => {
-    if (!signal.aborted) onUpdate(mergeSuggestions(officialResults, placeResults));
+    if (!signal.aborted) onUpdate(mergeSuggestions([...offlineResults, ...officialResults], placeResults));
   };
+  const offlineTask: Promise<void> = findCornerSuggestions(text)
+    .catch((): AddressSuggestion[] => [])
+    .then((answer: AddressSuggestion[]) => {
+      offlineResults = answer;
+      publish();
+    });
   const outcomes: PromiseSettledResult<void>[] = await Promise.allSettled([
     searchAddresses(text, signal).then((answer: AddressSuggestion[]) => {
       officialResults = answer;
       publish();
     }),
-    searchPhoton(text, signal).then((answer: AddressSuggestion[]) => {
-      placeResults = answer;
-      publish();
-    }),
+    looksLikeCrossing(text)
+      ? Promise.resolve()
+      : searchPhoton(text, signal).then((answer: AddressSuggestion[]) => {
+          placeResults = answer;
+          publish();
+        }),
   ]);
+  await offlineTask;
   if (signal.aborted) throw new DOMException("cancelled", "AbortError");
-  if (outcomes.every((outcome: PromiseSettledResult<void>) => outcome.status === "rejected")) {
+  if (!offlineResults.length && outcomes[0].status === "rejected" && outcomes.every((outcome: PromiseSettledResult<void>) => outcome.status === "rejected" || looksLikeCrossing(text))) {
     const firstFailure = outcomes[0] as PromiseRejectedResult;
     throw firstFailure.reason instanceof Error ? firstFailure.reason : new Error("No se pudo buscar la dirección.");
   }
-  return mergeSuggestions(officialResults, placeResults);
+  return mergeSuggestions([...offlineResults, ...officialResults], placeResults);
 }
