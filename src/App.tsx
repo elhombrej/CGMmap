@@ -16,7 +16,7 @@ import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
-import { AlertPopup, CameraPopup, LinePopup, PlacePopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, LinePopup, PlacePopup, SensorPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
@@ -30,7 +30,7 @@ import { NameDialog, type OperatorName } from "./components/NameDialog";
 import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
-import { useSensorStatus, type SensorChange } from "./sensors/useSensorStatus";
+import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { isConnectorInstalled } from "./connector/extensionConnector";
 import type { WazeSnapshot } from "../shared/types";
 
@@ -243,6 +243,11 @@ export function App(): ReactElement {
     [viaPublica.works],
   );
 
+  const sensorsByIdentifier: Map<string, AcyclicaSensor> = useMemo(
+    () => new Map(sensorStatus.sensors.map((sensor: AcyclicaSensor) => [String(sensor.identifier), sensor])),
+    [sensorStatus.sensors],
+  );
+
   // Where the popup should sit for the current selection.
   const selectionCoordinates: LatitudeLongitude | null = useMemo(() => {
     if (!selection) return null;
@@ -251,9 +256,10 @@ export function App(): ReactElement {
     if (selection.kind === "camera") return camerasByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "place") return pickedPlace?.coordinates ?? null;
     if (selection.kind === "work") return worksByIdentifier.get(selection.identifier)?.center ?? null;
+    if (selection.kind === "sensor") return sensorsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier]);
 
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
@@ -352,11 +358,12 @@ export function App(): ReactElement {
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} />;
+    if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {

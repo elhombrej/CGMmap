@@ -14,7 +14,7 @@ import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
+import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createSensorMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
 import { describeEvent, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
@@ -29,7 +29,9 @@ export type MapSelection =
   | { kind: "camera"; identifier: string }
   | { kind: "place"; identifier: string }
   // A street work or closure from the "Actividad en vía pública" layer.
-  | { kind: "work"; identifier: string };
+  | { kind: "work"; identifier: string }
+  // An Acyclica sensor; the identifier is its device number.
+  | { kind: "sensor"; identifier: string };
 
 // A request from outside the map (drawer row, toast, camera search) to move to a place. `requestNumber`
 // makes repeated requests distinct. `shouldKeepZoom` pans at the operator's current zoom instead of zooming in;
@@ -70,6 +72,16 @@ interface MapViewProps {
 
 const MONTEVIDEO_CENTER: [number, number, number] = [-34.88, -56.16, 12];
 
+// The map never leaves Montevideo: panning stops at this box, and zooming out stops at the first zoom level
+// where the view still fits inside the box (so nothing outside it is ever on screen). `lockToMontevideo`
+// recalculates that level whenever the map changes size, for example when a side panel opens or closes.
+const MONTEVIDEO_BOUNDS: L.LatLngBounds = L.latLngBounds([-34.95, -56.40], [-34.72, -56.02]);
+
+function lockToMontevideo(leafletMap: L.Map): void {
+  // getBoundsZoom(..., true) is the lowest zoom at which the view lies entirely inside the box.
+  leafletMap.setMinZoom(Math.ceil(leafletMap.getBoundsZoom(MONTEVIDEO_BOUNDS, true)));
+}
+
 // How much detail the context layers show at a zoom level. theme.css reads the class on the map container:
 // far away, cameras and regular Waze reports shrink to small dots and traffic lines go thin and pale, so the
 // accidents and stopped vehicles (which never shrink) are what the eye finds first; close up, everything is full size.
@@ -103,7 +115,13 @@ export function MapView(props: MapViewProps): ReactElement {
   useEffect(() => {
     if (!containerReference.current) return;
     const [latitude, longitude, zoom] = props.initialView ?? MONTEVIDEO_CENTER;
-    const leafletMap: L.Map = L.map(containerReference.current, { zoomControl: false }).setView([latitude, longitude], zoom);
+    const leafletMap: L.Map = L.map(containerReference.current, {
+      zoomControl: false,
+      maxBounds: MONTEVIDEO_BOUNDS,
+      // 1 = a hard edge: dragging cannot pull the map past the box at all.
+      maxBoundsViscosity: 1,
+    }).setView([latitude, longitude], zoom);
+    lockToMontevideo(leafletMap);
     L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
     // Works go first so cameras and Waze pins stay clickable above the lines.
     viaPublicaGroupReference.current.addTo(leafletMap);
@@ -176,7 +194,10 @@ export function MapView(props: MapViewProps): ReactElement {
   // Leaflet must re-measure when the side panels open or close around it.
   useEffect(() => {
     if (!map || !containerReference.current) return;
-    const resizeObserver: ResizeObserver = new ResizeObserver(() => map.invalidateSize());
+    const resizeObserver: ResizeObserver = new ResizeObserver(() => {
+      map.invalidateSize();
+      lockToMontevideo(map);
+    });
     resizeObserver.observe(containerReference.current);
     return () => resizeObserver.disconnect();
   }, [map]);
@@ -222,21 +243,21 @@ export function MapView(props: MapViewProps): ReactElement {
     });
   }, [props.viaPublicaWorks]);
 
-  // Acyclica sensors: down ones blink red like an accident (and are always drawn), working ones are small teal
-  // dots while the switch is on, and the ones known to be out of service for good are grey.
+  // Acyclica sensors (createSensorMarker in mapLayers.ts): green diamonds while working, red blinking diamonds
+  // when down (always drawn, even with the switch off), grey for the ones known to be out of service for good.
+  // Hovering shows the status; clicking opens the sensor popup (SensorPopup, built by App for kind "sensor").
   useEffect(() => {
     const sensorGroup: L.LayerGroup = sensorGroupReference.current;
     sensorGroup.clearLayers();
     props.sensors.forEach((sensor: AcyclicaSensor) => {
       const isAlarm: boolean = sensor.isDown && !sensor.isIgnored;
       if (!isAlarm && !props.showSensors) return;
-      const marker: L.Marker = isAlarm
-        ? createPinMarker(sensor.coordinates, "radio", "#db2424", "priority", null)
-        : createPinMarker(sensor.coordinates, "radio", sensor.isDown ? "#8a8a8a" : "#287c8a", "report");
+      const marker: L.Marker = createSensorMarker(sensor.coordinates, isAlarm ? "down" : sensor.isDown ? "ignored" : "working");
       const statusText: string = sensor.isDown
         ? `${sensor.isIgnored ? "Fuera de servicio" : "Sensor caído"} · último dato ${sensor.lastReport ? formatTimeAgo(sensor.lastReport) : "nunca"}`
         : `Funcionando · último dato ${formatTimeAgo(sensor.lastReport)}`;
-      marker.bindTooltip(tooltipMarkup(sensor.name, statusText), { direction: "top", offset: [0, -12], className: "rich-tooltip" });
+      marker.bindTooltip(tooltipMarkup(sensor.name, statusText), { direction: "top", offset: [0, -16], className: "rich-tooltip" });
+      marker.on("click", () => onSelectReference.current({ kind: "sensor", identifier: String(sensor.identifier) }));
       sensorGroup.addLayer(marker);
     });
   }, [props.sensors, props.showSensors]);

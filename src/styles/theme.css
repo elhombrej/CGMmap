@@ -574,4 +574,32 @@ button, input, select { font: inherit; color: inherit; }
 .street-name-popup .leaflet-popup-content { margin: 8px 12px; font-weight: 500; }
 
 /* Acyclica sensors (MapView). */
-.map-pin.is-sensor { border-radius: 0; }
+/* Diamond with a white border and a soft halo of its own color, so sensors never look like cameras (squares)
+   or events (circles). Working sensors are green; down sensors are red with an expanding blinking ring. */
+.sensor-pin { position: relative; display: grid; place-items: center; cursor: pointer; }
+.sensor-pin .sensor-diamond {
+  position: absolute; width: var(--sensor-size); height: var(--sensor-size); transform: rotate(45deg);
+  background: var(--pin-color); border: 2.5px solid #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin-color) 28%, transparent), 0 2px 8px rgba(18, 18, 18, .4);
+  transition: transform .25s var(--adg-ease);
+}
+.sensor-pin .sensor-icon { position: relative; display: grid; place-items: center; color: #fff; }
+.leaflet-marker-icon:hover .sensor-pin .sensor-diamond { transform: rotate(45deg) scale(1.12); }
+.sensor-pin.is-ignored .sensor-diamond { box-shadow: 0 1px 3px rgba(18, 18, 18, .3); opacity: .85; }
+.sensor-pin.is-down::after {
+  content: ""; position: absolute; width: var(--sensor-size); height: var(--sensor-size); transform: rotate(45deg);
+  border: 3px solid var(--pin-color); animation: sensor-pulse 1.4s ease-out infinite; pointer-events: none;
+}
+@keyframes sensor-pulse {
+  0% { transform: rotate(45deg) scale(1); opacity: .9; }
+  100% { transform: rotate(45deg) scale(1.9); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .sensor-pin.is-down::after { animation: none; transform: rotate(45deg) scale(1.35); opacity: .6; } }
+.event-badge.is-sensor { border-radius: 0; transform: rotate(45deg); }
+.event-badge.is-sensor > * { transform: rotate(-45deg); }
+
+/* State line of the sensor popup (SensorPopup in FeaturePopup.tsx). */
+.sensor-state { margin: 4px 0 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; border-left: 3px solid; }
+.sensor-state.is-working { color: #15803d; border-color: #16a34a; background: rgba(22, 163, 74, .08); }
+.sensor-state.is-down { color: #b91c1c; border-color: #db2424; background: rgba(219, 36, 36, .08); }
+.sensor-state.is-ignored { color: var(--adg-muted-fg); border-color: #8a8a8a; background: var(--adg-muted); }

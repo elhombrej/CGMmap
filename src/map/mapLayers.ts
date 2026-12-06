@@ -114,3 +114,28 @@ export function cameraTooltipMarkup(camera: { name: string; layerName: string; d
   ].join("");
 }
 
+
+// How an Acyclica sensor looks on the map: "working" green, "down" red and blinking, "ignored" grey.
+export type SensorPinState = "working" | "down" | "ignored";
+
+export const SENSOR_COLORS: Record<SensorPinState, string> = { working: "#16a34a", down: "#db2424", ignored: "#8a8a8a" };
+
+// Builds a sensor pin. Sensors are the only diamonds on the map (cameras and reports are squares, events are
+// circles), with a thick white border and a soft halo, so they read as a separate kind of equipment at a glance.
+// MapView draws them above the regular Waze reports; a down sensor is drawn above everything but the search pin.
+export function createSensorMarker(coordinates: L.LatLngExpression, state: SensorPinState): L.Marker {
+  const size: number = state === "ignored" ? 22 : 28;
+  const boxSize: number = size + 16;
+  return L.marker(coordinates, {
+    zIndexOffset: state === "down" ? 4000 : state === "working" ? 2000 : 500,
+    keyboard: true,
+    icon: L.divIcon({
+      className: "",
+      iconSize: [boxSize, boxSize],
+      iconAnchor: [boxSize / 2, boxSize / 2],
+      html:
+        `<div class="sensor-pin is-${state}" style="--pin-color:${SENSOR_COLORS[state]};--sensor-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
+        `<span class="sensor-diamond"></span><span class="sensor-icon">${iconSvgMarkup(state === "down" ? "wifi-off" : "radio", Math.round(size * 0.55), 2.2)}</span></div>`,
+    }),
+  });
+}

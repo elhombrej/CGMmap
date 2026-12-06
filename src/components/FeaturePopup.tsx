@@ -6,12 +6,14 @@
 // backend through useSharedState; the backend stores who did it for 24 hours and every user sees it on their next poll (about 5 s).
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import type { EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
-import { CAMERA_COLOR, type PinRingState } from "../map/mapLayers";
+import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers";
+import type { AcyclicaSensor } from "../sensors/useSensorStatus";
+import { findStreetName } from "../geocoding/streetLookup";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
 import { buildEventReportRow, type ReportSource } from "../events/eventReportRow";
@@ -56,15 +58,17 @@ interface PopupHeaderProps {
   eyebrow: string;
   // Ring around the badge, the same states as the map pin (see PinRingState in src/map/mapLayers.ts).
   ringState?: PinRingState;
+  // Extra class on the badge, e.g. "is-sensor" to draw it as a diamond like the sensor pin.
+  badgeClass?: string;
 }
 
 // Round badge plus eyebrow and title, shared by every popup variant.
-function PopupHeader({ iconName, color, title, eyebrow, ringState = null }: PopupHeaderProps): ReactElement {
+function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "" }: PopupHeaderProps): ReactElement {
   const ringClass: string =
     ringState === "confirmed" ? "is-confirmed" : ringState === "not_found" ? "is-not-found" : ringState === "viewed" ? "is-viewed" : "";
   return (
     <div className="popup-head">
-      <span className={`event-badge ${ringClass}`} style={{ ["--pin-color" as string]: color }}>
+      <span className={`event-badge ${ringClass} ${badgeClass}`} style={{ ["--pin-color" as string]: color }}>
         <Icon name={iconName} size={16} strokeWidth={2} />
       </span>
       <div>
@@ -309,6 +313,70 @@ export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | unde
           onClick={async () => {
             const isCopied: boolean = await copyPlainText(camera.name);
             onCopied(isCopied ? `Copiado: ${camera.name}` : "No se pudo copiar", isCopied);
+          }}
+        >
+          <Icon name="copy" size={14} /> Copiar nombre
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// "06/12 14:05" in Montevideo time, for the sensor's last report.
+function formatDateAndTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Montevideo" });
+}
+
+interface SensorPopupProps {
+  sensor: AcyclicaSensor | undefined;
+  // App's clock, so "hace X min" stays current while the popup is open.
+  now: number;
+  onCopied: (message: string, isOk: boolean) => void;
+}
+
+// An Acyclica sensor clicked on the map (src/sensors/useSensorStatus.ts gives the data, MapView draws the pin).
+// Shows its state, when it last reported, its device number, the street it is on (looked up once when the popup
+// opens, through src/geocoding/streetLookup.ts) and its coordinates, with a button to copy the name.
+export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactElement | null {
+  const [streetName, setStreetName] = useState<string>("");
+  const sensorIdentifier: number | undefined = sensor?.identifier;
+  useEffect(() => {
+    setStreetName("");
+    if (!sensor) return;
+    let isCancelled: boolean = false;
+    findStreetName(sensor.coordinates)
+      .then((name: string) => {
+        if (!isCancelled) setStreetName(name);
+      })
+      .catch(() => undefined);
+    return () => {
+      isCancelled = true;
+    };
+    // The lookup only needs to run again when another sensor is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sensorIdentifier]);
+  if (!sensor) return null;
+  const state: "working" | "down" | "ignored" = sensor.isIgnored ? "ignored" : sensor.isDown ? "down" : "working";
+  const stateLabel: string = state === "working" ? "Funcionando" : state === "down" ? "Caído (sin datos hace más de 15 min)" : "Fuera de servicio (ignorado)";
+  const lastReportText: string = sensor.lastReport ? `${formatDateAndTime(sensor.lastReport)} · ${formatTimeAgo(sensor.lastReport, now)}` : "Nunca";
+  return (
+    <div className="popup">
+      <PopupHeader iconName={state === "down" ? "wifi-off" : "radio"} color={SENSOR_COLORS[state]} title={sensor.name} eyebrow="Sensor Acyclica" badgeClass="is-sensor" />
+      <div className={`sensor-state is-${state}`}>{stateLabel}</div>
+      <DetailTable
+        rows={[
+          ["Último dato", lastReportText],
+          ["Calle", streetName],
+          ["Dispositivo", `N.º ${sensor.identifier}`],
+          ["Coordenadas", `${sensor.coordinates[0].toFixed(5)}, ${sensor.coordinates[1].toFixed(5)}`],
+        ]}
+      />
+      <div className="popup-actions">
+        <button
+          className="button"
+          onClick={async () => {
+            const isCopied: boolean = await copyPlainText(sensor.name);
+            onCopied(isCopied ? `Copiado: ${sensor.name}` : "No se pudo copiar", isCopied);
           }}
         >
           <Icon name="copy" size={14} /> Copiar nombre

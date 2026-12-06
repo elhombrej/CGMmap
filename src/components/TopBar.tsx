@@ -39,7 +39,7 @@ export function TopBar(props: TopBarProps): ReactElement {
           <Icon name="layers" size={18} />
         </button>
         <span className="top-bar-title">
-          Mapa CGM<span className="top-bar-title-light"> · Montevideo</span>
+          Mapa CGM<span className="top-bar-title-light"> · v{__APP_VERSION__}</span>
         </span>
       </div>
 
