@@ -2,6 +2,10 @@
 // between refreshes and glide to their new position, which is easier to manage imperatively.
 // src/buses/useBusSession.ts creates one BusLayer once the map exists, feeds it parsed positions
 // every 10 seconds during a 40-second session, and clears it when the session ends.
+//
+// The feed has no heading, so BusHeadingTracker works it out from how each bus moved between two readings.
+// useBusSession owns one tracker and also feeds it from a quiet background fetch once a minute, so the
+// direction is already known when the operator switches buses on or opens an event.
 
 import L from "leaflet";
 import { iconSvgMarkup } from "../icons";
@@ -10,6 +14,8 @@ import { distanceMeters } from "../map/geometry";
 export interface BusPosition {
   identifier: string;
   busNumber: string | number;
+  // The fleet number painted on the bus ("598"), which is how the camera system names it.
+  fleetNumber: string;
   company: string;
   coordinates: [number, number];
   line: string;
@@ -92,6 +98,7 @@ export function parseBusFeed(data: unknown): ParsedBusFeed {
     const bus: BusPosition = {
       identifier: `${company.toUpperCase()}-${busNumber}`, // busId alone repeats across companies
       busNumber,
+      fleetNumber: Number.isFinite(fleetNumber) ? String(fleetNumber) : String(busNumber),
       company,
       coordinates,
       line: String(source.line ?? source.lineName ?? source.lineVariantDescription ?? source.linea ?? ""),
@@ -110,12 +117,58 @@ export function parseBusFeed(data: unknown): ParsedBusFeed {
 }
 
 // Compass bearing from one point to another: 0 = north, clockwise.
-function bearingDegrees([latitude1, longitude1]: [number, number], [latitude2, longitude2]: [number, number]): number {
+export function bearingDegrees([latitude1, longitude1]: [number, number], [latitude2, longitude2]: [number, number]): number {
   const radians: number = Math.PI / 180;
   const deltaLongitude: number = (longitude2 - longitude1) * radians;
   const y: number = Math.sin(deltaLongitude) * Math.cos(latitude2 * radians);
   const x: number = Math.cos(latitude1 * radians) * Math.sin(latitude2 * radians) - Math.sin(latitude1 * radians) * Math.cos(latitude2 * radians) * Math.cos(deltaLongitude);
   return (Math.atan2(y, x) / radians + 360) % 360;
+}
+
+// Remembers where each bus was and fills `heading` from its movement. A bus must move at least
+// MINIMUM_MOVE_METERS to get (or change) a heading, so GPS jitter at a stop does not spin the arrow.
+// A reading older than five minutes is forgotten, because by then the bus may be on another trip.
+export class BusHeadingTracker {
+  private readonly lastSeen: Map<string, { anchor: [number, number]; heading: number | null; seenAt: number }> = new Map();
+
+  // Sets `heading` on every bus of one refresh (mutates the objects, which are fresh from parseBusFeed).
+  apply(buses: BusPosition[], now: number = Date.now()): void {
+    buses.forEach((bus: BusPosition) => {
+      const previous = this.lastSeen.get(bus.identifier);
+      let anchor: [number, number] = bus.coordinates;
+      let heading: number | null = null;
+      if (previous && now - previous.seenAt < 5 * 60000) {
+        anchor = previous.anchor;
+        heading = previous.heading;
+        if (distanceMeters(previous.anchor, bus.coordinates) >= MINIMUM_MOVE_METERS) {
+          heading = bearingDegrees(previous.anchor, bus.coordinates);
+          anchor = bus.coordinates;
+        }
+      }
+      this.lastSeen.set(bus.identifier, { anchor, heading, seenAt: now });
+      bus.heading = heading;
+    });
+    if (this.lastSeen.size > 3000) {
+      const cutoff: number = now - 10 * 60000;
+      this.lastSeen.forEach((value, key: string) => {
+        if (value.seenAt < cutoff) this.lastSeen.delete(key);
+      });
+    }
+  }
+}
+
+// "125 → Playa del Cerro · CUTCSA 598": what a bus is and where it is going, for tooltips and lists.
+export function describeBus(bus: BusPosition): string {
+  const route: string = bus.line ? `${bus.line}${bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}` : "";
+  return [route, `${bus.company} ${bus.fleetNumber}`].filter(Boolean).join(" · ");
+}
+
+// "PLAYA DEL CERRO" -> "Playa Del Cerro" -> small words lowered: "Playa del Cerro".
+export function toTitleCase(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/(^|[\s(/-])(\p{L})/gu, (_match: string, before: string, letter: string) => before + letter.toUpperCase())
+    .replace(/\s(De|Del|La|Las|Los|Y|E)\b/g, (word: string) => word.toLowerCase());
 }
 
 function escapeHtml(text: unknown): string {
@@ -134,8 +187,6 @@ interface BusEntry {
 export class BusLayer {
   private readonly group: L.LayerGroup;
   private readonly entries: Map<string, BusEntry> = new Map();
-  // Last anchor point and heading per bus; the API has no heading, so it is computed from movement.
-  private readonly lastSeen: Map<string, { anchor: [number, number]; heading: number | null; seenAt: number }> = new Map();
   private showAllBuses: boolean = false;
   private showCameraBuses: boolean = false;
 
@@ -165,22 +216,23 @@ export class BusLayer {
   }
 
   // Applies one refresh: new buses get markers, known buses glide and turn, missing buses disappear.
+  // The headings were already filled by useBusSession's BusHeadingTracker.
   update(buses: BusPosition[]): void {
     const seenIdentifiers: Set<string> = new Set();
     buses.forEach((bus: BusPosition) => {
       seenIdentifiers.add(bus.identifier);
-      this.updateHeading(bus);
       const entry: BusEntry | undefined = this.entries.get(bus.identifier);
       if (!entry) {
         const isHeadingKnown: boolean = bus.heading !== null;
         const angle: number = bus.heading ?? 0;
         const marker: L.Marker = L.marker(bus.coordinates, { icon: this.createIcon(bus, angle, isHeadingKnown), zIndexOffset: bus.hasCamera ? 600 : 200 });
         marker.bindPopup(this.createPopupHtml(bus), { maxWidth: 300 });
-        marker.bindTooltip(bus.line ? `${bus.line} · ${bus.company}` : bus.company, { sticky: true });
+        marker.bindTooltip(describeBus(bus), { sticky: true });
         this.entries.set(bus.identifier, { marker, bus, angle, isHeadingKnown, animationToken: 0 });
       } else {
         entry.bus = bus;
         entry.marker.getPopup()?.setContent(this.createPopupHtml(bus));
+        entry.marker.setTooltipContent(describeBus(bus));
         this.glide(entry, bus.coordinates);
         this.applyHeading(entry);
       }
@@ -191,12 +243,6 @@ export class BusLayer {
         this.entries.delete(identifier);
       }
     });
-    if (this.lastSeen.size > 3000) {
-      const cutoff: number = Date.now() - 10 * 60000;
-      this.lastSeen.forEach((value, key: string) => {
-        if (value.seenAt < cutoff) this.lastSeen.delete(key);
-      });
-    }
     this.applyVisibility();
   }
 
@@ -206,23 +252,6 @@ export class BusLayer {
       if (isVisible && !this.group.hasLayer(entry.marker)) this.group.addLayer(entry.marker);
       if (!isVisible && this.group.hasLayer(entry.marker)) this.group.removeLayer(entry.marker);
     });
-  }
-
-  private updateHeading(bus: BusPosition): void {
-    const now: number = Date.now();
-    const previous = this.lastSeen.get(bus.identifier);
-    let anchor: [number, number] = bus.coordinates;
-    let heading: number | null = null;
-    if (previous && now - previous.seenAt < 5 * 60000) {
-      anchor = previous.anchor;
-      heading = previous.heading;
-      if (distanceMeters(previous.anchor, bus.coordinates) >= MINIMUM_MOVE_METERS) {
-        heading = bearingDegrees(previous.anchor, bus.coordinates);
-        anchor = bus.coordinates;
-      }
-    }
-    this.lastSeen.set(bus.identifier, { anchor, heading, seenAt: now });
-    bus.heading = heading;
   }
 
   private createIcon(bus: BusPosition, angle: number, isHeadingKnown: boolean): L.DivIcon {
@@ -288,10 +317,10 @@ export class BusLayer {
     const rows: Array<[string, string]> = [
       ["Línea", bus.line],
       ["Recorrido", bus.subline],
-      ["Origen", bus.origin],
-      ["Destino", bus.destination],
+      ["Origen", toTitleCase(bus.origin)],
+      ["Destino", toTitleCase(bus.destination)],
       ["Empresa", bus.company],
-      ["Coche", String(bus.busNumber)],
+      ["Coche", bus.fleetNumber],
       ["Velocidad", bus.speed === null ? "" : `${Math.round(bus.speed)} km/h`],
       ["Rumbo", bus.heading === null ? "" : `${COMPASS_NAMES[Math.round(bus.heading / 45) % 8]} (${Math.round(bus.heading)}°)`],
       ["Último dato", ageSeconds === null ? "" : ageSeconds < 90 ? `hace ${ageSeconds} s` : `hace ${Math.round(ageSeconds / 60)} min`],
@@ -302,7 +331,7 @@ export class BusLayer {
       .join("");
     return (
       `<div class="popup"><div class="popup-head"><span class="event-badge" style="--pin-color:${color}">${iconSvgMarkup("bus", 16, 2)}</span>` +
-      `<div><div class="eyebrow">${bus.hasCamera ? "Bus con cámara" : "Bus"}</div><div class="popup-title">${escapeHtml(bus.line ? "Línea " + bus.line : "Bus " + bus.identifier)}</div></div></div>` +
+      `<div><div class="eyebrow">${bus.hasCamera ? "Bus con cámara" : "Bus"}</div><div class="popup-title">${escapeHtml(bus.line ? `Línea ${bus.line}${bus.destination ? " → " + toTitleCase(bus.destination) : ""}` : "Bus " + bus.identifier)}</div></div></div>` +
       `<table class="popup-table"><tbody>${tableRows}</tbody></table></div>`
     );
   }

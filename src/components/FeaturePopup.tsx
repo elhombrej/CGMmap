@@ -7,16 +7,51 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement } from "react";
-import type { EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
 import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
-import { findStreetName } from "../geocoding/streetLookup";
+import { describeLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
-import { buildEventReportRow, type ReportSource } from "../events/eventReportRow";
+import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
+import type { ApproachingBus } from "../buses/approachingBuses";
+import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
+import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
+import { toTitleCase } from "../buses/busLayer";
+
+// The street and its two cross streets for a point on the map, looked up once when a popup opens (IDE Uruguay,
+// through src/geocoding/streetLookup.ts, the same lookup "Copiar fila" uses). Until it answers, or when it fails,
+// the street is `fallbackStreet` (Waze's name) and the corners are empty. AlertPopup, LinePopup and SensorPopup use it.
+function useStreetLocation(coordinates: LatitudeLongitude | undefined, fallbackStreet: string): StreetLocation {
+  const [location, setLocation] = useState<StreetLocation | null>(null);
+  const latitude: number | undefined = coordinates?.[0];
+  const longitude: number | undefined = coordinates?.[1];
+  useEffect(() => {
+    setLocation(null);
+    if (latitude === undefined || longitude === undefined) return;
+    let isCancelled: boolean = false;
+    describeLocation([latitude, longitude], fallbackStreet)
+      .then((answer: StreetLocation) => {
+        if (!isCancelled) setLocation(answer);
+      })
+      .catch(() => undefined);
+    return () => {
+      isCancelled = true;
+    };
+    // Only a new point needs a new lookup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latitude, longitude]);
+  return location ?? { streetName: fallbackStreet, crossStreetBefore: "", crossStreetAfter: "" };
+}
+
+// The "Entre" row: "Rivera y Soca" between two corners, or "esquina Rivera" right at one.
+function crossStreetsText(location: StreetLocation): string {
+  if (location.crossStreetBefore && location.crossStreetAfter) return `${location.crossStreetBefore} y ${location.crossStreetAfter}`;
+  return location.crossStreetBefore ? `esquina ${location.crossStreetBefore}` : "";
+}
 
 // "Montevideo" is where almost everything happens, so the city is only shown when it is somewhere else.
 function cityIfNotMontevideo(city: string): string {
@@ -25,18 +60,62 @@ function cityIfNotMontevideo(city: string): string {
 
 interface CopyRowButtonProps {
   source: ReportSource;
+  // The dropdowns of ReportChoicesFields, copied as "Tipo de obstrucción" and "Dirección".
+  choices: ReportChoices;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
 }
 
+// The popup's "Dirección" and "Tipo de obstrucción", preset from Waze (defaultReportChoices) and reset whenever
+// another event is opened. AlertPopup and LinePopup show them with ReportChoicesFields and hand them to "Copiar fila".
+function useReportChoices(source: ReportSource, identifier: string): [ReportChoices, (change: Partial<ReportChoices>) => void] {
+  const [choices, setChoices] = useState<ReportChoices>(() => defaultReportChoices(source));
+  useEffect(() => {
+    setChoices(defaultReportChoices(source));
+    // Only a different event resets the picks; feed refreshes of the same event keep what the operator chose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identifier]);
+  return [choices, (change: Partial<ReportChoices>) => setChoices((previous: ReportChoices) => ({ ...previous, ...change }))];
+}
+
+interface ReportChoicesFieldsProps {
+  choices: ReportChoices;
+  onChange: (change: Partial<ReportChoices>) => void;
+}
+
+// Two small dropdowns with the incident sheet's options. "Dirección" can be left as "Sin dato" when Waze gave none.
+function ReportChoicesFields({ choices, onChange }: ReportChoicesFieldsProps): ReactElement {
+  return (
+    <div className="report-choices">
+      <label>
+        <span className="field-label">Dirección</span>
+        <select className="select-input" value={choices.direction} onChange={(changeEvent) => onChange({ direction: changeEvent.target.value })}>
+          <option value="">Sin dato</option>
+          {DIRECTION_OPTIONS.map((option: string) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span className="field-label">Tipo de obstrucción</span>
+        <select className="select-input" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
+          {OBSTRUCTION_OPTIONS.map((option: string) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 // "Copiar fila": copies the event as one row of the incident sheet (src/events/eventReportRow.ts builds it).
 // The street and corners are looked up when clicked, so the button says so while it waits.
-function CopyRowButton({ source, operatorFirstName, onNotify }: CopyRowButtonProps): ReactElement {
+function CopyRowButton({ source, choices, operatorFirstName, onNotify }: CopyRowButtonProps): ReactElement {
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const copyRow = async (): Promise<void> => {
     setIsBusy(true);
     try {
-      const row: string[] = await buildEventReportRow(source, operatorFirstName);
+      const row: string[] = await buildEventReportRow(source, operatorFirstName, choices);
       const isCopied: boolean = await copyPlainText(row.join("\t"));
       const corners: string = row[3] && row[4] ? ` entre ${row[3]} y ${row[4]}` : row[3] ? ` esquina ${row[3]}` : "";
       onNotify(isCopied ? `Fila copiada: ${row[2]}${corners}` : "No se pudo copiar", isCopied);
@@ -188,6 +267,75 @@ interface AlertPopupProps {
   // Set by App when a work of the "vía pública" list is close to this report.
   nearbyWork?: NearbyWork | null;
   onOpenWork?: (work: ViaPublicaWork) => void;
+  // Camera buses heading to this event (src/buses/approachingBuses.ts); null while the positions load.
+  approachingBuses?: ApproachingBus[] | null;
+  busesFetchedAt?: number | null;
+  onShowCameraBuses?: () => void;
+}
+
+interface ApproachingBusesSectionProps {
+  approachingBuses: ApproachingBus[] | null;
+  busesFetchedAt: number | null;
+  onNotify: (message: string, isOk: boolean) => void;
+  onShowCameraBuses?: () => void;
+}
+
+// "Buses con cámara en camino": camera buses that will pass the event soon, so the operator can watch it
+// through the bus camera. Clicking a bus copies "CUTCSA 598" for the camera system; "Ver en el mapa"
+// switches on the camera-bus layer (a normal 40-second session).
+function ApproachingBusesSection({ approachingBuses, busesFetchedAt, onNotify, onShowCameraBuses }: ApproachingBusesSectionProps): ReactElement {
+  const relationText = (suggestion: ApproachingBus): string =>
+    suggestion.relation === "here"
+      ? "está en el lugar"
+      : suggestion.relation === "approaching"
+        ? `a ${formatDistance(suggestion.distanceMeters)} · llega en ~${suggestion.etaMinutes} min`
+        : `a ${formatDistance(suggestion.distanceMeters)} · rumbo aún desconocido`;
+  return (
+    <div className="approaching-buses">
+      <div className="approaching-head">
+        <Icon name="bus" size={14} />
+        <span className="grow">Buses con cámara en camino</span>
+        {onShowCameraBuses && (
+          <button className="text-link" onClick={onShowCameraBuses}>Ver en el mapa</button>
+        )}
+      </div>
+      {approachingBuses === null ? (
+        <div className="small muted">Buscando buses…</div>
+      ) : approachingBuses.length === 0 ? (
+        <div className="small muted">Ninguno se acerca en este momento{busesFetchedAt ? ` (posiciones de las ${formatClockTime(busesFetchedAt)})` : ""}.</div>
+      ) : (
+        <ul className="approaching-list">
+          {approachingBuses.map((suggestion: ApproachingBus) => {
+            const { bus } = suggestion;
+            const cameraName: string = `${bus.company} ${bus.fleetNumber}`;
+            return (
+              <li key={bus.identifier}>
+                <button
+                  className={`approaching-bus is-${suggestion.relation}`}
+                  title="Copiar empresa y número de coche para abrir su cámara"
+                  onClick={async () => {
+                    const isCopied: boolean = await copyPlainText(cameraName);
+                    onNotify(isCopied ? `Copiado: ${cameraName}` : "No se pudo copiar", isCopied);
+                  }}
+                >
+                  <span className="approaching-title">
+                    <strong>{cameraName}</strong>
+                    {bus.line && <span> · {bus.line}{bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}</span>}
+                  </span>
+                  <span className="small muted">{relationText(suggestion)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// 850 -> "850 m", 1240 -> "1,2 km".
+function formatDistance(meters: number): string {
+  return meters < 1000 ? `${Math.round(meters / 10) * 10} m` : `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
 }
 
 // "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped.
@@ -206,8 +354,10 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, approachingBuses, busesFetchedAt = null, onShowCameraBuses }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
+  const location: StreetLocation = useStreetLocation(source?.coordinates, source?.street ?? "");
+  const [choices, changeChoices] = useReportChoices({ alert, trackedEvent }, source?.identifier ?? "");
   if (!source) return null;
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
   const viewers: EventViewer[] = trackedEvent?.viewers ?? [];
@@ -222,23 +372,28 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
       <PopupHeader iconName={source.iconName} color={source.color} title={describeEvent(source)} eyebrow={eyebrow} ringState={ringState} />
       <DetailTable
         rows={[
-          ["Calle", source.street],
+          ["Calle", location.streetName || source.street],
+          ["Entre", crossStreetsText(location)],
           ["Ciudad", cityIfNotMontevideo(source.city)],
           ["Descripción", source.description],
           ["Publicado", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
           ["Confiabilidad", alert ? `${alert.reliability}/10` : ""],
         ]}
       />
+      <ReportChoicesFields choices={choices} onChange={changeChoices} />
       {alert && (
         <div className="thumbs-line" title="Conductores que confirmaron el reporte en Waze">
           <Icon name="thumbs-up" size={14} /> {alert.thumbsUpCount} {alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"} en Waze
         </div>
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
+      {isPriority && approachingBuses !== undefined && (
+        <ApproachingBusesSection approachingBuses={approachingBuses} busesFetchedAt={busesFetchedAt} onNotify={onNotify} onShowCameraBuses={onShowCameraBuses} />
+      )}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
       <div className="popup-actions">
-        <CopyRowButton source={{ alert, trackedEvent }} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+        <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
       </div>
     </div>
   );
@@ -284,15 +439,21 @@ interface LinePopupProps {
 }
 
 export function LinePopup({ line, operatorFirstName, onNotify }: LinePopupProps): ReactElement | null {
+  const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
+  const location: StreetLocation = useStreetLocation(middlePoint, line?.street ?? "");
+  const [choices, changeChoices] = useReportChoices({ line }, line?.identifier ?? "");
   if (!line) return null;
   return (
     <div className="popup">
       <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={line.street || line.name} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
-      <DetailTable rows={[["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
+      <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsText(location)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
       {line.layer === "jams" && (
-        <div className="popup-actions">
-          <CopyRowButton source={{ line }} operatorFirstName={operatorFirstName} onNotify={onNotify} />
-        </div>
+        <>
+          <ReportChoicesFields choices={choices} onChange={changeChoices} />
+          <div className="popup-actions">
+            <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+          </div>
+        </>
       )}
     </div>
   );
@@ -335,26 +496,10 @@ interface SensorPopupProps {
 }
 
 // An Acyclica sensor clicked on the map (src/sensors/useSensorStatus.ts gives the data, MapView draws the pin).
-// Shows its state, when it last reported, its device number, the street it is on (looked up once when the popup
-// opens, through src/geocoding/streetLookup.ts) and its coordinates, with a button to copy the name.
+// Shows its state, when it last reported, its device number, the street and cross streets it is on (looked up
+// once when the popup opens, see useStreetLocation) and its coordinates, with a button to copy the name.
 export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactElement | null {
-  const [streetName, setStreetName] = useState<string>("");
-  const sensorIdentifier: number | undefined = sensor?.identifier;
-  useEffect(() => {
-    setStreetName("");
-    if (!sensor) return;
-    let isCancelled: boolean = false;
-    findStreetName(sensor.coordinates)
-      .then((name: string) => {
-        if (!isCancelled) setStreetName(name);
-      })
-      .catch(() => undefined);
-    return () => {
-      isCancelled = true;
-    };
-    // The lookup only needs to run again when another sensor is opened.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sensorIdentifier]);
+  const location: StreetLocation = useStreetLocation(sensor?.coordinates, "");
   if (!sensor) return null;
   const state: "working" | "down" | "ignored" = sensor.isIgnored ? "ignored" : sensor.isDown ? "down" : "working";
   const stateLabel: string = state === "working" ? "Funcionando" : state === "down" ? "Caído (sin datos hace más de 15 min)" : "Fuera de servicio (ignorado)";
@@ -366,7 +511,8 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
       <DetailTable
         rows={[
           ["Último dato", lastReportText],
-          ["Calle", streetName],
+          ["Calle", location.streetName],
+          ["Entre", crossStreetsText(location)],
           ["Dispositivo", `N.º ${sensor.identifier}`],
           ["Coordenadas", `${sensor.coordinates[0].toFixed(5)}, ${sensor.coordinates[1].toFixed(5)}`],
         ]}
@@ -382,6 +528,62 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
           <Icon name="copy" size={14} /> Copiar nombre
         </button>
       </div>
+    </div>
+  );
+}
+
+// The three states of a traffic-light report, in Spanish.
+export const TRAFFIC_LIGHT_STATUS_LABELS: Record<TrafficLightStatusKind, string> = { new: "Nuevo", in_progress: "En gestión", resolved: "Solucionado" };
+
+// "06/12 10:20" in Montevideo time, for the report list.
+function formatShortDateTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Montevideo" });
+}
+
+// A corner with traffic-light reports from the intake sheet (src/trafficLights/useTrafficLightReports.ts).
+// The title is the official corner the typed text was matched to; when the match is doubtful a warning shows
+// what the sheet says, so the operator can judge. Every report links to its "Ubicación" cell in the sheet,
+// to correct the place by hand (the map picks the change up on its next poll).
+export function TrafficLightPopup({ group }: { group: TrafficLightGroup | undefined }): ReactElement | null {
+  if (!group) return null;
+  const newest: TrafficLightReport = group.reports[0];
+  const typedTexts: string[] = [...new Set(group.reports.map((report: TrafficLightReport) => report.locationText))];
+  return (
+    <div className="popup">
+      <PopupHeader iconName="traffic-light" color={TRAFFIC_LIGHT_COLORS[group.statusKind]} title={group.place.label || newest.locationText} eyebrow={`Semáforo · ${TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind]}`} />
+      {group.place.confidence === "doubtful" && (
+        <div className="place-warning">
+          <Icon name="triangle-alert" size={14} />
+          <span>Ubicación dudosa: la planilla dice <strong>"{typedTexts.join('", "')}"</strong>. Verificá el punto o corregí la celda.</span>
+        </div>
+      )}
+      <DetailTable
+        rows={[
+          ["Motivo", newest.reason || "Sin motivo"],
+          ["Estado", newest.status || "Sin gestión"],
+          ["Notificado por", newest.notifiedBy],
+          ["Último reporte", `${formatShortDateTime(newest.reportedAt)} · ${formatTimeAgo(newest.reportedAt)}`],
+          ["Reportes", group.reports.length > 1 ? `${group.reports.length} en los últimos 7 días` : ""],
+        ]}
+      />
+      <ul className="traffic-light-reports">
+        {group.reports.slice(0, 8).map((report: TrafficLightReport) => (
+          <li key={report.key} style={{ ["--report-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
+            <span className="report-line">
+              <span className="grow">
+                <strong>{formatShortDateTime(report.reportedAt)}</strong> · {report.reason || "Sin motivo"}
+                {report.entryType ? ` · ${report.entryType}` : ""}
+              </span>
+              <a className="text-link" href={report.cellUrl} target="_blank" rel="noreferrer" title={`Abrir la fila ${report.row} de la planilla`}>
+                Editar
+              </a>
+            </span>
+            <span className="small muted">
+              "{report.locationText}"{report.status ? ` · ${report.status}` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

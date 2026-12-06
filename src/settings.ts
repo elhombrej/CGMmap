@@ -29,6 +29,8 @@ export interface UserSettings {
   staleAfterHours: number;
   // "Sensores Acyclica" layer: every sensor while on; down sensors are shown and announced either way.
   showSensors: boolean;
+  // "Semáforos" layer and its notifications (src/trafficLights/useTrafficLightReports.ts). On by default.
+  showTrafficLights: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];
   watchAccidents: boolean;
@@ -60,6 +62,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   hideWazeRoutes: true,
   staleAfterHours: 12,
   showSensors: false,
+  showTrafficLights: true,
   collapsedSections: [],
   watchAccidents: true,
   watchStopped: true,

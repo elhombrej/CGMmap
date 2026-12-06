@@ -14,10 +14,11 @@ import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createSensorMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
+import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
 import { describeEvent, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
+import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import { summarizeDescription, type ViaPublicaWork } from "../viaPublica/viaPublica";
 
@@ -31,7 +32,9 @@ export type MapSelection =
   // A street work or closure from the "Actividad en vía pública" layer.
   | { kind: "work"; identifier: string }
   // An Acyclica sensor; the identifier is its device number.
-  | { kind: "sensor"; identifier: string };
+  | { kind: "sensor"; identifier: string }
+  // A corner with traffic-light reports (TrafficLightGroup.identifier).
+  | { kind: "trafficLight"; identifier: string };
 
 // A request from outside the map (drawer row, toast, camera search) to move to a place. `requestNumber`
 // makes repeated requests distinct. `shouldKeepZoom` pans at the operator's current zoom instead of zooming in;
@@ -55,6 +58,8 @@ interface MapViewProps {
   // Acyclica sensors (useSensorStatus). Down sensors are drawn even when `showSensors` is off.
   sensors: AcyclicaSensor[];
   showSensors: boolean;
+  // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
+  trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
   showWaze: boolean;
   baseMapName: string;
@@ -101,6 +106,7 @@ export function MapView(props: MapViewProps): ReactElement {
   const placeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const viaPublicaGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const sensorGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const trafficLightGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
   const popupReference = useRef<L.Popup | null>(null);
   // Callbacks change on every App render; refs let the Leaflet handlers always call the latest one.
@@ -127,6 +133,7 @@ export function MapView(props: MapViewProps): ReactElement {
     viaPublicaGroupReference.current.addTo(leafletMap);
     cameraGroupReference.current.addTo(leafletMap);
     sensorGroupReference.current.addTo(leafletMap);
+    trafficLightGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
     placeGroupReference.current.addTo(leafletMap);
     const container: HTMLElement = leafletMap.getContainer();
@@ -261,6 +268,23 @@ export function MapView(props: MapViewProps): ReactElement {
       sensorGroup.addLayer(marker);
     });
   }, [props.sensors, props.showSensors]);
+
+  // Traffic-light reports (createTrafficLightMarker in mapLayers.ts): one pin per corner, coloured by the state
+  // of its newest report. Hovering shows what was reported; clicking opens TrafficLightPopup (kind "trafficLight").
+  useEffect(() => {
+    const layerGroup: L.LayerGroup = trafficLightGroupReference.current;
+    layerGroup.clearLayers();
+    const now: number = Date.now();
+    props.trafficLightGroups.forEach((group: TrafficLightGroup) => {
+      const isRecent: boolean = now - group.latestAt < 3 * 3600000;
+      const marker: L.Marker = createTrafficLightMarker(group.coordinates, group.statusKind, group.reports.length, group.place.confidence === "doubtful", isRecent);
+      const newest = group.reports[0];
+      const subtext: string = [newest.reason || "Sin motivo", formatTimeAgo(newest.reportedAt), group.reports.length > 1 ? `${group.reports.length} reportes` : ""].filter(Boolean).join(" · ");
+      marker.bindTooltip(tooltipMarkup(`Semáforo · ${group.place.label || newest.locationText}`, subtext), { direction: "top", offset: [0, -18], className: "rich-tooltip" });
+      marker.on("click", () => onSelectReference.current({ kind: "trafficLight", identifier: group.identifier }));
+      layerGroup.addLayer(marker);
+    });
+  }, [props.trafficLightGroups]);
 
   // The address search result: the street in teal under a dark pin. Clicking the pin reopens its popup.
   useEffect(() => {

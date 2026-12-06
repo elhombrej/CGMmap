@@ -139,3 +139,33 @@ export function createSensorMarker(coordinates: L.LatLngExpression, state: Senso
     }),
   });
 }
+
+// How a traffic-light report looks: amber for new, orange while it is being handled, green once fixed.
+export type TrafficLightPinState = "new" | "in_progress" | "resolved";
+
+export const TRAFFIC_LIGHT_COLORS: Record<TrafficLightPinState, string> = { new: "#f59e0b", in_progress: "#ea580c", resolved: "#16a34a" };
+
+// Builds a traffic-light pin: a small dark traffic light (the only upright rounded shape on the map) with a
+// coloured frame for its state, a count when several people reported the same corner, a blinking ring when
+// it was reported in the last hours and nobody handled it yet, and a dashed frame when the place is doubtful.
+// MapView draws one per corner (TrafficLightGroup from src/trafficLights/useTrafficLightReports.ts).
+export function createTrafficLightMarker(coordinates: L.LatLngExpression, state: TrafficLightPinState, reportCount: number, isDoubtful: boolean, isRecent: boolean): L.Marker {
+  const width: number = 22;
+  const height: number = 34;
+  const boxSize: number = 48;
+  const classes: string = ["traffic-light-pin", `is-${state}`, isDoubtful ? "is-doubtful" : "", isRecent && state === "new" ? "is-recent" : ""].filter(Boolean).join(" ");
+  return L.marker(coordinates, {
+    zIndexOffset: state === "new" ? 3500 : state === "in_progress" ? 2500 : 400,
+    keyboard: true,
+    icon: L.divIcon({
+      className: "",
+      iconSize: [boxSize, boxSize],
+      iconAnchor: [boxSize / 2, boxSize / 2],
+      html:
+        `<div class="${classes}" style="--pin-color:${TRAFFIC_LIGHT_COLORS[state]};width:${boxSize}px;height:${boxSize}px">` +
+        `<span class="traffic-light-body" style="width:${width}px;height:${height}px"><i></i><i></i><i></i></span>` +
+        (reportCount > 1 ? `<span class="traffic-light-count">${reportCount}</span>` : "") +
+        `</div>`,
+    }),
+  });
+}

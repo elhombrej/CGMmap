@@ -5,6 +5,7 @@
 //   Cache.gs         - chunked CacheService helpers used by every feature
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
+//   TrafficLights.gs - traffic-light reports from the public intake sheet (the browser places them on the map)
 //
 // Google Apps Script web app: free backend for the map.
 // Secrets live in Script Properties (Project Settings > Script Properties), never in code:
@@ -16,6 +17,7 @@
 // Usage from the page: <web app url>?src=waze | kml | bus | tt&day=YYYY-MM-DD[&refresh=1]
 //                     <web app url>?src=sensors    Acyclica sensors in Montevideo (last report of each)
 //                     <web app url>?src=ttreport   Reporte de comunicacion (6 routes, last 10 minutes)
+//                     <web app url>?src=semaforos  traffic-light reports of the last 7 days
 //                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
 //                     <web app url>?src=state&user=Name   shared accidents / stopped vehicles with reviews (24 h)
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
@@ -32,6 +34,9 @@ function doGet(event) {
   }
   if (sourceName === "sensors") {   // Acyclica sensors in Montevideo with their last report time
     try { return textOutput(handleSensors()); } catch (error) { return textOutput("ERROR: " + error.message); }
+  }
+  if (sourceName === "semaforos") {   // traffic-light reports from the public intake sheet
+    try { return textOutput(handleTrafficLights()); } catch (error) { return textOutput("ERROR: " + error.message); }
   }
   if (sourceName === "ttroutes" || sourceName === "ttprobe") {   // read-only diagnostics for choosing Acyclica routes
     try { return textOutput(JSON.stringify(sourceName === "ttroutes" ? listAcyclicaRoutes(event) : probeAcyclicaRoutes(event))); }

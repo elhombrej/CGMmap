@@ -94,10 +94,11 @@ function buildQueries(text: string): string[] {
 // request gives up after this long and the operator sees a message instead of an endless "Buscando…".
 const REQUEST_TIMEOUT_MILLISECONDS: number = 10000;
 
-// One GET to the API. `signal` lets the caller cancel (newer typing); the timeout cancels it too.
-export async function fetchJson<ResponseBody>(path: string, parameters: Record<string, string>, signal?: AbortSignal): Promise<ResponseBody> {
+// One GET to the API. `signal` lets the caller cancel (newer typing); the timeout cancels it too. Background
+// lookups that nobody is waiting on (the traffic-light places) pass a longer `timeoutMilliseconds`.
+export async function fetchJson<ResponseBody>(path: string, parameters: Record<string, string>, signal?: AbortSignal, timeoutMilliseconds: number = REQUEST_TIMEOUT_MILLISECONDS): Promise<ResponseBody> {
   const timeoutController: AbortController = new AbortController();
-  const timer: number = window.setTimeout(() => timeoutController.abort(), REQUEST_TIMEOUT_MILLISECONDS);
+  const timer: number = window.setTimeout(() => timeoutController.abort(), timeoutMilliseconds);
   const cancelWithCaller = (): void => timeoutController.abort();
   signal?.addEventListener("abort", cancelWithCaller);
   try {

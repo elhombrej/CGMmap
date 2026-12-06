@@ -14,9 +14,10 @@ import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, W
 import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
+import { findApproachingCameraBuses, type ApproachingBus } from "./buses/approachingBuses";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
-import { AlertPopup, CameraPopup, LinePopup, PlacePopup, SensorPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
@@ -31,6 +32,8 @@ import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
+import { useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
+import { TRAFFIC_LIGHT_COLORS } from "./map/mapLayers";
 import { isConnectorInstalled } from "./connector/extensionConnector";
 import type { WazeSnapshot } from "../shared/types";
 
@@ -166,6 +169,36 @@ export function App(): ReactElement {
   }, [showToast]);
   const sensorStatus = useSensorStatus(handleSensorChanges);
 
+  // New traffic-light reports from the intake sheet: a toast per report (clicking it frames the corner, when it
+  // could be placed), the sound and a browser notice, like a new event. Only while the "Semáforos" switch is on.
+  const handleNewTrafficLightReports = useCallback((reports: TrafficLightReport[]): void => {
+    const currentSettings = settingsReference.current;
+    reports.slice(0, 4).forEach((report: TrafficLightReport) => {
+      const where: string = report.place?.label || report.locationText || "sin ubicación";
+      showToast(
+        {
+          text: `Semáforo · ${report.reason || "reporte"} · ${where}${report.place?.coordinates ? "" : report.place ? " (sin ubicar)" : " (buscando ubicación)"}`,
+          iconName: "traffic-light",
+          color: TRAFFIC_LIGHT_COLORS[report.statusKind],
+          eventIdentifier: null,
+          coordinates: report.place?.coordinates ?? undefined,
+        },
+        12000,
+      );
+    });
+    if (reports.length > 4) showToast({ text: `${reports.length} reportes de semáforos nuevos`, iconName: "traffic-light", color: TRAFFIC_LIGHT_COLORS.new, eventIdentifier: null }, 9000);
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+      try {
+        const first: TrafficLightReport = reports[0];
+        new Notification(reports.length === 1 ? `Semáforo: ${first.reason || "reporte"}` : `${reports.length} reportes de semáforos`, { body: reports.length === 1 ? first.place?.label || first.locationText : "Mapa CGM" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+  const trafficLights = useTrafficLightReports(settings.showTrafficLights, handleNewTrafficLightReports);
+
   const sharedState = useSharedState(settings.userName, handleNewEvents);
   // Pulled out so callbacks depend on the stable function, not on the state object that changes every render.
   const sendReview = sharedState.sendReview;
@@ -243,6 +276,10 @@ export function App(): ReactElement {
     [viaPublica.works],
   );
 
+  const trafficLightGroupsByIdentifier: Map<string, TrafficLightGroup> = useMemo(
+    () => new Map(trafficLights.groups.map((group: TrafficLightGroup) => [group.identifier, group])),
+    [trafficLights.groups],
+  );
   const sensorsByIdentifier: Map<string, AcyclicaSensor> = useMemo(
     () => new Map(sensorStatus.sensors.map((sensor: AcyclicaSensor) => [String(sensor.identifier), sensor])),
     [sensorStatus.sensors],
@@ -257,9 +294,10 @@ export function App(): ReactElement {
     if (selection.kind === "place") return pickedPlace?.coordinates ?? null;
     if (selection.kind === "work") return worksByIdentifier.get(selection.identifier)?.center ?? null;
     if (selection.kind === "sensor") return sensorsByIdentifier.get(selection.identifier)?.coordinates ?? null;
+    if (selection.kind === "trafficLight") return trafficLightGroupsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, trafficLightGroupsByIdentifier]);
 
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
@@ -327,6 +365,22 @@ export function App(): ReactElement {
 
   // A "vía pública" work within 80 m of the selected accident or stopped vehicle: the vehicle may belong to it.
   const selectedCoordinatesForWork: LatitudeLongitude | null = selection && (selection.kind === "alert" || selection.kind === "event") ? selectionCoordinates : null;
+  // Camera buses heading to the opened accident or stopped vehicle (src/buses/approachingBuses.ts). Opening one
+  // asks useBusSession for fresh positions (at most once per 8 seconds); null means none have arrived yet.
+  const isPrioritySelection: boolean = Boolean(
+    selection && (selection.kind === "event" || (selection.kind === "alert" && (alertsByIdentifier.get(selection.identifier)?.priorityKind || eventsByIdentifier.has(selection.identifier)))),
+  );
+  const { refreshNow: refreshBusesNow, setShowCameraBuses } = busSession;
+  useEffect(() => {
+    if (isPrioritySelection) refreshBusesNow();
+  }, [isPrioritySelection, selection?.identifier, refreshBusesNow]);
+  const approachingBuses: ApproachingBus[] | null = useMemo(() => {
+    if (!isPrioritySelection || !selectionCoordinates) return [];
+    if (!busSession.latestFetchedAt) return null;
+    return findApproachingCameraBuses(busSession.latestBuses, selectionCoordinates);
+  }, [isPrioritySelection, selectionCoordinates, busSession.latestBuses, busSession.latestFetchedAt]);
+  const showCameraBuses = useCallback((): void => setShowCameraBuses(true), [setShowCameraBuses]);
+
   const selectedNearbyWork: NearbyWork | null = useMemo(() => {
     if (!selectedCoordinatesForWork || !viaPublica.works.length) return null;
     let closest: NearbyWork | null = null;
@@ -353,17 +407,21 @@ export function App(): ReactElement {
           onNotify={notify}
           nearbyWork={selectedNearbyWork}
           onOpenWork={openWork}
+          approachingBuses={approachingBuses}
+          busesFetchedAt={busSession.latestFetchedAt}
+          onShowCameraBuses={showCameraBuses}
         />
       );
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} />;
+    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, approachingBuses, busSession.latestFetchedAt, showCameraBuses, trafficLightGroupsByIdentifier]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -424,6 +482,13 @@ export function App(): ReactElement {
       ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: sensorStatus.downCount > 0 }
       : { message: "Cargando…", isError: false };
 
+  const trafficLightOpenCount: number = trafficLights.groups.filter((group: TrafficLightGroup) => group.statusKind !== "resolved").length;
+  const trafficLightLoadStatus: LoadStatus = trafficLights.errorMessage
+    ? { message: `error (${trafficLights.errorMessage})`, isError: true }
+    : trafficLights.loadedAt
+      ? { message: `${trafficLightOpenCount} esquina${trafficLightOpenCount === 1 ? "" : "s"} con reportes abiertos · ${formatClockTime(trafficLights.loadedAt)}`, isError: false }
+      : { message: "Cargando…", isError: false };
+
   const wazeStatus: LoadStatus = wazeSnapshot
     ? wazeSnapshot.errorMessage
       ? { message: `error (${wazeSnapshot.errorMessage})`, isError: true }
@@ -460,6 +525,7 @@ export function App(): ReactElement {
         viaPublicaWorks={mapWorks}
         sensors={sensorStatus.sensors}
         showSensors={settings.showSensors}
+        trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}
         showWaze={settings.showWaze}
@@ -484,6 +550,9 @@ export function App(): ReactElement {
         wazeStatus={wazeStatus}
         sensorStatus={sensorLoadStatus}
         sensorDownCount={sensorStatus.downCount}
+        trafficLightStatus={trafficLightLoadStatus}
+        trafficLightOpenCount={trafficLightOpenCount}
+        unplacedTrafficLightReports={trafficLights.unplaced}
         busSession={busSession}
         isTravelTimesOpen={isTravelTimesOpen}
         onToggleTravelTimes={() => toggleRightPanel("travelTimes")}

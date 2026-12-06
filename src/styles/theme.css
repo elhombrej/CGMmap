@@ -394,6 +394,9 @@ button, input, select { font: inherit; color: inherit; }
 }
 .leaflet-popup-tip { background: var(--adg-card); }
 .leaflet-popup-content { margin: 0; font-size: 13px; line-height: 1.5; min-width: 260px; }
+/* Event popups grew (cross streets, dropdowns, buses on the way): on short screens they scroll inside
+   instead of running off the top of the map. */
+.leaflet-popup-content:has(.popup) { max-height: calc(100vh - 240px); overflow-y: auto; overscroll-behavior: contain; }
 .leaflet-container a.leaflet-popup-close-button { color: var(--adg-muted-fg); top: 6px; right: 6px; }
 .leaflet-tooltip { border-radius: 0; border: 1px solid var(--adg-border); background: var(--adg-card); color: var(--adg-fg); box-shadow: var(--adg-shadow-hover); padding: 4px 8px; font-weight: 500; }
 .leaflet-tooltip::before { display: none; }
@@ -603,3 +606,64 @@ button, input, select { font: inherit; color: inherit; }
 .sensor-state.is-working { color: #15803d; border-color: #16a34a; background: rgba(22, 163, 74, .08); }
 .sensor-state.is-down { color: #b91c1c; border-color: #db2424; background: rgba(219, 36, 36, .08); }
 .sensor-state.is-ignored { color: var(--adg-muted-fg); border-color: #8a8a8a; background: var(--adg-muted); }
+
+/* "Buses con cámara en camino" in the accident / stopped-vehicle popup (ApproachingBusesSection, FeaturePopup.tsx). */
+.approaching-buses { margin: 10px 0 4px; padding-top: 10px; border-top: 1px solid var(--adg-border); }
+.approaching-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--adg-teal-ink); margin-bottom: 6px; }
+.approaching-head .text-link { font-size: 11px; letter-spacing: .08em; }
+.approaching-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.approaching-bus {
+  display: grid; gap: 1px; width: 100%; text-align: left; padding: 6px 8px; cursor: pointer; font: inherit; color: inherit;
+  background: var(--adg-muted); border: 1px solid transparent; border-left: 3px solid var(--adg-teal);
+  transition: border-color .2s var(--adg-ease), background .2s var(--adg-ease);
+}
+.approaching-bus:hover { border-color: var(--adg-teal); background: var(--adg-card); }
+.approaching-bus:focus-visible { outline: 2px solid var(--adg-teal); outline-offset: 2px; }
+.approaching-bus.is-here { border-left-color: #16a34a; }
+.approaching-bus.is-unknown { border-left-color: #8a8a8a; }
+.approaching-title { font-size: 13px; }
+
+/* "Dirección" and "Tipo de obstrucción" in the event popups (ReportChoicesFields, FeaturePopup.tsx). */
+.report-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.report-choices label { display: grid; gap: 3px; min-width: 0; }
+.report-choices .field-label { margin: 0; }
+.report-choices .select-input { padding-top: 5px; padding-bottom: 5px; font-size: 13px; }
+
+/* Traffic-light reports (createTrafficLightMarker in mapLayers.ts): an upright dark body with three lights,
+   framed in the state colour. New reports of the last hours blink; doubtful places get a dashed frame. */
+.traffic-light-pin { position: relative; display: grid; place-items: center; cursor: pointer; }
+.traffic-light-body {
+  position: relative; display: grid; grid-template-rows: repeat(3, 1fr); place-items: center; padding: 3px 0;
+  background: #1c1917; border: 2.5px solid var(--pin-color); border-radius: 6px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pin-color) 30%, transparent), 0 2px 8px rgba(18, 18, 18, .45);
+  transition: transform .25s var(--adg-ease);
+}
+.traffic-light-body i { width: 7px; height: 7px; border-radius: 50%; background: #44403c; }
+.traffic-light-pin.is-new .traffic-light-body i:nth-child(2),
+.traffic-light-pin.is-in_progress .traffic-light-body i:nth-child(1) { background: var(--pin-color); box-shadow: 0 0 6px var(--pin-color); }
+.traffic-light-pin.is-resolved .traffic-light-body i:nth-child(3) { background: var(--pin-color); box-shadow: 0 0 6px var(--pin-color); }
+.traffic-light-pin.is-in_progress .traffic-light-body i:nth-child(1) { background: #dc2626; box-shadow: 0 0 6px #dc2626; }
+.traffic-light-pin.is-resolved { opacity: .8; }
+.traffic-light-pin.is-doubtful .traffic-light-body { border-style: dashed; }
+.leaflet-marker-icon:hover .traffic-light-body { transform: scale(1.12); }
+.traffic-light-count {
+  position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center;
+  background: #fff; color: #1c1917; border: 1.5px solid var(--pin-color); font-size: 10px; font-weight: 700; line-height: 1;
+}
+.traffic-light-pin.is-recent::after {
+  content: ""; position: absolute; width: 22px; height: 34px; border-radius: 6px; border: 3px solid var(--pin-color);
+  animation: traffic-light-pulse 1.5s ease-out infinite; pointer-events: none;
+}
+@keyframes traffic-light-pulse { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .traffic-light-pin.is-recent::after { animation: none; transform: scale(1.3); opacity: .6; } }
+
+/* Traffic-light popup and the "Sin ubicar" list (FeaturePopup.tsx, Sidebar.tsx). */
+.place-warning { display: flex; gap: 8px; margin: 6px 0 8px; padding: 8px 10px; font-size: 12px; background: rgba(245, 158, 11, .1); border-left: 3px solid #f59e0b; }
+.place-warning .icon { color: #b45309; flex: none; margin-top: 1px; }
+.traffic-light-reports { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.traffic-light-reports li { display: grid; gap: 1px; padding: 6px 8px; background: var(--adg-muted); border-left: 3px solid var(--report-color, #f59e0b); font-size: 12px; }
+.traffic-light-reports .report-line { display: flex; gap: 8px; align-items: baseline; }
+.traffic-light-reports .report-line .grow { min-width: 0; }
+.unplaced-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
+.unplaced-list li { padding: 6px 8px; background: var(--adg-muted); border-left: 3px solid #f59e0b; font-size: 12px; display: grid; gap: 2px; }
+.unplaced-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 0; background: none; border: 0; cursor: pointer; font: inherit; font-size: 12px; color: #b45309; text-align: left; }

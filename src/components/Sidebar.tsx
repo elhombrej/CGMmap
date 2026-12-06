@@ -4,7 +4,8 @@
 // drawer, where its options live. Search and the operator's name live in the top bar (src/components/TopBar.tsx).
 // src/App.tsx renders this component and owns all the state it displays.
 
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
+import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
 import type { UpdateSettings, UserSettings } from "../settings";
 import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
@@ -27,6 +28,10 @@ interface SidebarProps {
   wazeStatus: LoadStatus;
   sensorStatus: LoadStatus;
   sensorDownCount: number;
+  trafficLightStatus: LoadStatus;
+  trafficLightOpenCount: number;
+  // Reports whose "Ubicación" could not be placed on the map (shown with a link to fix the cell).
+  unplacedTrafficLightReports: TrafficLightReport[];
   busSession: BusSessionState;
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
@@ -75,6 +80,36 @@ function FoldingSection({ sectionKey, title, settings, updateSettings, children 
   );
 }
 
+// "N reportes sin ubicar": the traffic-light reports whose typed place matched no corner. Folded by default;
+// each line shows what was typed and links to its cell in the sheet so it can be corrected by hand.
+function UnplacedTrafficLights({ reports }: { reports: TrafficLightReport[] }): ReactElement | null {
+  const [isOpen, setIsOpen] = useState<boolean>(false);
+  if (!reports.length) return null;
+  return (
+    <div>
+      <button type="button" className="unplaced-toggle" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
+        <Icon name="triangle-alert" size={14} />
+        <span className="grow">{reports.length} reporte{reports.length === 1 ? "" : "s"} de semáforo sin ubicar</span>
+        <Icon name="chevron-down" size={14} className={isOpen ? "" : "section-chevron"} />
+      </button>
+      {isOpen && (
+        <ul className="unplaced-list">
+          {reports.map((report: TrafficLightReport) => (
+            <li key={report.key}>
+              <strong>"{report.locationText || "(vacío)"}"</strong>
+              {!report.place && <span className="muted">Buscando la ubicación (el buscador de direcciones no respondió)</span>}
+              <span className="muted">
+                {new Date(report.reportedAt).toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Montevideo" })} · {report.reason || "Sin motivo"}
+              </span>
+              <a className="text-link" href={report.cellUrl} target="_blank" rel="noreferrer">Editar en la planilla (fila {report.row})</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Sidebar(props: SidebarProps): ReactElement {
   const { settings, updateSettings, busSession } = props;
   const sectionProps = { settings, updateSettings };
@@ -120,10 +155,18 @@ export function Sidebar(props: SidebarProps): ReactElement {
             isChecked={settings.showSensors}
             onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
           />
+          <ToggleRow
+            label="Semáforos (reportes)"
+            meta={settings.showTrafficLights && props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
+            isChecked={settings.showTrafficLights}
+            onChange={(isChecked) => updateSettings({ showTrafficLights: isChecked })}
+          />
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           <div className={`status-line ${statusClass(props.wazeStatus)}`}>Waze: {props.wazeStatus.message}</div>
           <div className={`status-line ${statusClass(props.cameraStatus)}`}>My Maps: {props.cameraStatus.message}</div>
           <div className={`status-line ${statusClass(props.sensorStatus)}`}>Sensores: {props.sensorStatus.message}</div>
+          {settings.showTrafficLights && <div className={`status-line ${statusClass(props.trafficLightStatus)}`}>Semáforos: {props.trafficLightStatus.message}</div>}
+          {settings.showTrafficLights && <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />}
         </FoldingSection>
 
         <FoldingSection sectionKey="waze" title="Zona de Waze" {...sectionProps}>

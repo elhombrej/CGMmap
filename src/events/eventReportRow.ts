@@ -40,11 +40,23 @@ function formatSheetTime(timestamp: number): string {
   return `${shifted.getUTCHours()}:${String(shifted.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-// Degrees (0 = north, 90 = east) -> one of the sheet's four single directions.
+// The sheet's choices for "Tipo de obstrucción" and "Dirección", in the sheet's order. The event popup
+// (src/components/FeaturePopup.tsx) offers them as dropdowns preset from Waze, and "Copiar fila" copies the pick.
+export const OBSTRUCTION_OPTIONS: string[] = ["Corte total", "Media calzada", "Carril", "Dársena de giro", "Tránsito enlentecido", "Intersección", "Dos carriles"];
+export const DIRECTION_OPTIONS: string[] = ["Este", "Oeste", "Norte", "Sur", "Norte y Oeste", "Norte y Este", "Sur y Este", "Sur y Oeste", "Sur y Norte", "Este y Oeste"];
+
+// What the operator picked in the popup; an empty direction means "unknown" and is copied empty.
+export interface ReportChoices {
+  obstruction: string;
+  direction: string;
+}
+
+// Degrees (0 = north, 90 = east) -> one of the sheet's directions, using the diagonal ones ("Norte y Este")
+// for headings between two cardinal points.
 function directionFromHeading(heading: number | null): string {
   if (heading === null) return "";
-  const names: string[] = ["Norte", "Este", "Sur", "Oeste"];
-  return names[Math.round((((heading % 360) + 360) % 360) / 90) % 4];
+  const names: string[] = ["Norte", "Norte y Este", "Este", "Sur y Este", "Sur", "Sur y Oeste", "Oeste", "Norte y Oeste"];
+  return names[Math.round((((heading % 360) + 360) % 360) / 45) % 8];
 }
 
 // Compass bearing from the first to the last point of a line, for the direction a jam runs.
@@ -57,6 +69,13 @@ function bearingOfLine(coordinates: LatitudeLongitude[]): number | null {
   return (Math.atan2(eastward, northward) * 180) / Math.PI;
 }
 
+// The popup's starting values: the obstruction from the kind of report and the direction from Waze's heading
+// (or the direction the jam line runs).
+export function defaultReportChoices(source: ReportSource): ReportChoices {
+  const heading: number | null = source.line ? bearingOfLine(source.line.coordinates) : source.alert?.heading ?? null;
+  return { obstruction: classify(source).obstruction, direction: directionFromHeading(heading) };
+}
+
 // The kind of incident and of obstruction, in the sheet's words.
 function classify(source: ReportSource): { incident: string; obstruction: string } {
   if (source.line) return { incident: "Demora", obstruction: "Tránsito enlentecido" };
@@ -66,9 +85,10 @@ function classify(source: ReportSource): { incident: string; obstruction: string
   return { incident: source.alert?.label ?? "", obstruction: "Carril" };
 }
 
-// Builds the row. `operatorFirstName` fills "Recibe" and "Registra". The street lookup can fail (the service
-// is down): the row is still copied, with Waze's street name and empty corners.
-export async function buildEventReportRow(source: ReportSource, operatorFirstName: string, now: number = Date.now()): Promise<string[]> {
+// Builds the row. `operatorFirstName` fills "Recibe" and "Registra"; `choices` are the popup's dropdowns
+// (without them the Waze-based defaults are used). The street lookup can fail (the service is down): the row
+// is still copied, with Waze's street name and empty corners.
+export async function buildEventReportRow(source: ReportSource, operatorFirstName: string, choices: ReportChoices = defaultReportChoices(source), now: number = Date.now()): Promise<string[]> {
   const point: LatitudeLongitude | undefined = source.line
     ? source.line.coordinates[Math.floor(source.line.coordinates.length / 2)]
     : source.alert?.coordinates ?? source.trackedEvent?.coordinates;
@@ -81,9 +101,8 @@ export async function buildEventReportRow(source: ReportSource, operatorFirstNam
       // Keep Waze's street name.
     }
   }
-  const heading: number | null = source.line ? bearingOfLine(source.line.coordinates) : source.alert?.heading ?? null;
   const startedAt: number = source.line?.publishedAt || source.alert?.publishedAt || source.trackedEvent?.publishedAt || source.trackedEvent?.firstSeenAt || 0;
-  const { incident, obstruction } = classify(source);
+  const { incident } = classify(source);
   return [
     formatSheetDate(now),
     formatSheetTime(now),
@@ -91,8 +110,8 @@ export async function buildEventReportRow(source: ReportSource, operatorFirstNam
     location.crossStreetBefore,
     location.crossStreetAfter,
     incident,
-    obstruction,
-    directionFromHeading(heading),
+    choices.obstruction,
+    choices.direction,
     "", // N. de Rep.
     "", // Comunicado
     "-", // Comentario alfa
