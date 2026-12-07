@@ -67,6 +67,8 @@ interface MapViewProps {
   selection: MapSelection | null;
   selectionCoordinates: LatitudeLongitude | null;
   popupContent: ReactNode;
+  // Drawer style only (no popup): the selected point, ringed on the map and kept in view.
+  highlightCoordinates: LatitudeLongitude | null;
   focusRequest: FocusRequest | null;
   onSelect: (selection: MapSelection | null) => void;
   // A camera pin was clicked: App copies its name (the hover card already shows everything the popup would).
@@ -368,6 +370,24 @@ export function MapView(props: MapViewProps): ReactElement {
       map.closePopup(popup);
     }
   }, [map, props.selection, props.selectionCoordinates]);
+
+  // Drawer style: a ring marks what the drawer describes. The map narrows when the drawer opens, so once
+  // that transition ends the map pans if the point ended up outside the visible area.
+  const highlightKey: string = props.highlightCoordinates?.join(",") ?? "";
+  useEffect(() => {
+    if (!map || !props.highlightCoordinates) return;
+    const coordinates: LatitudeLongitude = props.highlightCoordinates;
+    const ring: L.CircleMarker = L.circleMarker(coordinates, { radius: 22, color: "#38adc2", weight: 3, fill: false, interactive: false }).addTo(map);
+    const timer: number = window.setTimeout(() => {
+      if (!map.getBounds().pad(-0.08).contains(coordinates)) map.panTo(coordinates);
+    }, 900);
+    return () => {
+      window.clearTimeout(timer);
+      ring.remove();
+    };
+    // `highlightKey` stands for the coordinates: polls hand over a new array with the same point.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, highlightKey]);
 
   // React changed the popup content's size (a review arrived, a section opened): let Leaflet re-measure and
   // re-position the popup, without panning (after the first look the operator moves the map freely).

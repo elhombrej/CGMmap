@@ -10,6 +10,8 @@ const TL_SHEET_ID = "1xi3EnM3cn1gVgeW-dErr05r7ayNTgDb7l-jRSnp49-Q";
 const TL_SHEET_GID = "0";
 const TL_DAYS = 7;
 const TL_CACHE_SECONDS = 120;
+const TL_MARKS_PROPERTY = "tl_marks";
+const TL_MAXIMUM_MARKS = 70;
 
 // Column positions in the sheet (A = 0). Column D (phone) is deliberately not read.
 const TL_COLUMNS = { date: 1, time: 2, location: 4, reason: 5, entryType: 6, status: 7, notifiedBy: 8 };
@@ -17,6 +19,39 @@ const TL_COLUMNS = { date: 1, time: 2, location: 4, reason: 5, entryType: 6, sta
 // ?src=semaforos -> { generatedAt, sheetId, sheetGid, reports: [...] }, newest first. `row` is the sheet row
 // number (1-based), so the map can link straight to the cell.
 function handleTrafficLights() {
+  // The marks are added after the cache, so a decision shows on the very next poll.
+  const body = readTrafficLightSheet();
+  return body.slice(0, -1) + ',"marks":' + (PropertiesService.getScriptProperties().getProperty(TL_MARKS_PROPERTY) || "{}") + "}";
+}
+
+// POST {"action":"trafficLightMark", keys, state, userName}: an operator's "solved" / "removed" decision.
+// Kept in one Script Property (limit 9 KB), so only the newest decisions of the days the sheet shows survive.
+function saveTrafficLightMarks(request) {
+  const userName = String(request.userName || "").trim().slice(0, 40);
+  if (["solved", "hidden", "open", "auto"].indexOf(request.state) === -1 || !Array.isArray(request.keys)) return { error: "unknown mark" };
+  const keys = request.keys.slice(0, 50).map((key) => String(key)).filter((key) => /^[\w=-]{1,32}$/.test(key));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const marks = JSON.parse(properties.getProperty(TL_MARKS_PROPERTY) || "{}");
+    const now = Date.now();
+    keys.forEach((key) => { marks[key] = { state: request.state, at: now, by: userName }; });
+    const kept = {};
+    Object.keys(marks)
+      .filter((key) => now - marks[key].at < (TL_DAYS + 1) * 24 * 3600000)
+      .sort((first, second) => marks[second].at - marks[first].at)
+      .slice(0, TL_MAXIMUM_MARKS)
+      .forEach((key) => { kept[key] = marks[key]; });
+    properties.setProperty(TL_MARKS_PROPERTY, JSON.stringify(kept));
+    return { marks: kept };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// The sheet's reports as JSON text, cached for TL_CACHE_SECONDS.
+function readTrafficLightSheet() {
   const cached = readCache("semaforos");
   if (cached) return cached;
   const response = UrlFetchApp.fetch("https://docs.google.com/spreadsheets/d/" + TL_SHEET_ID + "/export?format=csv&gid=" + TL_SHEET_GID, { muteHttpExceptions: true });

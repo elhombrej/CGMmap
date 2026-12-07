@@ -17,7 +17,7 @@
 // "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EventReview, EventViewer, ReviewRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { EventReview, EventViewer, ReviewRequest, CommentRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 import { readCached, writeCached } from "../browserCache";
@@ -37,7 +37,10 @@ export interface SharedState {
   // A new object for every error (count increases), so App shows a toast even when the message repeats.
   lastServerError: ServerError | null;
   sendReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
+  sendComment: (eventIdentifier: string, text: string) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
+  // Asks for the Waze feed now (confirmations change quickly); skipped when one was asked for in the last 20 s.
+  refreshWaze: () => void;
 }
 
 const STATE_POLL_MILLISECONDS: number = 5000;
@@ -154,6 +157,7 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
   // same request stacked on top (each waiting run counts against its limit of simultaneous runs).
   const isStatePollRunningReference = useRef<boolean>(false);
   const isWazePollRunningReference = useRef<boolean>(false);
+  const lastWazePollStartedAtReference = useRef<number>(0);
 
   const pollState = useCallback(async (): Promise<void> => {
     if (isStatePollRunningReference.current) return;
@@ -176,6 +180,7 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
   const pollWaze = useCallback(async (): Promise<void> => {
     if (isWazePollRunningReference.current) return;
     isWazePollRunningReference.current = true;
+    lastWazePollStartedAtReference.current = Date.now();
     try {
       const snapshot: WazeSnapshot = parseWazeFeed(JSON.parse(await fetchApiText("waze", {}, POLL_TIMEOUT_MILLISECONDS)), Date.now());
       setWazeSnapshot(snapshot);
@@ -188,6 +193,13 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
       isWazePollRunningReference.current = false;
     }
   }, []);
+
+  // Opening a Waze report refreshes the feed, so its confirmations ("pulgares") are as new as the backend's
+  // copy (which Apps Script keeps for 55 s). Without it they could be up to two minutes old.
+  const refreshWaze = useCallback((): void => {
+    if (Date.now() - lastWazePollStartedAtReference.current < 20000) return;
+    void pollWaze();
+  }, [pollWaze]);
 
   // Both polls run on their own timers, skip while the tab is hidden, and run at once when it becomes visible.
   useEffect(() => {
@@ -276,7 +288,22 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
       .catch((error: unknown) => forgetView(error));
   }, [applyEvents]);
 
+  // Saves a comment; the answer carries the updated list. Resolves to false (after telling why) when not saved.
+  const sendComment = useCallback(async (eventIdentifier: string, text: string): Promise<boolean> => {
+    const request: CommentRequest = { action: "comment", eventIdentifier, text, userName: userNameReference.current };
+    try {
+      const response: ReviewResponse = await postApiJson<ReviewResponse>(request);
+      if (response.error) reportError(response.error);
+      else if (response.events) applyEvents(response.events, response.serverTime);
+      return !response.error;
+    } catch (error) {
+      reportError("No se pudo guardar el comentario: " + (error instanceof Error ? error.message : String(error)));
+      return false;
+    }
+  }, [applyEvents, reportError]);
+
   return {
+    sendComment,
     connectionState,
     wazeSnapshot,
     trackedEvents,
@@ -284,5 +311,6 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
     lastServerError: serverError,
     sendReview,
     sendView,
+    refreshWaze,
   };
 }

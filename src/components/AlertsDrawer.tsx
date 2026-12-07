@@ -17,6 +17,7 @@ import type { TrackedEvent, EventViewer } from "../../shared/types";
 import type { ConnectionState } from "../hooks/useSharedState";
 import type { UpdateSettings, UserSettings } from "../settings";
 import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
+import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
@@ -43,6 +44,8 @@ interface AlertsDrawerProps {
   // True while the app is looking up the places of new reports (useTrafficLightReports).
   isLookingUpTrafficLightPlaces: boolean;
   onOpenTrafficLight: (report: TrafficLightReport) => void;
+  removedTrafficLightKeys: string[];
+  onMarkTrafficLights: (keys: string[], state: TrafficLightMarkState) => void;
   // Sensors without data right now (the ignored ones are left out).
   downSensors: AcyclicaSensor[];
   onOpenSensor: (sensor: AcyclicaSensor) => void;
@@ -177,7 +180,8 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
               <div className="small muted">Sin reportes abiertos.</div>
             ) : (
               props.trafficLightReports.map((report: TrafficLightReport) => (
-                <button key={report.key} className="event-row" onClick={() => props.onOpenTrafficLight(report)} disabled={!report.place?.coordinates} title={report.place?.coordinates ? "Ver en el mapa" : "Todavía sin ubicar en el mapa"}>
+                <div key={report.key} className="removable-row">
+                <button className="event-row" onClick={() => props.onOpenTrafficLight(report)} disabled={!report.place?.coordinates} title={report.place?.coordinates ? "Ver en el mapa" : "Todavía sin ubicar en el mapa"}>
                   <span className="event-badge" style={{ ["--pin-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
                     <Icon name="traffic-light" size={16} strokeWidth={2} />
                   </span>
@@ -188,12 +192,22 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
                     </div>
                     <div className="event-tags">
                       <span className={`tag ${report.statusKind === "new" ? "is-pending" : ""}`}>{report.status || "Sin gestión"}</span>
+                      {report.solvedNote && <span className="tag">{report.solvedNote}</span>}
                       {!report.place?.coordinates && <span className="tag">{report.place ? "Sin ubicar" : props.isLookingUpTrafficLightPlaces ? "Buscando ubicación" : "Servicio de direcciones sin respuesta"}</span>}
                       {report.place?.confidence === "doubtful" && <span className="tag">Ubicación dudosa</span>}
                     </div>
                   </div>
                 </button>
+                <button className="icon-button" onClick={() => props.onMarkTrafficLights([report.key], "hidden")} title="Quitar este aviso (la planilla no cambia)" aria-label="Quitar este aviso">
+                  <Icon name="x" size={14} />
+                </button>
+                </div>
               ))
+            )}
+            {props.removedTrafficLightKeys.length > 0 && (
+              <button className="text-link" onClick={() => props.onMarkTrafficLights(props.removedTrafficLightKeys, "auto")}>
+                Mostrar quitados ({props.removedTrafficLightKeys.length})
+              </button>
             )}
           </section>
         )}

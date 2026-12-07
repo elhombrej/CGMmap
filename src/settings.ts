@@ -42,9 +42,18 @@ export interface UserSettings {
   seenEventIdentifiers: string[];
   // Set once the "Papel" base map was introduced to this browser (see loadSettings).
   hasSeenPaperMap: boolean;
+  // Set once the traffic-light layer was switched on by default in this browser (see loadSettings).
+  hasSeenTrafficLightLayer: boolean;
+  // Where the details of a clicked map item show: the side drawer (default) or a floating popup on the map.
+  detailStyle: "drawer" | "popup";
+  // Set once this browser's sidebar sections were folded to the default of only "Capas" open.
+  hasFoldedSections: boolean;
 }
 
 const STORAGE_KEY: string = "cgm-map-settings-v2";
+
+// Only "Capas" starts open.
+const DEFAULT_COLLAPSED_SECTIONS: string[] = ["waze", "tools", "view"];
 
 const DEFAULT_SETTINGS: UserSettings = {
   userName: "",
@@ -65,7 +74,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   staleAfterHours: 12,
   showSensors: false,
   showTrafficLights: true,
-  collapsedSections: [],
+  collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
   watchAccidents: true,
   watchStopped: true,
   autoLoadCameraBuses: true,
@@ -73,6 +82,9 @@ const DEFAULT_SETTINGS: UserSettings = {
   browserNotifications: false,
   seenEventIdentifiers: [],
   hasSeenPaperMap: true,
+  hasSeenTrafficLightLayer: true,
+  detailStyle: "drawer",
+  hasFoldedSections: true,
 };
 
 // Reads the saved settings, falling back to defaults when storage is empty, blocked or corrupt.
@@ -83,7 +95,10 @@ function loadSettings(): UserSettings {
       // Browsers saved before the "Papel" map existed carry the old default; move them to the new one
       // once. Anyone who picks OpenStreetMap again afterwards keeps it, because the flag is then saved.
       if (!saved.hasSeenPaperMap) saved.baseMapName = saved.baseMapName === "OpenStreetMap" ? "Papel" : saved.baseMapName;
-      return { ...DEFAULT_SETTINGS, ...saved, hasSeenPaperMap: true };
+      // The same one-time move for the traffic-light layer, which is now on by default.
+      if (!saved.hasSeenTrafficLightLayer) saved.showTrafficLights = true;
+      if (!saved.hasFoldedSections) saved.collapsedSections = DEFAULT_COLLAPSED_SECTIONS;
+      return { ...DEFAULT_SETTINGS, ...saved, hasSeenPaperMap: true, hasSeenTrafficLightLayer: true, hasFoldedSections: true };
     }
   } catch {
     // Private window or blocked storage: use defaults.

@@ -63,6 +63,7 @@ export class EventTracker {
           endedAt: null,
           review: previous?.review ?? null,
           viewers: previous?.viewers ?? [],
+          comments: previous?.comments ?? [],
         };
         if (!previous && !isSeedingRun) newEventIdentifiers.push(alert.identifier);
         this.store(trackedEvent);
@@ -96,6 +97,13 @@ export class EventTracker {
     if (!viewers.some((viewer: EventViewer) => viewer.userName === userName)) {
       this.store({ ...trackedEvent, viewers: [...viewers, { userName, viewedAt: Date.now() }] }, trackedEvent.lastSeenAt);
     }
+    return this.listEvents();
+  }
+
+  addComment(eventIdentifier: string, userName: string, text: string): TrackedEvent[] | null {
+    const trackedEvent: TrackedEvent | undefined = this.cache.get<TrackedEvent>(EVENT_KEY_PREFIX + eventIdentifier);
+    if (!trackedEvent) return null;
+    this.store({ ...trackedEvent, comments: [...(trackedEvent.comments ?? []), { userName, text, createdAt: Date.now() }].slice(-15) }, trackedEvent.lastSeenAt);
     return this.listEvents();
   }
 

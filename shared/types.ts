@@ -70,6 +70,13 @@ export interface EventViewer {
   viewedAt: number;
 }
 
+// A note an operator left on an event.
+export interface EventComment {
+  userName: string;
+  text: string;
+  createdAt: number;
+}
+
 // An accident or stopped vehicle that the backend keeps for 24 hours
 // after it was last seen in the feed. This is both the "active" list and the shared history.
 export interface TrackedEvent {
@@ -90,6 +97,7 @@ export interface TrackedEvent {
   review: EventReview | null;
   // Optional because events stored before this field existed do not have it.
   viewers?: EventViewer[];
+  comments?: EventComment[];
 }
 
 // Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.
@@ -113,6 +121,13 @@ export interface ReviewRequest {
 export interface ViewRequest {
   action: "view";
   eventIdentifier: string;
+  userName: string;
+}
+
+export interface CommentRequest {
+  action: "comment";
+  eventIdentifier: string;
+  text: string;
   userName: string;
 }
 

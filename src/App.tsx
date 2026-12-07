@@ -34,6 +34,7 @@ import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
+import type { TrafficLightMarkState } from "./trafficLights/resolution";
 import { TRAFFIC_LIGHT_COLORS } from "./map/mapLayers";
 import { isConnectorInstalled } from "./connector/extensionConnector";
 import type { WazeSnapshot } from "../shared/types";
@@ -204,7 +205,7 @@ export function App(): ReactElement {
     }
   }, [showToast]);
   // Always polled: the "Semáforos" switch only hides the map layer, notices and the alerts drawer keep working.
-  const trafficLights = useTrafficLightReports(true, handleNewTrafficLightReports);
+  const trafficLights = useTrafficLightReports(true, settings.userName, handleNewTrafficLightReports);
 
   const sharedState = useSharedState(settings.userName, handleNewEvents);
   // Pulled out so callbacks depend on the stable function, not on the state object that changes every render.
@@ -332,6 +333,15 @@ export function App(): ReactElement {
     sendReview(eventIdentifier, status);
   }, [sendReview]);
 
+  const sendComment = sharedState.sendComment;
+  const handleComment = useCallback(async (eventIdentifier: string, text: string): Promise<boolean> => {
+    if (!settingsReference.current.userName) {
+      setIsNameDialogOpen(true);
+      return false;
+    }
+    return sendComment(eventIdentifier, text);
+  }, [sendComment]);
+
   // Opening an accident or stopped vehicle (on the map, in the drawer or from a toast) tells everyone this
   // user looked at it: useSharedState adds the name to the event's viewers once, and the pin gets a light
   // blue ring until someone marks it "Visto" or "No ubicable". It waits for the event to be in the shared
@@ -342,6 +352,12 @@ export function App(): ReactElement {
   useEffect(() => {
     if (selectedTrackedEventIdentifier && settings.userName) sendView(selectedTrackedEventIdentifier);
   }, [selectedTrackedEventIdentifier, settings.userName, sendView]);
+
+  // Opening any Waze report asks for a fresh feed, so its confirmation count is current.
+  const refreshWaze = sharedState.refreshWaze;
+  useEffect(() => {
+    if (selection && (selection.kind === "alert" || selection.kind === "event")) refreshWaze();
+  }, [selection?.kind, selection?.identifier, refreshWaze]);
 
   const isOnline: boolean = sharedState.connectionState === "online";
 
@@ -453,6 +469,15 @@ export function App(): ReactElement {
     return closest;
   }, [selectedCoordinatesForWork, viaPublica.works]);
 
+  // Operator decisions on traffic-light reports (popup and alerts drawer). Removing closes the corner's popup.
+  const { markReports } = trafficLights;
+  const markTrafficLights = useCallback((keys: string[], markState: TrafficLightMarkState): void => {
+    if (markState === "hidden") setSelection((previous) => (previous?.kind === "trafficLight" ? null : previous));
+    void markReports(keys, markState).then((isShared: boolean) => {
+      if (!isShared) notify("Guardado solo en este navegador: no se pudo compartir.", false);
+    });
+  }, [markReports, notify]);
+
   // The React content of the single map popup, rendered by MapView through a portal.
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
@@ -463,10 +488,12 @@ export function App(): ReactElement {
           trackedEvent={eventsByIdentifier.get(selection.identifier)}
           isOnline={isOnline}
           onReview={handleReview}
+          onComment={handleComment}
           operatorFirstName={operatorFirstName}
           onNotify={notify}
           nearbyWork={selectedNearbyWork}
           onOpenWork={openWork}
+          wazeFetchedAt={wazeSnapshot?.fetchedAt ?? null}
           autoLoadBuses={settings.autoLoadCameraBuses}
           onChangeAutoLoadBuses={changeAutoLoadCameraBuses}
         />
@@ -474,13 +501,13 @@ export function App(): ReactElement {
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} />;
-    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} />;
+    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, settings.autoLoadCameraBuses, changeAutoLoadCameraBuses, trafficLightGroupsByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, settings.autoLoadCameraBuses, changeAutoLoadCameraBuses, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -555,7 +582,9 @@ export function App(): ReactElement {
     : { message: isOnline ? "Cargando…" : "esperando al servidor", isError: sharedState.connectionState === "offline" };
 
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
-  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isTravelTimesOpen ? "drawer-wide" : ""].join(" ");
+  const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
+  const isDetailOpen: boolean = isDetailDrawerStyle && Boolean(selection && selectionCoordinates);
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isTravelTimesOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
 
   return (
     <div className={shellClasses}>
@@ -590,14 +619,28 @@ export function App(): ReactElement {
         showWaze={settings.showWaze}
         baseMapName={settings.baseMapName}
         initialView={settings.mapView}
-        selection={selection}
+        selection={isDetailDrawerStyle ? null : selection}
         selectionCoordinates={selectionCoordinates}
-        popupContent={popupContent}
+        popupContent={isDetailDrawerStyle ? null : popupContent}
+        highlightCoordinates={isDetailOpen ? selectionCoordinates : null}
         focusRequest={focusRequest}
         onSelect={setSelection}
         onViewChange={persistMapView}
         onMapReady={setMap}
       />
+
+      <aside className={`side-panel right detail-panel ${isDetailOpen ? "" : "is-hidden"}`} aria-label="Detalle" aria-hidden={!isDetailOpen}>
+        <header className="detail-header">
+          <span className="eyebrow grow">Detalle</span>
+          <button className="icon-button" onClick={() => setSelection(null)} title="Cerrar detalle" aria-label="Cerrar detalle">
+            <Icon name="x" size={18} />
+          </button>
+        </header>
+        {/* Keyed by the selection, so another item starts scrolled to the top. */}
+        <div key={selection ? `${selection.kind}:${selection.identifier}` : ""} className="panel-scroll">
+          {isDetailDrawerStyle ? popupContent : null}
+        </div>
+      </aside>
 
       <Sidebar
         isOpen={isSidebarOpen}
@@ -637,6 +680,8 @@ export function App(): ReactElement {
         trafficLightReports={trafficLights.recentOpenReports}
         isLookingUpTrafficLightPlaces={trafficLights.isLookingUpPlaces}
         onOpenTrafficLight={openTrafficLight}
+        removedTrafficLightKeys={trafficLights.removedKeys}
+        onMarkTrafficLights={markTrafficLights}
         downSensors={downSensors}
         onOpenSensor={openSensor}
       />

@@ -7,7 +7,7 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement } from "react";
-import type { EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { EventComment, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -17,6 +17,7 @@ import { describeLocation, type StreetLocation } from "../geocoding/streetLookup
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
+import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 
@@ -255,7 +256,52 @@ export interface NearbyWork {
   distanceMeters: number;
 }
 
+interface CommentsSectionProps {
+  trackedEvent: TrackedEvent;
+  isOnline: boolean;
+  // Resolves to false when the comment was not saved, so the typed text is kept for another try.
+  onComment: (eventIdentifier: string, text: string) => Promise<boolean>;
+}
+
+// Notes the operators leave on an accident or stopped vehicle. Everyone sees them; they live as long as the event.
+function CommentsSection({ trackedEvent, isOnline, onComment }: CommentsSectionProps): ReactElement {
+  const [draft, setDraft] = useState<string>("");
+  const [isSending, setIsSending] = useState<boolean>(false);
+  const send = async (): Promise<void> => {
+    if (!draft.trim() || isSending) return;
+    setIsSending(true);
+    if (await onComment(trackedEvent.identifier, draft.trim())) setDraft("");
+    setIsSending(false);
+  };
+  return (
+    <div className="comments">
+      <div className="viewers-label">Comentarios</div>
+      {(trackedEvent.comments ?? []).map((comment: EventComment) => (
+        <div key={`${comment.createdAt}-${comment.userName}`} className="comment">
+          <span className="small muted">
+            <strong>{comment.userName}</strong> · {formatClockTime(comment.createdAt)}
+          </span>
+          <span>{comment.text}</span>
+        </div>
+      ))}
+      <form
+        className="comment-form"
+        onSubmit={(submitEvent) => {
+          submitEvent.preventDefault();
+          void send();
+        }}
+      >
+        <input value={draft} maxLength={200} placeholder="Escribir un comentario" aria-label="Escribir un comentario" onChange={(changeEvent) => setDraft(changeEvent.target.value)} />
+        <button type="submit" className="text-link" disabled={!isOnline || isSending || !draft.trim()}>
+          {isSending ? "Enviando…" : "Enviar"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
 interface AlertPopupProps {
+  onComment: (eventIdentifier: string, text: string) => Promise<boolean>;
   alert: WazeAlertFeature | undefined;
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
@@ -266,6 +312,8 @@ interface AlertPopupProps {
   nearbyWork?: NearbyWork | null;
   onOpenWork?: (work: ViaPublicaWork) => void;
   // The "Buses con cámara cerca" checkbox: its state and its change handler, kept in the settings by App.
+  // When the Waze feed behind this report was last fetched, so the confirmation count shows how recent it is.
+  wazeFetchedAt?: number | null;
   autoLoadBuses?: boolean;
   onChangeAutoLoadBuses?: (isOn: boolean) => void;
 }
@@ -298,7 +346,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, autoLoadBuses = false, onChangeAutoLoadBuses }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, autoLoadBuses = false, onChangeAutoLoadBuses }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const location: StreetLocation = useStreetLocation(source?.coordinates, source?.street ?? "");
   const [choices, changeChoices] = useReportChoices({ alert, trackedEvent }, source?.identifier ?? "");
@@ -325,15 +373,20 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
         ]}
       />
       <ReportChoicesFields choices={choices} onChange={changeChoices} />
+      {/* The feed sends "nThumbsUp" as 0 for every report, so Waze's "confidence" (its score from other drivers'
+          reactions) is what tells whether anyone backed the report. A real count shows if Waze ever sends one. */}
       {alert && (
-        <div className="thumbs-line" title="Conductores que confirmaron el reporte en Waze">
-          <Icon name="thumbs-up" size={14} /> {alert.thumbsUpCount} {alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"} en Waze
+        <div className="thumbs-line" title="Puntaje de Waze según las reacciones de otros conductores">
+          <Icon name="thumbs-up" size={14} /> Apoyo de conductores: {alert.confidence}/10
+          {alert.thumbsUpCount > 0 ? ` · ${alert.thumbsUpCount} ${alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : ""}
+          {wazeFetchedAt ? <span className="muted"> · actualizado {formatTimeAgo(wazeFetchedAt)}</span> : null}
         </div>
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
       {isPriority && onChangeAutoLoadBuses && <AutoLoadBusesCheckbox isChecked={autoLoadBuses} onChange={onChangeAutoLoadBuses} />}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
+      {isPriority && trackedEvent && <CommentsSection key={trackedEvent.identifier} trackedEvent={trackedEvent} isOnline={isOnline} onComment={onComment} />}
       <div className="popup-actions">
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
       </div>
@@ -486,8 +539,11 @@ function formatShortDateTime(timestamp: number): string {
 // The title is the official corner the typed text was matched to; when the match is doubtful a warning shows
 // what the sheet says, so the operator can judge. Every report links to its "Ubicación" cell in the sheet,
 // to correct the place by hand (the map picks the change up on its next poll).
-export function TrafficLightPopup({ group }: { group: TrafficLightGroup | undefined }): ReactElement | null {
+// The buttons at the bottom record a decision for everyone without writing to the sheet (App's markTrafficLights).
+export function TrafficLightPopup({ group, onMark }: { group: TrafficLightGroup | undefined; onMark: (keys: string[], state: TrafficLightMarkState) => void }): ReactElement | null {
   if (!group) return null;
+  const openKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.statusKind !== "resolved").map((report) => report.key);
+  const solvedHereKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.solvedNote).map((report) => report.key);
   const newest: TrafficLightReport = group.reports[0];
   const typedTexts: string[] = [...new Set(group.reports.map((report: TrafficLightReport) => report.locationText))];
   return (
@@ -502,7 +558,7 @@ export function TrafficLightPopup({ group }: { group: TrafficLightGroup | undefi
       <DetailTable
         rows={[
           ["Motivo", newest.reason || "Sin motivo"],
-          ["Estado", newest.status || "Sin gestión"],
+          ["Estado", newest.solvedNote || newest.status || "Sin gestión"],
           ["Notificado por", newest.notifiedBy],
           ["Último reporte", `${formatShortDateTime(newest.reportedAt)} · ${formatTimeAgo(newest.reportedAt)}`],
           ["Reportes", group.reports.length > 1 ? `${group.reports.length} en los últimos 7 días` : ""],
@@ -522,10 +578,27 @@ export function TrafficLightPopup({ group }: { group: TrafficLightGroup | undefi
             </span>
             <span className="small muted">
               "{report.locationText}"{report.status ? ` · ${report.status}` : ""}
+              {report.solvedNote ? ` · ${report.solvedNote} (planilla sin actualizar)` : ""}
             </span>
           </li>
         ))}
       </ul>
+      <div className="popup-actions">
+        {openKeys.length > 0 ? (
+          <button className="text-link" onClick={() => onMark(openKeys, "solved")}>
+            Marcar solucionado
+          </button>
+        ) : (
+          solvedHereKeys.length > 0 && (
+            <button className="text-link" onClick={() => onMark(solvedHereKeys, "open")}>
+              Reabrir
+            </button>
+          )
+        )}
+        <button className="text-link" onClick={() => onMark(group.reports.map((report: TrafficLightReport) => report.key), "hidden")}>
+          Quitar del mapa
+        </button>
+      </div>
     </div>
   );
 }

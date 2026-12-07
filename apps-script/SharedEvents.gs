@@ -34,15 +34,18 @@ function handleSharedState(event) {
 }
 
 // POST {"action":"review", ...} stores a "Visto" / "No ubicable" decision.
+// POST {"action":"comment", text} adds an operator note to the event.
 // POST {"action":"view", ...} records that someone opened the event's popup (light blue ring on the map,
 // and the "Abierto por" list in the popup). Each name is kept once, with the time it first opened the event.
 // The page sends both as text/plain so the browser makes no CORS preflight.
 const MAXIMUM_VIEWERS_PER_EVENT = 30;
+const MAXIMUM_COMMENTS_PER_EVENT = 15;
 
 function doPost(event) {
   try {
     const request = JSON.parse((event.postData && event.postData.contents) || "{}");
-    if (request.action !== "review" && request.action !== "view") return jsonOutput({ error: "unknown action" });
+    if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
+    if (request.action !== "review" && request.action !== "view" && request.action !== "comment") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);
     if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });
     const status = request.status === "confirmed" || request.status === "not_found" ? request.status : null;
@@ -57,6 +60,11 @@ function doPost(event) {
         const alreadyViewed = viewers.some((viewer) => viewer.userName === reviewerName);
         if (alreadyViewed || viewers.length >= MAXIMUM_VIEWERS_PER_EVENT) return jsonOutput({ events: events, serverTime: Date.now() });
         target.viewers = viewers.concat([{ userName: reviewerName, viewedAt: Date.now() }]);
+      } else if (request.action === "comment") {
+        const text = String(request.text || "").trim().slice(0, 200);
+        if (!text) return jsonOutput({ error: "El comentario está vacío." });
+        // Only the newest are kept: one Script Property holds at most 9 KB per event.
+        target.comments = (target.comments || []).concat([{ userName: reviewerName, text: text, createdAt: Date.now() }]).slice(-MAXIMUM_COMMENTS_PER_EVENT);
       } else {
         target.review = status ? { status: status, reviewerName: reviewerName, reviewedAt: Date.now() } : null;
       }
@@ -111,7 +119,8 @@ function refreshSharedEventsIfStale() {
         publishedAt: Number(alert.pubMillis) || 0,
         firstSeenAt: previous ? previous.firstSeenAt : now, lastSeenAt: now,
         isActive: true, endedAt: null, review: previous ? previous.review : null,
-        viewers: previous ? previous.viewers || [] : []
+        viewers: previous ? previous.viewers || [] : [],
+        comments: previous ? previous.comments || [] : []
       };
       if (previous) Object.assign(previous, updated); else { events.push(updated); byIdentifier[identifier] = updated; }
       changed.push(byIdentifier[identifier]);

@@ -132,6 +132,12 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <ToggleRow label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} />
           <ToggleRow label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} />
           <ToggleRow
+            label="Semáforos (reportes)"
+            meta={props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
+            isChecked={settings.showTrafficLights}
+            onChange={(isChecked) => updateSettings({ showTrafficLights: isChecked })}
+          />
+          <ToggleRow
             label="Buses con cámara"
             meta={busSession.secondsLeft && busSession.showCameraBuses ? `${busSession.cameraCount} · ${busSession.secondsLeft} s` : ""}
             isChecked={busSession.showCameraBuses}
@@ -154,12 +160,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
             meta={props.sensorDownCount ? `${props.sensorDownCount} caído${props.sensorDownCount === 1 ? "" : "s"}` : ""}
             isChecked={settings.showSensors}
             onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
-          />
-          <ToggleRow
-            label="Semáforos (reportes)"
-            meta={props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
-            isChecked={settings.showTrafficLights}
-            onChange={(isChecked) => updateSettings({ showTrafficLights: isChecked })}
           />
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           <div className={`status-line ${statusClass(props.wazeStatus)}`}>Waze: {props.wazeStatus.message}</div>
@@ -221,6 +221,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
 
         <FoldingSection sectionKey="view" title="Vista" {...sectionProps}>
           <ToggleRow label="Modo oscuro" isChecked={settings.isDarkMode} onChange={(isChecked) => updateSettings({ isDarkMode: isChecked })} />
+          <ToggleRow label="Detalle en ventana flotante" isChecked={settings.detailStyle === "popup"} onChange={(isChecked) => updateSettings({ detailStyle: isChecked ? "popup" : "drawer" })} />
           <label className="field-label" htmlFor="base-map-select" style={{ marginTop: 12 }}>Mapa base</label>
           <select id="base-map-select" className="select-input" value={BASE_MAPS[settings.baseMapName] ? settings.baseMapName : DEFAULT_BASE_MAP} onChange={(changeEvent) => updateSettings({ baseMapName: changeEvent.target.value })}>
             {Object.keys(BASE_MAPS).map((baseMapName: string) => (

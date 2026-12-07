@@ -16,7 +16,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { resolve } from "node:path";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
-import type { ReviewRequest, ReviewResponse, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import type { ReviewRequest, ReviewResponse, CommentRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { SharedCache } from "./sharedCache.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
 
@@ -150,19 +150,23 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
 async function handlePost(request: IncomingMessage, response: ServerResponse): Promise<void> {
   let rawBody: string = "";
   for await (const chunk of request) rawBody += chunk;
-  let reviewRequest: ReviewRequest | ViewRequest;
+  let reviewRequest: ReviewRequest | ViewRequest | CommentRequest;
   try {
-    reviewRequest = JSON.parse(rawBody) as ReviewRequest | ViewRequest;
+    reviewRequest = JSON.parse(rawBody) as ReviewRequest | ViewRequest | CommentRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);
   }
-  if (reviewRequest.action !== "review" && reviewRequest.action !== "view") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
+  if (reviewRequest.action !== "review" && reviewRequest.action !== "view" && reviewRequest.action !== "comment") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
   const reviewerName: string = String(reviewRequest.userName || "").trim().slice(0, 40);
   if (!reviewerName) return sendJson(response, { error: "Ingresá tu nombre antes de marcar un evento." } satisfies ReviewResponse);
   const eventIdentifier: string = String(reviewRequest.eventIdentifier);
   let events: TrackedEvent[] | null;
   if (reviewRequest.action === "view") {
     events = eventTracker.addViewer(eventIdentifier, reviewerName);
+  } else if (reviewRequest.action === "comment") {
+    const text: string = String(reviewRequest.text || "").trim().slice(0, 200);
+    if (!text) return sendJson(response, { error: "El comentario está vacío." } satisfies ReviewResponse);
+    events = eventTracker.addComment(eventIdentifier, reviewerName, text);
   } else {
     const status = reviewRequest.status === "confirmed" || reviewRequest.status === "not_found" ? reviewRequest.status : null;
     events = eventTracker.setReview(eventIdentifier, status, reviewerName);

@@ -301,6 +301,10 @@ button, input, select { font: inherit; color: inherit; }
 .event-row.is-unread::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--adg-teal); }
 .event-row.is-ended { opacity: .72; }
 .event-row .grow { flex: 1; min-width: 0; }
+/* A row with its own remove button beside it (traffic-light notices). */
+.removable-row { display: flex; align-items: flex-start; }
+.removable-row .event-row { flex: 1; min-width: 0; }
+.removable-row .icon-button { flex: none; margin-top: 8px; }
 .event-title { font-weight: 500; line-height: 1.3; }
 .event-meta { font-size: 12px; color: var(--adg-muted-fg); margin-top: 2px; }
 .event-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -421,6 +425,26 @@ button, input, select { font: inherit; color: inherit; }
 .side-panel.right.travel-panel { width: var(--wide-drawer-width); }
 .app-shell:not(.has-sidebar) { --wide-drawer-width: min(1040px, calc(100vw - 160px)); }
 
+/* ---------- Detail drawer: what a popup would say, beside the right drawer when one is open ---------- */
+:root { --detail-width: 360px; }
+.side-panel.right.detail-panel { width: var(--detail-width); z-index: 999; font-size: 13px; line-height: 1.5; transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear 0s; }
+.side-panel.right.detail-panel.is-hidden { transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear .5s; }
+.app-shell.has-drawer .detail-panel.side-panel.right { right: var(--drawer-width); }
+.app-shell.has-drawer.drawer-wide .detail-panel.side-panel.right { right: var(--wide-drawer-width); }
+.detail-header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--adg-border); }
+.detail-header .grow { flex: 1; }
+.app-shell.has-detail .map-canvas { right: var(--detail-width); }
+.app-shell.has-detail.has-drawer .map-canvas { right: calc(var(--drawer-width) + var(--detail-width)); }
+.app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--detail-width)); }
+
+/* Operator comments on an event. */
+.comments { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.comment { display: flex; flex-direction: column; padding: 6px 10px; background: var(--adg-muted); overflow-wrap: anywhere; }
+.comment-form { display: flex; align-items: center; gap: 12px; }
+.comment-form input { flex: 1; min-width: 0; padding: 6px 0; border: 0; border-bottom: 1px solid var(--adg-border); background: transparent; color: inherit; font: inherit; }
+.comment-form input:focus { border-bottom-color: var(--adg-teal); }
+.comment-form .text-link:disabled { opacity: .4; cursor: default; }
+
 /* Popup content */
 .popup { padding: 16px 18px 14px; }
 .popup-head { display: flex; align-items: center; gap: 12px; padding-right: 18px; }
@@ -532,6 +556,9 @@ button, input, select { font: inherit; color: inherit; }
   .app-shell.has-sidebar .map-canvas, .app-shell.has-drawer .map-canvas { left: 0; right: 0; }
   .app-shell.has-drawer.drawer-wide .map-canvas { right: 0; }
   .side-panel.right.travel-panel { width: 100%; height: 75%; }
+  /* The detail sheet covers the other sheet; closing it brings that one back. */
+  .app-shell .side-panel.right.detail-panel { right: 0; width: 100%; z-index: 1001; }
+  .app-shell.has-detail .map-canvas, .app-shell.has-detail.has-drawer .map-canvas, .app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: 0; }
   /* The bar keeps the toggle, the search and the bell; the title and the name text step aside. */
   .top-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 6px; }
   .top-bar-title, .top-bar-user-name { display: none; }
