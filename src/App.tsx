@@ -500,8 +500,8 @@ export function App(): ReactElement {
       );
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} />;
-    if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} />;
-    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} />;
+    if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} />;
+    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;

@@ -437,6 +437,14 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell.has-detail.has-drawer .map-canvas { right: calc(var(--drawer-width) + var(--detail-width)); }
 .app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--detail-width)); }
 
+/* "Publicar en X": one button, with a list of post types when there are several. */
+.post-menu { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; }
+.post-menu > .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.post-menu-list { display: flex; flex-direction: column; border: 1px solid var(--adg-border); background: var(--adg-card); }
+.post-menu-item { border: 0; background: none; padding: 9px 12px; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.post-menu-item + .post-menu-item { border-top: 1px solid var(--adg-border); }
+.post-menu-item:hover { background: var(--adg-muted); color: var(--adg-teal-ink); }
+
 /* Operator comments on an event. */
 .comments { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .comment { display: flex; flex-direction: column; padding: 6px 10px; background: var(--adg-muted); overflow-wrap: anywhere; }

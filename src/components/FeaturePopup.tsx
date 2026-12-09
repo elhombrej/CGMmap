@@ -17,6 +17,8 @@ import { describeLocation, type StreetLocation } from "../geocoding/streetLookup
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
+import { buildIncidentText } from "../events/incidentText";
+import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
@@ -389,6 +391,23 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
       {isPriority && trackedEvent && <CommentsSection key={trackedEvent.identifier} trackedEvent={trackedEvent} isOnline={isOnline} onComment={onComment} />}
       <div className="popup-actions">
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+        <CopyInfoButton
+          onNotify={onNotify}
+          text={buildIncidentText({
+            incident: (alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? "Siniestro" : (alert?.priorityKind ?? trackedEvent?.kind) === "stopped" ? "Vehículo detenido" : describeEvent(source),
+            street: location.streetName || source.street,
+            cornerStreet: location.crossStreetBefore ?? "",
+            farStreet: location.crossStreetAfter ?? "",
+            direction: choices.direction,
+          })}
+        />
+        {(alert?.priorityKind ?? trackedEvent?.kind) && (
+          <PostButtons
+            presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
+            values={{ place: [location.streetName || source.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction }}
+            onNotify={onNotify}
+          />
+        )}
       </div>
     </div>
   );
@@ -396,7 +415,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
 
 // A street work or closure from "Actividad en vía pública" (src/viaPublica/viaPublica.ts): where, how
 // much of the street, when, why, who to call, and the permit's full text. Phone numbers are tel: links.
-export function WorkPopup({ work }: { work: ViaPublicaWork | undefined }): ReactElement | null {
+export function WorkPopup({ work, onNotify }: { work: ViaPublicaWork | undefined; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement | null {
   if (!work) return null;
   return (
     <div className="popup">
@@ -421,6 +440,10 @@ export function WorkPopup({ work }: { work: ViaPublicaWork | undefined }): React
         </div>
       )}
       {work.description && <div className="popup-html work-description">{work.description}</div>}
+      <div className="popup-actions">
+        <CopyInfoButton onNotify={onNotify} text={`${work.kindLabel || "Obras"} por ${work.streets}.`} />
+        <PostButtons presets={CLOSED_STREET_PRESETS} values={{ place: work.streets, obstruction: "", direction: "" }} onNotify={onNotify} />
+      </div>
     </div>
   );
 }
@@ -447,6 +470,11 @@ export function LinePopup({ line, operatorFirstName, onNotify }: LinePopupProps)
           <ReportChoicesFields choices={choices} onChange={changeChoices} />
           <div className="popup-actions">
             <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+            <PostButtons
+              presets={SLOW_TRAFFIC_PRESETS}
+              values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction }}
+              onNotify={onNotify}
+            />
           </div>
         </>
       )}
@@ -527,6 +555,50 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
   );
 }
 
+// "Publicar en X": a single button. With one preset it publishes at once; with several it opens a short list of
+// them to pick from. Publishing opens the post with its text and copies its picture, to paste into it.
+function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values: PostValues; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
+  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const publish = (preset: XPreset): void => {
+    setIsOpen(false);
+    void publishOnX(preset, values).then((hasImage: boolean) =>
+      onNotify(hasImage ? "Imagen copiada: pegala en el post de X (Cmd/Ctrl+V)" : "No se pudo copiar la imagen: adjuntala a mano", hasImage),
+    );
+  };
+  const hasChoices: boolean = presets.length > 1;
+  return (
+    <div className="post-menu">
+      <button className="button" aria-expanded={hasChoices ? isOpen : undefined} onClick={() => (hasChoices ? setIsOpen(!isOpen) : publish(presets[0]))} title={hasChoices ? "Elegir el tipo de post" : presets[0].label}>
+        <Icon name="send" size={16} /> Publicar en X{hasChoices && <Icon name="chevron-down" size={14} />}
+      </button>
+      {hasChoices && isOpen && (
+        <div className="post-menu-list" role="menu">
+          {presets.map((preset: XPreset) => (
+            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)}>
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// "Copiar información": the incident as one formal sentence (src/events/incidentText.ts).
+function CopyInfoButton({ text, onNotify }: { text: string; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
+  return (
+    <button
+      className="button"
+      onClick={async () => {
+        const isCopied: boolean = await copyPlainText(text);
+        onNotify(isCopied ? `Copiado: ${text}` : "No se pudo copiar", isCopied);
+      }}
+    >
+      <Icon name="copy" size={16} /> Copiar información
+    </button>
+  );
+}
+
 // The three states of a traffic-light report, in Spanish.
 export const TRAFFIC_LIGHT_STATUS_LABELS: Record<TrafficLightStatusKind, string> = { new: "Nuevo", in_progress: "En gestión", resolved: "Solucionado" };
 
@@ -540,7 +612,7 @@ function formatShortDateTime(timestamp: number): string {
 // what the sheet says, so the operator can judge. Every report links to its "Ubicación" cell in the sheet,
 // to correct the place by hand (the map picks the change up on its next poll).
 // The buttons at the bottom record a decision for everyone without writing to the sheet (App's markTrafficLights).
-export function TrafficLightPopup({ group, onMark }: { group: TrafficLightGroup | undefined; onMark: (keys: string[], state: TrafficLightMarkState) => void }): ReactElement | null {
+export function TrafficLightPopup({ group, onMark, onNotify }: { group: TrafficLightGroup | undefined; onMark: (keys: string[], state: TrafficLightMarkState) => void; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement | null {
   if (!group) return null;
   const openKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.statusKind !== "resolved").map((report) => report.key);
   const solvedHereKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.solvedNote).map((report) => report.key);
@@ -584,6 +656,7 @@ export function TrafficLightPopup({ group, onMark }: { group: TrafficLightGroup 
         ))}
       </ul>
       <div className="popup-actions">
+        <PostButtons presets={TRAFFIC_LIGHT_PRESETS} values={{ place: group.place.label || newest.locationText, obstruction: "", direction: "" }} onNotify={onNotify} />
         {openKeys.length > 0 ? (
           <button className="text-link" onClick={() => onMark(openKeys, "solved")}>
             Marcar solucionado
