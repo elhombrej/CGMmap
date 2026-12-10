@@ -19,6 +19,7 @@ import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { readCached, writeCached } from "./browserCache";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
+import { isWorkInForce } from "./viaPublica/workSchedule";
 import { AlertPopup, CameraPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
@@ -477,7 +478,9 @@ export function App(): ReactElement {
   const selectedNearbyWork: NearbyWork | null = useMemo(() => {
     if (!selectedPointsForWork.length || !viaPublica.works.length) return null;
     let closest: NearbyWork | null = null;
-    viaPublica.works.forEach((work: ViaPublicaWork) => {
+    // Only works in force right now (dates, daily hours, days of the week) can explain what is happening.
+    const moment: Date = new Date(now);
+    viaPublica.works.filter((work: ViaPublicaWork) => isWorkInForce(work, moment)).forEach((work: ViaPublicaWork) => {
       work.lines.flat().forEach((workPoint: LatitudeLongitude) => {
         selectedPointsForWork.forEach((selectedPoint: LatitudeLongitude) => {
           const meters: number = distanceMeters(selectedPoint, workPoint);
@@ -486,7 +489,7 @@ export function App(): ReactElement {
       });
     });
     return closest;
-  }, [selectedPointsForWork, viaPublica.works]);
+  }, [selectedPointsForWork, viaPublica.works, now]);
 
   // Operator decisions on traffic-light reports (popup and alerts drawer). Removing closes the corner's popup.
   const { markReports } = trafficLights;
