@@ -1,9 +1,9 @@
 // Right drawer: every notification of the map in one place, shared by all operators. The chips at the top
 // pick the source (Todo / Waze / Semáforos / Sensores).
 //
-// Waze: accidents and stopped vehicles. "Activos" shows what is in the Waze feed right now; "Historial" shows
-// everything from the last 24 hours. Both come from the backend (useSharedState polls it), so every operator
-// sees the same list and the same reviews.
+// Waze: the accidents and stopped vehicles in the Waze feed right now (App passes only the active ones; there is
+// no history). They come from the backend (useSharedState polls it), so every operator sees the same list and
+// the same reviews.
 //
 // Review filters (Pendientes / Vistos / No ubicables) make it easy to see what still needs eyes.
 // Clicking a row asks App to fly the map there and open the popup with the review buttons.
@@ -23,7 +23,6 @@ import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { describeEvent, formatClockTime, formatTimeAgo } from "../format";
 
-type DrawerTab = "active" | "history";
 type NotificationSource = "all" | "waze" | "trafficLights" | "sensors";
 type ReviewFilter = "all" | "pending" | "confirmed" | "not_found";
 
@@ -64,7 +63,6 @@ const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string; color: string 
 ];
 
 export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
-  const [tab, setTab] = useState<DrawerTab>("active");
   const [source, setSource] = useState<NotificationSource>("all");
   // Opens on "Pendientes": what still needs someone to look at it on the cameras.
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("pending");
@@ -75,19 +73,18 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     () => props.trackedEvents.filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped)),
     [props.trackedEvents, settings.watchAccidents, settings.watchStopped],
   );
-  const activeEvents: TrackedEvent[] = useMemo(
-    () => watchedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive).sort((first, second) => second.publishedAt - first.publishedAt),
+  const wazeEvents: TrackedEvent[] = useMemo(
+    () => [...watchedEvents].sort((first, second) => second.publishedAt - first.publishedAt),
     [watchedEvents],
   );
-  const tabEvents: TrackedEvent[] = tab === "active" ? activeEvents : watchedEvents;
 
   const countsByFilter: Record<ReviewFilter, number> = useMemo(() => {
-    const counts: Record<ReviewFilter, number> = { all: tabEvents.length, pending: 0, confirmed: 0, not_found: 0 };
-    tabEvents.forEach((trackedEvent: TrackedEvent) => counts[reviewBucket(trackedEvent)]++);
+    const counts: Record<ReviewFilter, number> = { all: wazeEvents.length, pending: 0, confirmed: 0, not_found: 0 };
+    wazeEvents.forEach((trackedEvent: TrackedEvent) => counts[reviewBucket(trackedEvent)]++);
     return counts;
-  }, [tabEvents]);
+  }, [wazeEvents]);
 
-  const visibleEvents: TrackedEvent[] = reviewFilter === "all" ? tabEvents : tabEvents.filter((trackedEvent: TrackedEvent) => reviewBucket(trackedEvent) === reviewFilter);
+  const visibleEvents: TrackedEvent[] = reviewFilter === "all" ? wazeEvents : wazeEvents.filter((trackedEvent: TrackedEvent) => reviewBucket(trackedEvent) === reviewFilter);
 
   const isOnline: boolean = props.connectionState === "online";
   // Traffic-light notices arrive even with the map layer off, so they are always counted and listed here.
@@ -106,7 +103,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     <aside className={`side-panel right ${props.isOpen ? "" : "is-hidden"}`} aria-label="Alertas" aria-hidden={!props.isOpen}>
       <header className="panel-header">
         <div className="grow">
-          <div className="eyebrow">Notificaciones compartidas · 24 h</div>
+          <div className="eyebrow">Notificaciones compartidas · en vivo</div>
           <h2 className="split-title">
             Waze. <em>Semáforos y sensores.</em>
           </h2>
@@ -136,15 +133,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
         {showsWaze && (
           <>
         <section className="panel-section">
-          <div className="eyebrow" style={{ marginBottom: 8 }}>Waze · accidentes y vehículos detenidos</div>
-          <div className="segmented" role="tablist">
-            <button role="tab" aria-selected={tab === "active"} className={tab === "active" ? "is-on" : ""} onClick={() => setTab("active")}>
-              Activos {activeEvents.length}
-            </button>
-            <button role="tab" aria-selected={tab === "history"} className={tab === "history" ? "is-on" : ""} onClick={() => setTab("history")}>
-              Historial {watchedEvents.length}
-            </button>
-          </div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Waze · accidentes y vehículos detenidos activos</div>
           <div className="filter-chips">
             {FILTER_OPTIONS.map((option) => (
               <button key={option.value} className={`filter-chip ${reviewFilter === option.value ? "is-on" : ""}`} onClick={() => setReviewFilter(option.value)}>
@@ -157,7 +146,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
 
         {visibleEvents.length === 0 ? (
           <div className="empty-state">
-            {tab === "active" ? "Sin accidentes ni vehículos detenidos ahora." : "Nada en las últimas 24 horas."}
+            Sin accidentes ni vehículos detenidos ahora.
           </div>
         ) : (
           visibleEvents.map((trackedEvent: TrackedEvent) => (

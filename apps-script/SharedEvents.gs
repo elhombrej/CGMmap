@@ -1,21 +1,23 @@
 // ---- Shared events: accidents and stopped vehicles with "Visto" / "No ubicable" reviews -------------------
 // The React map (src/hooks/useSharedState.ts) polls ?src=state every 10 s and sends reviews with doPost.
-// Every operator sees the same list: each event is kept for 24 hours after it was last seen in the Waze feed.
+// Every operator sees the same list of what Waze reports right now. There is no history: an event is deleted
+// a few minutes after it leaves the Waze feed. The grace period only covers Waze briefly dropping an alert and
+// sending it again, so its review and comments are not lost when it comes back.
 //
 // Storage, no database:
-//   Script Properties hold one entry per event ("ev:<id>") so the list survives for the whole 24 hours.
+//   Script Properties hold one entry per event ("ev:<id>") so reviews survive a lost cache copy.
 //   CacheService holds a copy of the whole list ("ev_list") so the 10-second polls do not use the daily
 //   Properties read quota; the copy is rewritten after every change and rebuilt from Properties if it expires.
 // The event list is refreshed from Waze at most once a minute, by whichever poll arrives first after that.
-// Optional: add a time-driven trigger for refreshSharedEventsTrigger (every minute) to keep the history
-// complete even while nobody has the map open.
+// Optional: add a time-driven trigger for refreshSharedEventsTrigger (every minute) to keep the list
+// current even while nobody has the map open.
 
 const EVENT_PROPERTY_PREFIX = "ev:";
 const EVENT_LIST_CACHE_KEY = "ev_list";
 const EVENT_TRACKED_AT_CACHE_KEY = "ev_tracked_at";
 const EVENT_SWEPT_CACHE_KEY = "ev_swept";
 const PRESENCE_CACHE_KEY = "presence";
-const EVENT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const EVENT_RETENTION_MS = 10 * 60 * 1000;   // kept 10 minutes after Waze last reported it
 const EVENT_REFRESH_MS = 55 * 1000;
 const PRESENCE_WINDOW_MS = 35 * 1000;   // a user counts as online if they polled in the last 35 s
 const STOPPED_VEHICLE_SUBTYPES = ["HAZARD_ON_ROAD_CAR_STOPPED", "HAZARD_ON_SHOULDER_CAR_STOPPED"];
@@ -59,7 +61,7 @@ function doPost(event) {
     try {
       const events = readSharedEvents();
       const target = events.find((item) => item.identifier === String(request.eventIdentifier));
-      if (!target) return jsonOutput({ error: "Ese evento ya no está en el historial." });
+      if (!target) return jsonOutput({ error: "Ese evento ya terminó en Waze." });
       if (request.action === "view") {
         const viewers = target.viewers || [];
         const alreadyViewed = viewers.some((viewer) => viewer.userName === reviewerName);
@@ -90,7 +92,7 @@ function refreshSharedEventsTrigger() {
 }
 
 // Compares the Waze feed with the stored list: adds new events, refreshes current ones, marks vanished ones
-// as ended and drops anything last seen more than 24 hours ago. Runs at most once a minute, under a lock.
+// as ended and drops anything Waze has not reported for EVENT_RETENTION_MS. Runs at most once a minute, under a lock.
 function refreshSharedEventsIfStale() {
   const cache = CacheService.getScriptCache();
   if (Date.now() - Number(cache.get(EVENT_TRACKED_AT_CACHE_KEY) || 0) < EVENT_REFRESH_MS) return;
@@ -155,7 +157,7 @@ function isPriorityAlert(alert) {
 }
 
 // The whole list, newest first: from the cache copy, or rebuilt from Script Properties when it expired.
-// The rebuild also deletes the properties of events older than 24 hours: while the cache copy is missing,
+// The rebuild also deletes the properties of events past EVENT_RETENTION_MS: while the cache copy is missing,
 // the refresh cannot see them, so without this they would stay in Script Properties for ever.
 function readSharedEvents() {
   const cached = readCache(EVENT_LIST_CACHE_KEY);

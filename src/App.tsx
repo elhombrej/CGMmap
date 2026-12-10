@@ -277,9 +277,11 @@ export function App(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedState.wazeSnapshot, areaFilter, staleSignature]);
 
-  // The shared accidents and stopped vehicles inside the area and still live (drawer, unread count, map rings).
+  // The shared accidents and stopped vehicles inside the area that Waze reports right now (drawer, unread
+  // count, map rings, search). There is no history: the server keeps an ended event only for a few minutes, in
+  // case Waze sends it again, and it is hidden here as soon as it ends.
   const trackedEvents: TrackedEvent[] = useMemo(
-    () => sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
+    () => sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sharedState.trackedEvents, areaFilter, staleSignature],
   );

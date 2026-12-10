@@ -3,7 +3,7 @@
 //
 // For accidents and stopped vehicles the popup shows two shared actions, "Visto" (found on camera)
 // and "No ubicable" (cannot be found). Clicking one calls `onReview`, which App forwards to the
-// backend through useSharedState; the backend stores who did it for 24 hours and every user sees it on their next poll (about 5 s).
+// backend through useSharedState; the backend stores who did it while the event is in Waze and every user sees it on their next poll (about 5 s).
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement } from "react";

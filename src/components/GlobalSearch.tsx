@@ -7,7 +7,7 @@
 //   - Ubicaciones: streets, numbers, corners ("Rivera y Artigas") and places in Montevideo, from two free
 //     services asked in parallel (src/geocoding/placeSearch.ts). Only asked when "Todo" or "Ubicaciones" is selected.
 //   - Cámaras: the My Maps cameras, matched locally by name and fields.
-//   - Eventos: the shared accidents and stopped vehicles of the last 24 hours, matched by street, city or label.
+//   - Eventos: the shared accidents and stopped vehicles Waze reports right now, matched by street, city or label.
 // Picking calls App back: `onPickPlace` (pin and nearest cameras), `onPickCamera` (fly there and open it)
 // or `onOpenEvent` (open the event popup).
 //
@@ -377,7 +377,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
   const eventsSection: ReactElement | null =
     category === "all" || category === "events" ? (
       <section className="search-section">
-        {sectionHeading("events", "Eventos", eventMatches.length, "últimas 24 h")}
+        {sectionHeading("events", "Eventos", eventMatches.length, "activos")}
         {eventMatches.length === 0 && <div className="search-row is-empty">Ningún accidente o vehículo detenido que coincida.</div>}
         {visibleEvents.map((trackedEvent: TrackedEvent) => {
           const optionIndex: number = optionIndexOf((option) => option.type === "event" && option.trackedEvent === trackedEvent);
