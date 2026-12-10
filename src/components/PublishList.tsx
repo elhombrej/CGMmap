@@ -93,12 +93,21 @@ function weekdayOfDay(day: string): string {
 }
 
 // Day fraction -> "22:31" (minutes:seconds), the way Acyclica shows travel times.
-// A duration as "m:ss" ("16:09"), the same as the Acyclica table, for the screen and for "Copiar reporte".
+// A duration as "m:ss" ("16:09"), the same as the Acyclica table, on the screen.
 // Acyclica gives whole seconds, so nothing is lost; the estimate is rounded to the nearest second.
 function formatDayFraction(dayFraction: number | null): string {
   if (dayFraction === null) return "";
   const totalSeconds: number = Math.round(dayFraction * SECONDS_PER_DAY);
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+}
+
+// The same duration as "h:mm:ss" ("0:16:09") for "Copiar reporte", the way the report sheet writes it.
+function formatDurationForReport(dayFraction: number | null): string {
+  if (dayFraction === null) return "";
+  const totalSeconds: number = Math.round(dayFraction * SECONDS_PER_DAY);
+  const hours: number = Math.floor(totalSeconds / 3600);
+  const minutes: number = Math.floor((totalSeconds % 3600) / 60);
+  return `${hours}:${String(minutes).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
 }
 
 function formatPublished(value: PublishedValue): string {
@@ -269,8 +278,8 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
           { text: reportDate, isText: true },
           { text: result.weekday },
           { text: row.slot, isText: true },
-          { text: formatDayFraction(row.actual), isText: true, alignment: "right" },
-          { text: typeof row.estimate === "number" ? formatDayFraction(row.estimate) : "", isText: true, alignment: "right" },
+          { text: formatDurationForReport(row.actual), isText: true, alignment: "right" },
+          { text: typeof row.estimate === "number" ? formatDurationForReport(row.estimate) : "", isText: true, alignment: "right" },
           { text: row.published === null ? "" : String(row.published), alignment: "right" },
         ]);
       });
