@@ -32,6 +32,9 @@ const OBSTRUCTION_PHRASES: Record<string, string> = {
 };
 
 const cleanPlace = (place: string): string => place.replace(/\.$/, "");
+// The place followed by `ending`, or a single space when there is no place (the blank posts of
+// "Herramientas > Publicar en X"), so the operator types the street right after the emoji.
+const placeWith = (place: string, ending: string): string => (place.trim() ? cleanPlace(place) + ending : " ");
 
 const ATTENTION: XPreset = {
   label: "Atención: demoras, evitar la zona",
@@ -45,13 +48,13 @@ export const TRAFFIC_LIGHT_PRESETS: XPreset[] = [
   {
     label: "Semáforo apagado, personal trabajando",
     buttonLabel: "Apagado",
-    buildText: ({ place }) => `🚦${cleanPlace(place)}.\n\nPersonal se encuentra trabajando en el lugar.\n\nExtremar precaución al circular.`,
+    buildText: ({ place }) => `🚦${placeWith(place, ".")}\n\nPersonal se encuentra trabajando en el lugar.\n\nExtremar precaución al circular.`,
     imageFile: "semaforos-apagados.png",
   },
   {
     label: "Semáforos en flash",
     buttonLabel: "Flash",
-    buildText: ({ place }) => `🚦${cleanPlace(place)}.\n\n⚠️Extremar la precaución al circular.`,
+    buildText: ({ place }) => `🚦${placeWith(place, ".")}\n\n⚠️Extremar la precaución al circular.`,
     imageFile: "semaforos-en-flash.jpg",
   },
 ];
@@ -63,6 +66,8 @@ export const CRASH_PRESETS: XPreset[] = [
     buildText: ({ place, obstruction, direction }) => {
       const what: string = OBSTRUCTION_PHRASES[obstruction] ?? obstruction;
       const where: string = direction ? ` hacia el ${direction.toLowerCase()}` : "";
+      // Blank post: the "✖️" line is left ready for the operator to say what is obstructed.
+      if (!place.trim() && !what) return "📍 \n\n✖️ ";
       return `📍 ${cleanPlace(place)}${what ? `\n\n✖️ ${what}${where}.` : ""}\n`;
     },
     imageFile: "siniestro-de-transito.png",
@@ -74,7 +79,7 @@ export const SLOW_TRAFFIC_PRESETS: XPreset[] = [
   {
     label: "Tránsito enlentecido",
     buttonLabel: "Enlentecido",
-    buildText: ({ place }) => `📍 ${cleanPlace(place)}.`,
+    buildText: ({ place }) => `📍${placeWith(place, ".")}`.replace(/^📍(?! )/, "📍 "),
     imageFile: "transito-enlentecido.png",
   },
   ATTENTION,
@@ -89,6 +94,14 @@ export const CLOSED_STREET_PRESETS: XPreset[] = [
     imageFile: "calles-cortadas.png",
   },
 ];
+
+// Every kind of post once, in the order of "Herramientas > Publicar en X" (src/components/Sidebar.tsx), which
+// publishes them with no street so the operator writes the place in X.
+export const ALL_X_PRESETS: XPreset[] = [...CRASH_PRESETS, ...SLOW_TRAFFIC_PRESETS, ...CLOSED_STREET_PRESETS, ...TRAFFIC_LIGHT_PRESETS].filter(
+  (preset: XPreset, index: number, list: XPreset[]) => list.indexOf(preset) === index,
+);
+
+export const BLANK_POST_VALUES: PostValues = { place: "", obstruction: "", direction: "" };
 
 // The stored picture as a PNG, which is the only image type the clipboard accepts.
 async function loadImage(imageFile: string): Promise<Blob> {

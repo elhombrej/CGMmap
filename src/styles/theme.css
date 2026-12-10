@@ -442,6 +442,7 @@ button, input, select { font: inherit; color: inherit; }
 .post-menu > .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .post-menu-list { display: flex; flex-direction: column; border: 1px solid var(--adg-border); background: var(--adg-card); }
 .post-menu-item { border: 0; background: none; padding: 9px 12px; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.blank-post-list { margin-top: 4px; }
 .post-menu-item + .post-menu-item { border-top: 1px solid var(--adg-border); }
 .post-menu-item:hover { background: var(--adg-muted); color: var(--adg-teal-ink); }
 

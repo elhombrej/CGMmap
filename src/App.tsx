@@ -680,6 +680,7 @@ export function App(): ReactElement {
         onSetViaPublicaLayer={setViaPublicaLayer}
         onToggleViaPublica={() => toggleRightPanel("viaPublica")}
         onClose={() => setIsSidebarOpen(false)}
+        onNotify={notify}
       />
 
       <AlertsDrawer

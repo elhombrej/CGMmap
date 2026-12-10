@@ -12,6 +12,7 @@ import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
+import { ALL_X_PRESETS, BLANK_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 
 export interface LoadStatus {
   message: string;
@@ -40,6 +41,8 @@ interface SidebarProps {
   onSetViaPublicaLayer: (isChecked: boolean) => void;
   onToggleViaPublica: () => void;
   onClose: () => void;
+  // Short confirmation toasts (App.tsx notify), used by "Publicar en X".
+  onNotify: (message: string, isSuccess: boolean) => void;
 }
 
 // Radius choices for the "Cerca de las cámaras" preset.
@@ -217,6 +220,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
             </span>
             <span aria-hidden="true">{props.isViaPublicaOpen ? "←" : "→"}</span>
           </button>
+          <BlankPostTile onNotify={props.onNotify} />
         </FoldingSection>
 
         <FoldingSection sectionKey="view" title="Vista" {...sectionProps}>
@@ -231,5 +235,39 @@ export function Sidebar(props: SidebarProps): ReactElement {
         </FoldingSection>
       </div>
     </aside>
+  );
+}
+
+// "Publicar en X" without an event: every kind of post the popups offer, with its emojis and picture but no
+// street, for incidents that are not on the map. Clicking one opens X with the text and copies the picture;
+// the operator writes the place (and the rest) by hand in X.
+function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
+  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const publish = (preset: XPreset): void => {
+    void publishOnX(preset, BLANK_POST_VALUES).then((hasImage: boolean) =>
+      onNotify(hasImage ? "Imagen copiada: pegala en el post de X (Cmd/Ctrl+V) y completá la calle" : "No se pudo copiar la imagen: adjuntala a mano", hasImage),
+    );
+  };
+  return (
+    <>
+      <button className={`launch-tile ${isOpen ? "is-active" : ""}`} onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} style={{ marginTop: 8 }}>
+        <Icon name="send" size={20} />
+        <span className="grow">
+          <span className="tile-number">04</span>
+          <span className="tile-title" style={{ display: "block" }}>Publicar en X</span>
+          <span className="small muted">Post en blanco para completar a mano</span>
+        </span>
+        <span aria-hidden="true">{isOpen ? "↑" : "↓"}</span>
+      </button>
+      {isOpen && (
+        <div className="post-menu-list blank-post-list" role="menu">
+          {ALL_X_PRESETS.map((preset: XPreset) => (
+            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)} title={preset.buildText(BLANK_POST_VALUES)}>
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
