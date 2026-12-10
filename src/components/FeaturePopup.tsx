@@ -332,7 +332,8 @@ function AutoLoadBusesCheckbox({ isChecked, onChange }: { isChecked: boolean; on
   );
 }
 
-// "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped.
+// "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped
+// or the congestion is. Never shown for accidents (App.tsx skips them).
 function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; onOpenWork?: (work: ViaPublicaWork) => void }): ReactElement {
   const { work, distanceMeters } = nearbyWork;
   return (
@@ -454,9 +455,12 @@ interface LinePopupProps {
   line: WazeLineFeature | undefined;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
+  // A "vía pública" work within 80 m of the congestion, worked out in App.tsx (only for "jams" lines).
+  nearbyWork?: NearbyWork | null;
+  onOpenWork?: (work: ViaPublicaWork) => void;
 }
 
-export function LinePopup({ line, operatorFirstName, onNotify }: LinePopupProps): ReactElement | null {
+export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpenWork }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
   const location: StreetLocation = useStreetLocation(middlePoint, line?.street ?? "");
   const [choices, changeChoices] = useReportChoices({ line }, line?.identifier ?? "");
@@ -465,6 +469,7 @@ export function LinePopup({ line, operatorFirstName, onNotify }: LinePopupProps)
     <div className="popup">
       <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={line.street || line.name} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
       <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsText(location)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
+      {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
       {line.layer === "jams" && (
         <>
           <ReportChoicesFields choices={choices} onChange={changeChoices} />

@@ -423,8 +423,21 @@ export function App(): ReactElement {
   // The first name goes into "Recibe" and "Registra" when an event is copied for the incident sheet.
   const operatorFirstName: string = settings.firstName || settings.userName.split(" ")[0] || "";
 
-  // A "vía pública" work within 80 m of the selected accident or stopped vehicle: the vehicle may belong to it.
-  const selectedCoordinatesForWork: LatitudeLongitude | null = selection && (selection.kind === "alert" || selection.kind === "event") ? selectionCoordinates : null;
+  // A "vía pública" work within 80 m of a stopped vehicle, a Waze alert or a congestion line ("demora"): the
+  // vehicle or the slowdown may belong to it. Accidents are skipped: a crash is never a planned event.
+  // A congestion line is checked along its whole length, not only at its middle point.
+  const selectedPointsForWork: LatitudeLongitude[] = useMemo(() => {
+    if (!selection) return [];
+    if (selection.kind === "line") {
+      const line: WazeLineFeature | undefined = linesByIdentifier.get(selection.identifier);
+      return line && line.layer === "jams" ? line.coordinates : [];
+    }
+    if (selection.kind !== "alert" && selection.kind !== "event") return [];
+    const isAccident: boolean =
+      alertsByIdentifier.get(selection.identifier)?.alertType === "ACCIDENT" ||
+      eventsByIdentifier.get(selection.identifier)?.kind === "accident";
+    return !isAccident && selectionCoordinates ? [selectionCoordinates] : [];
+  }, [selection, linesByIdentifier, alertsByIdentifier, eventsByIdentifier, selectionCoordinates]);
   // With "Buses con cámara cerca" checked in the popup, opening an accident or stopped vehicle starts the
   // camera-bus session (40 s, src/buses/useBusSession.ts) and shows on the map only the camera buses that are
   // at the spot or heading toward it (src/buses/approachingBuses.ts; buses whose heading is not known yet wait
@@ -458,16 +471,18 @@ export function App(): ReactElement {
   const changeAutoLoadCameraBuses = useCallback((isOn: boolean): void => updateSettings({ autoLoadCameraBuses: isOn }), [updateSettings]);
 
   const selectedNearbyWork: NearbyWork | null = useMemo(() => {
-    if (!selectedCoordinatesForWork || !viaPublica.works.length) return null;
+    if (!selectedPointsForWork.length || !viaPublica.works.length) return null;
     let closest: NearbyWork | null = null;
     viaPublica.works.forEach((work: ViaPublicaWork) => {
-      work.lines.flat().forEach((point: LatitudeLongitude) => {
-        const meters: number = distanceMeters(selectedCoordinatesForWork, point);
-        if (meters <= 80 && (!closest || meters < closest.distanceMeters)) closest = { work, distanceMeters: meters };
+      work.lines.flat().forEach((workPoint: LatitudeLongitude) => {
+        selectedPointsForWork.forEach((selectedPoint: LatitudeLongitude) => {
+          const meters: number = distanceMeters(selectedPoint, workPoint);
+          if (meters <= 80 && (!closest || meters < closest.distanceMeters)) closest = { work, distanceMeters: meters };
+        });
       });
     });
     return closest;
-  }, [selectedCoordinatesForWork, viaPublica.works]);
+  }, [selectedPointsForWork, viaPublica.works]);
 
   // Operator decisions on traffic-light reports (popup and alerts drawer). Removing closes the corner's popup.
   const { markReports } = trafficLights;
@@ -499,7 +514,7 @@ export function App(): ReactElement {
         />
       );
     }
-    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} />;
+    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} nearbyWork={selectedNearbyWork} onOpenWork={openWork} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} />;
     if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
