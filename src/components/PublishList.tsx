@@ -252,7 +252,8 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
   // Rows in the layout of the workbook's "Reporte Final": one block per VMS, slots 16:30 to the end of the shift.
   const copyReport = async (): Promise<void> => {
     if (!result) return onNotify("Primero tocá Calcular", false);
-    const reportDate: string = `${result.day.split("-").reverse().join("/")} ${result.day === today ? formatClockTime(Date.now()) : ""}`.trim();
+    // Day only, as dd/mm/yyyy, sent as text so Excel keeps the Spanish order instead of reading it as a US date.
+    const reportDate: string = result.day.split("-").reverse().join("/");
     // Values only, no title row: the operator pastes under the titles already in the sheet
     // (Operador, VMS, Turno, Fecha, Dia Semana, Hora, Tiempo Acyclica, Tiempo Estimado, Tiempo Publicado).
     const rows: ExcelCell[][] = [];
@@ -263,7 +264,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
           { text: userName },
           { text: routeResult.route.vms },
           { text: routeResult.route.shift },
-          { text: reportDate },
+          { text: reportDate, isText: true },
           { text: result.weekday },
           { text: row.slot, isText: true },
           { text: formatDayFraction(row.actual), isText: true, alignment: "right" },
