@@ -20,6 +20,7 @@
 //                     <web app url>?src=semaforos  traffic-light reports of the last 7 days
 //                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
 //                     <web app url>?src=state&user=Name   shared accidents / stopped vehicles with reviews (24 h)
+//                     <web app url>?src=storage   Script Properties usage (sizes only, limit 500 KB)
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
 //                     POST <web app url> {"action":"view","eventIdentifier":"…","userName":"…"}   someone opened the event
 // Each feed is cached for a few seconds so any number of viewers causes few upstream calls.
@@ -44,6 +45,9 @@ function doGet(event) {
   }
   if (sourceName === "state") {   // shared review state for the React map (see "Shared events" below)
     try { return jsonOutput(handleSharedState(event)); } catch (error) { return jsonOutput({ error: error.message }); }
+  }
+  if (sourceName === "storage") {   // how full Script Properties are (sizes only)
+    try { return jsonOutput(handleStorageReport()); } catch (error) { return jsonOutput({ error: error.message }); }
   }
   if (!CACHE_SECONDS[sourceName]) return textOutput("unknown source");
   try {
