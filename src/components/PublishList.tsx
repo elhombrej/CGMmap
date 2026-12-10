@@ -93,24 +93,12 @@ function weekdayOfDay(day: string): string {
 }
 
 // Day fraction -> "22:31" (minutes:seconds), the way Acyclica shows travel times.
-// A duration as "m:ss" for the screen.
+// A duration as "m:ss" ("16:09"), the same as the Acyclica table, for the screen and for "Copiar reporte".
+// Acyclica gives whole seconds, so nothing is lost; the estimate is rounded to the nearest second.
 function formatDayFraction(dayFraction: number | null): string {
   if (dayFraction === null) return "";
   const totalSeconds: number = Math.round(dayFraction * SECONDS_PER_DAY);
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
-}
-
-// A duration for Excel as "h:mm:ss.cc" (for example "0:12:33.48"). Excel reads a bare "12:33" as 12 hours
-// 33 minutes, so a column formatted as minutes and seconds showed ":00" seconds; with the hours written out
-// it stores the exact duration, hundredths of a second included, like the Acyclica table.
-function formatDurationForExcel(dayFraction: number | null): string {
-  if (dayFraction === null) return "";
-  const totalHundredths: number = Math.round(dayFraction * SECONDS_PER_DAY * 100);
-  const hours: number = Math.floor(totalHundredths / 360000);
-  const minutes: number = Math.floor((totalHundredths % 360000) / 6000);
-  const seconds: number = Math.floor((totalHundredths % 6000) / 100);
-  const hundredths: number = totalHundredths % 100;
-  return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(hundredths).padStart(2, "0")}`;
 }
 
 function formatPublished(value: PublishedValue): string {
@@ -281,8 +269,8 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
           { text: reportDate, isText: true },
           { text: result.weekday },
           { text: row.slot, isText: true },
-          { text: formatDurationForExcel(row.actual), alignment: "right" },
-          { text: typeof row.estimate === "number" ? formatDurationForExcel(row.estimate) : "", alignment: "right" },
+          { text: formatDayFraction(row.actual), isText: true, alignment: "right" },
+          { text: typeof row.estimate === "number" ? formatDayFraction(row.estimate) : "", isText: true, alignment: "right" },
           { text: row.published === null ? "" : String(row.published), alignment: "right" },
         ]);
       });
