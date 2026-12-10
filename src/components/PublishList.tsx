@@ -373,37 +373,49 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
                 {result.day === today ? "Para publicar a las" : "Último del turno,"} {focusSlot}
                 {isUsingPaste && pasted ? " · con los tiempos pegados" : ""}
               </div>
-              <ol className="publish-list">
-                {result.routeResults.map((routeResult: RouteResult) => {
-                  const focusRow: TravelTimeRow | undefined = routeResult.rows[result.focusSlotIndex];
-                  const previousRow: TravelTimeRow | undefined = routeResult.rows[result.focusSlotIndex - 1];
-                  const published: PublishedValue = focusRow?.published ?? null;
-                  return (
-                    <li
-                      key={routeResult.route.routeCode}
-                      className={`publish-item ${isBlockedValue(published) ? "is-blocked" : ""} ${blockedFamilies.has(routeFamily(routeResult.route.routeCode)) ? "is-family-blocked" : ""} ${published === null || published === "" ? "is-missing" : ""}`}>
-                      <div className="publish-code">{routeResult.route.routeCode}</div>
-                      <div className="publish-name">
-                        {shortVmsName(routeResult.route.vms)}
-                        <span className="publish-meta">
-                          {previousRow?.actual != null ? `Acyclica ${previousRow.slot} · ${formatDayFraction(previousRow.actual)}` : "Sin dato de Acyclica"}
-                          {` · ${routeResult.route.minimumMinutes}–${routeResult.route.maximumMinutes} min`}
-                        </span>
-                      </div>
-                      <div className="publish-value">
-                        {typeof published === "number" ? (
-                          <>
-                            {published}
-                            <span className="publish-unit">min</span>
-                          </>
-                        ) : (
-                          formatPublished(published)
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+              {/* One sign per row, read top to bottom: the sign number on the left, the minutes to publish on
+                  the right. The name and the Acyclica time sit small in between, so the two numbers that
+                  matter are never confused with each other. */}
+              <table className="publish-list">
+                <thead>
+                  <tr>
+                    <th className="publish-code">Cartel</th>
+                    <th>Recorrido</th>
+                    <th className="publish-value">Publicar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.routeResults.map((routeResult: RouteResult) => {
+                    const focusRow: TravelTimeRow | undefined = routeResult.rows[result.focusSlotIndex];
+                    const previousRow: TravelTimeRow | undefined = routeResult.rows[result.focusSlotIndex - 1];
+                    const published: PublishedValue = focusRow?.published ?? null;
+                    return (
+                      <tr
+                        key={routeResult.route.routeCode}
+                        className={`publish-item ${isBlockedValue(published) ? "is-blocked" : ""} ${blockedFamilies.has(routeFamily(routeResult.route.routeCode)) ? "is-family-blocked" : ""} ${published === null || published === "" ? "is-missing" : ""}`}>
+                        <td className="publish-code">{routeResult.route.routeCode}</td>
+                        <td className="publish-name">
+                          {shortVmsName(routeResult.route.vms)}
+                          <span className="publish-meta">
+                            {previousRow?.actual != null ? `Acyclica ${previousRow.slot} · ${formatDayFraction(previousRow.actual)}` : "Sin dato de Acyclica"}
+                            {` · ${routeResult.route.minimumMinutes}–${routeResult.route.maximumMinutes} min`}
+                          </span>
+                        </td>
+                        <td className="publish-value">
+                          {typeof published === "number" ? (
+                            <>
+                              {published}
+                              <span className="publish-unit">min</span>
+                            </>
+                          ) : (
+                            formatPublished(published)
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </section>
             <table className="travel-table publish-table">
               <thead>
