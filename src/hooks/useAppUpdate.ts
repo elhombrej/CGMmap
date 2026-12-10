@@ -1,0 +1,72 @@
+// Detects that a newer version of the app was published to GitHub Pages while this tab is open.
+//
+// How it works: every build writes dist/version.json ({"version": "x.y.z"}, see the plugin in vite.config.ts).
+// This hook reads that file every 2 minutes, and again whenever the tab comes back to the front, and compares
+// it with the version this tab was built with (__APP_VERSION__). When they differ, App.tsx shows a persistent
+// toast at the top centre; it stays until the operator clicks it, which loads the new version.
+// In development (npm run dev) there is no version.json, so the hook does nothing.
+
+import { useCallback, useEffect, useState } from "react";
+
+const CHECK_INTERVAL_MILLISECONDS: number = 2 * 60 * 1000;
+// After reloading, the address keeps "?v=x.y.z" for a moment; this query name is removed on load.
+const VERSION_QUERY_NAME: string = "v";
+
+interface PublishedVersionFile {
+  version?: string;
+}
+
+export interface AppUpdate {
+  // The newer published version, or null while this tab is current.
+  availableVersion: string | null;
+  applyUpdate: () => void;
+}
+
+export function useAppUpdate(): AppUpdate {
+  const [availableVersion, setAvailableVersion] = useState<string | null>(null);
+
+  // A reload from applyUpdate adds ?v=…; take it off the address so a bookmark or copy stays clean.
+  useEffect(() => {
+    const address: URL = new URL(window.location.href);
+    if (!address.searchParams.has(VERSION_QUERY_NAME)) return;
+    address.searchParams.delete(VERSION_QUERY_NAME);
+    window.history.replaceState(window.history.state, "", address.toString());
+  }, []);
+
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    let isCancelled: boolean = false;
+    const check = async (): Promise<void> => {
+      try {
+        // The time in the address and "no-store" skip GitHub Pages' 10-minute browser cache.
+        const response: Response = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) return;
+        const published: PublishedVersionFile = (await response.json()) as PublishedVersionFile;
+        if (!isCancelled && published.version && published.version !== __APP_VERSION__) setAvailableVersion(published.version);
+      } catch {
+        // Offline or a failed request: try again at the next check.
+      }
+    };
+    const checkWhenVisible = (): void => {
+      if (document.visibilityState === "visible") void check();
+    };
+    void check();
+    const timer: number = window.setInterval(checkWhenVisible, CHECK_INTERVAL_MILLISECONDS);
+    document.addEventListener("visibilitychange", checkWhenVisible);
+    return () => {
+      isCancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+    };
+  }, []);
+
+  // Loads the page under a new address (?v=…) so the browser cannot answer with its cached index.html, which
+  // would still point at the old build's files.
+  const applyUpdate = useCallback((): void => {
+    const address: URL = new URL(window.location.href);
+    address.searchParams.set(VERSION_QUERY_NAME, availableVersion ?? String(Date.now()));
+    window.location.replace(address.toString());
+  }, [availableVersion]);
+
+  return { availableVersion, applyUpdate };
+}

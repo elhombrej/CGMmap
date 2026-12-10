@@ -547,6 +547,9 @@ td.publish-value { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; f
   animation: toast-in .5s var(--adg-ease);
 }
 .toast .event-badge { width: 30px; height: 30px; }
+/* The "Nueva versión" toast stays until clicked, with an outlined action so it reads as a button. */
+.update-toast { box-shadow: var(--adg-shadow-float), inset 0 -3px 0 var(--adg-teal); }
+.update-toast-action { margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-14px); } }
 
 .dialog-backdrop { position: absolute; inset: 0; z-index: 1300; display: grid; place-items: center; background: rgba(18, 18, 18, .55); padding: 16px; }

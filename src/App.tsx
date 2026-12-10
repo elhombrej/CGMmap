@@ -7,6 +7,7 @@
 // "vía pública"), toasts and the name dialog. All cross-panel state (what is selected, which drawer is
 // open) lives here.
 
+import { useAppUpdate, type AppUpdate } from "./hooks/useAppUpdate";
 import { findApproachingCameraBuses } from "./buses/approachingBuses";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
@@ -101,6 +102,7 @@ export function App(): ReactElement {
   // The place picked in the address search; MapView draws it and its popup lists the nearest cameras.
   const [pickedPlace, setPickedPlace] = useState<ResolvedPlace | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const appUpdate: AppUpdate = useAppUpdate();
   // Re-renders "hace X min" texts twice a minute.
   const [now, setNow] = useState<number>(Date.now());
   const toastCounterReference = useRef<number>(0);
@@ -713,6 +715,16 @@ export function App(): ReactElement {
       />
 
       <div className="toast-stack" aria-live="polite">
+        {/* Stays until clicked: a newer version was published (src/hooks/useAppUpdate.ts). */}
+        {appUpdate.availableVersion && (
+          <button className="toast update-toast" onClick={appUpdate.applyUpdate}>
+            <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
+              <Icon name="refresh-cw" size={15} strokeWidth={2} />
+            </span>
+            Nueva versión {appUpdate.availableVersion} disponible
+            <span className="update-toast-action">Actualizar</span>
+          </button>
+        )}
         {toasts.map((toast: Toast) => (
           <button
             key={toast.toastIdentifier}
