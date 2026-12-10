@@ -1,0 +1,94 @@
+# Publishes the Google Apps Script backend (apps-script/) with clasp on every push to main that changes it,
+# so backend changes can ship from any device, without the Mac.
+#
+# Steps, matching the manual routine: push the files, create a numbered version, then point the live
+# deployment at that version. Updating the existing deployment keeps its /exec URL, so src/api.ts,
+# server/index.ts and public/legacy/index.html never need to change.
+#
+# Needs one repository secret, CLASPRC_JSON: the full contents of ~/.clasprc.json from a machine where
+# `clasp login` was run with the Google account that owns the script. Without it the job stops at the first
+# step with a clear message. If Google ever revokes that login, run `clasp login` again and replace the secret.
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps-script/**"
+      - ".github/workflows/deploy-apps-script.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two deploys at once could each create a version and race to update the deployment; queue them instead.
+concurrency:
+  group: apps-script
+  cancel-in-progress: false
+
+env:
+  # The live web app deployment used by the map (same id as in src/api.ts).
+  LIVE_DEPLOYMENT_ID: AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5
+  CLASP_VERSION: 3.4.1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps-script
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # clasp reads its Google login from ~/.clasprc.json; the secret is written there with owner-only access.
+      - name: Write clasp login
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then
+            echo "::error::Repository secret CLASPRC_JSON is not set (contents of ~/.clasprc.json after clasp login)."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+
+      - name: Install clasp
+        run: npm install --global "@google/clasp@${CLASP_VERSION}"
+
+      - name: Push files
+        run: clasp push --force
+
+      # The new version number is read from clasp's "Created version N" line.
+      - name: Create version
+        id: version
+        run: |
+          description="$(git log -1 --format=%s | cut -c1-90)"
+          output="$(clasp create-version "$description")"
+          echo "$output"
+          number="$(printf '%s' "$output" | grep -oE 'Created version [0-9]+' | grep -oE '[0-9]+$')"
+          if [ -z "$number" ]; then
+            echo "::error::Could not read the new version number from clasp."
+            exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "description=$description" >> "$GITHUB_OUTPUT"
+
+      - name: Update live deployment
+        env:
+          VERSION_NUMBER: ${{ steps.version.outputs.number }}
+          VERSION_DESCRIPTION: ${{ steps.version.outputs.description }}
+        run: clasp update-deployment "$LIVE_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
+
+      - name: Check the live web app answers
+        run: |
+          response="$(curl --silent --location --max-time 60 "https://script.google.com/macros/s/${LIVE_DEPLOYMENT_ID}/exec?src=storage")"
+          echo "$response" | cut -c1-200
+          echo "$response" | grep -q '"totalBytes"' || { echo "::error::The live web app did not answer ?src=storage as expected."; exit 1; }
+
+      - name: Remove clasp login
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
