@@ -713,3 +713,6 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .drawer-subsection .eyebrow .count { color: var(--adg-muted-fg); }
 .source-section { padding-bottom: 4px; }
 .source-section .filter-chips { margin-top: 0; }
+
+/* "DEV" tag next to the version on the dev site (TopBar.tsx, VITE_SITE_LABEL set by deploy-pages.yml). */
+.top-bar-site-label { margin-left: 8px; padding: 1px 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #fff; background: #ea580c; vertical-align: middle; }

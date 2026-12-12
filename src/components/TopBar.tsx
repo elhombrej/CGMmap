@@ -40,6 +40,8 @@ export function TopBar(props: TopBarProps): ReactElement {
         </button>
         <span className="top-bar-title">
           Mapa CGM<span className="top-bar-title-light"> · v{__APP_VERSION__}</span>
+          {/* The dev site (https://elhombrej.github.io/CGMmap/dev/, built from the "dev" branch) says so, so nobody works on it by mistake. */}
+          {import.meta.env.VITE_SITE_LABEL && <span className="top-bar-site-label">{import.meta.env.VITE_SITE_LABEL}</span>}
         </span>
       </div>
 

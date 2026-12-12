@@ -1,10 +1,18 @@
-# Builds the React app and publishes it to GitHub Pages (https://elhombrej.github.io/CGMmap/)
-# on every push to main. Requires Settings > Pages > Source = "GitHub Actions".
+# Builds the React app and publishes it to GitHub Pages on every push to main or dev.
+# Requires Settings > Pages > Source = "GitHub Actions".
+#
+# A repository has a single Pages site, so both branches go into one upload:
+#   main → https://elhombrej.github.io/CGMmap/      (the site operators use)
+#   dev  → https://elhombrej.github.io/CGMmap/dev/  (for trying changes first; shows a "DEV" tag)
+# Every run builds both branches, whichever one was pushed, so neither site is ever left behind.
+#
+# The dev site talks to the Apps Script test deployment (DEV_APPS_SCRIPT_URL), so unreleased Apps Script
+# code can be tried there. It is the same script project, so shared data (reviews, presence) is the real one.
 name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -16,24 +24,57 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+env:
+  DEV_APPS_SCRIPT_URL: https://script.google.com/macros/s/AKfycbwcYHrb1q3AXQrDOQFvho5l4aVzfEGjl-PMQBQxK-1cF_PE_thtFQCfMB8n4pnYZfSm/exec
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: main/package-lock.json
+      - name: Build main
+        working-directory: main
+        run: |
+          npm ci
+          npm run build
+          # The CGM Conector browser extension (extension/), offered for download in the "Vía pública" drawer.
+          npm run package:extension
         env:
           PAGES_BASE: /CGMmap/
-      # The CGM Conector browser extension (extension/), offered for download in the "Vía pública" drawer.
-      - run: npm run package:extension
+
+      - name: Check for the dev branch
+        id: dev-branch
+        run: echo "exists=$(git ls-remote --heads https://github.com/${{ github.repository }}.git dev | grep -q . && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.dev-branch.outputs.exists == 'true'
+        with:
+          ref: dev
+          path: dev
+      - name: Build dev
+        if: steps.dev-branch.outputs.exists == 'true'
+        working-directory: dev
+        run: |
+          npm ci
+          npm run build
+          npm run package:extension
+          mkdir -p ../main/dist/dev
+          cp -R dist/. ../main/dist/dev/
+        env:
+          PAGES_BASE: /CGMmap/dev/
+          VITE_API_URL: ${{ env.DEV_APPS_SCRIPT_URL }}
+          VITE_SITE_LABEL: DEV
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: main/dist
 
   deploy:
     needs: build
