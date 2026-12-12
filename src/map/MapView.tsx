@@ -14,10 +14,11 @@ import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
+import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
 import { describeEvent, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
+import type { OmniaController } from "../controllers/useControllerStatus";
 import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import { summarizeDescription, type ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -33,6 +34,8 @@ export type MapSelection =
   | { kind: "work"; identifier: string }
   // An Acyclica sensor; the identifier is its device number.
   | { kind: "sensor"; identifier: string }
+  // An Omnia traffic-light controller in alarm; the identifier is Omnia's controller id.
+  | { kind: "controller"; identifier: string }
   // A corner with traffic-light reports (TrafficLightGroup.identifier).
   | { kind: "trafficLight"; identifier: string };
 
@@ -58,6 +61,8 @@ interface MapViewProps {
   // Acyclica sensors (useSensorStatus). Down sensors are drawn even when `showSensors` is off.
   sensors: AcyclicaSensor[];
   showSensors: boolean;
+  // Omnia controllers (useControllerStatus); only the ones in alarm are drawn. Empty while monitoring is off.
+  controllers: OmniaController[];
   // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
   trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
@@ -109,6 +114,7 @@ export function MapView(props: MapViewProps): ReactElement {
   const viaPublicaGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const sensorGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const trafficLightGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const controllerGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
   const popupReference = useRef<L.Popup | null>(null);
   // Callbacks change on every App render; refs let the Leaflet handlers always call the latest one.
@@ -136,6 +142,7 @@ export function MapView(props: MapViewProps): ReactElement {
     cameraGroupReference.current.addTo(leafletMap);
     sensorGroupReference.current.addTo(leafletMap);
     trafficLightGroupReference.current.addTo(leafletMap);
+    controllerGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
     placeGroupReference.current.addTo(leafletMap);
     const container: HTMLElement = leafletMap.getContainer();
@@ -270,6 +277,21 @@ export function MapView(props: MapViewProps): ReactElement {
       sensorGroup.addLayer(marker);
     });
   }, [props.sensors, props.showSensors]);
+
+  // Omnia controllers in alarm (createControllerMarker in mapLayers.ts): an octagon coloured by the kind of
+  // failure. Hovering shows the status; clicking opens ControllerPopup (built by App for kind "controller").
+  useEffect(() => {
+    const layerGroup: L.LayerGroup = controllerGroupReference.current;
+    layerGroup.clearLayers();
+    props.controllers.forEach((controller: OmniaController) => {
+      if (!controller.isAlarm) return;
+      const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status);
+      const subtext: string = [controller.status, controller.alarmSince ? `desde ${formatTimeAgo(controller.alarmSince)}` : ""].filter(Boolean).join(" · ");
+      marker.bindTooltip(tooltipMarkup(`Controlador ${controller.shortNumber} · ${controller.intersection}`, subtext), { direction: "top", offset: [0, -18], className: "rich-tooltip" });
+      marker.on("click", () => onSelectReference.current({ kind: "controller", identifier: controller.identifier }));
+      layerGroup.addLayer(marker);
+    });
+  }, [props.controllers]);
 
   // Traffic-light reports (createTrafficLightMarker in mapLayers.ts): one pin per corner, coloured by the state
   // of its newest report. Hovering shows what was reported; clicking opens TrafficLightPopup (kind "trafficLight").

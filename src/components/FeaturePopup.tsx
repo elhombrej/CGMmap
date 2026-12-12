@@ -13,6 +13,8 @@ import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
 import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
+import type { OmniaController } from "../controllers/useControllerStatus";
+import { controllerStatusColor } from "../map/mapLayers";
 import { describeLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
@@ -551,6 +553,48 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
           onClick={async () => {
             const isCopied: boolean = await copyPlainText(sensor.name);
             onCopied(isCopied ? `Copiado: ${sensor.name}` : "No se pudo copiar", isCopied);
+          }}
+        >
+          <Icon name="copy" size={14} /> Copiar nombre
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface ControllerPopupProps {
+  controller: OmniaController | undefined;
+  now: number;
+  onCopied: (message: string, isSuccess: boolean) => void;
+}
+
+// An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
+// the plan and the roadside unit, as Omnia reports them.
+export function ControllerPopup({ controller, now, onCopied }: ControllerPopupProps): ReactElement | null {
+  if (!controller) return null;
+  const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
+  const name: string = `Controlador ${controller.shortNumber} · ${controller.intersection}`;
+  const sinceText: string = controller.alarmSince ? `${formatDateAndTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}` : controller.isAlarm ? "Antes de activar el monitoreo" : "—";
+  return (
+    <div className="popup">
+      <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" />
+      <div className="controller-state" style={{ ["--pin-color" as string]: color }}>{controller.status}</div>
+      <DetailTable
+        rows={[
+          ["Desde", sinceText],
+          ["Plan", controller.plan],
+          ["Unidad", controller.roadsideUnitStatus],
+          ["Alarmas", controller.activeAlarmCount ? String(controller.activeAlarmCount) : ""],
+          ["Equipo", [controller.identifier, controller.controllerType].filter(Boolean).join(" · ")],
+          ["Coordenadas", `${controller.coordinates[0].toFixed(5)}, ${controller.coordinates[1].toFixed(5)}`],
+        ]}
+      />
+      <div className="popup-actions">
+        <button
+          className="button"
+          onClick={async () => {
+            const isCopied: boolean = await copyPlainText(name);
+            onCopied(isCopied ? `Copiado: ${name}` : "No se pudo copiar", isCopied);
           }}
         >
           <Icon name="copy" size={14} /> Copiar nombre

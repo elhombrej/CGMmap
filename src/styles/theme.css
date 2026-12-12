@@ -668,6 +668,31 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .report-choices .field-label { margin: 0; }
 .report-choices .select-input { padding-top: 5px; padding-bottom: 5px; font-size: 13px; }
 
+/* Omnia controller alarms (createControllerMarker in mapLayers.ts): an octagon in the state colour with a
+   white edge and an expanding blinking ring, so a controller out of "On" is never mistaken for a report. */
+.controller-pin { position: relative; display: grid; place-items: center; cursor: pointer; }
+.controller-pin .controller-octagon,
+.controller-pin::after {
+  position: absolute; width: var(--controller-size); height: var(--controller-size);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+.controller-pin .controller-octagon { background: #fff; filter: drop-shadow(0 2px 4px rgba(18, 18, 18, .45)); transition: transform .25s var(--adg-ease); }
+.controller-pin .controller-octagon::before {
+  content: ""; position: absolute; inset: 2.5px; background: var(--pin-color);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+.controller-pin .controller-icon { position: relative; display: grid; place-items: center; color: #fff; }
+.leaflet-marker-icon:hover .controller-pin .controller-octagon { transform: scale(1.12); }
+.controller-pin::after {
+  content: ""; background: var(--pin-color); opacity: .5; animation: controller-pulse 1.4s ease-out infinite; pointer-events: none; z-index: -1;
+}
+@keyframes controller-pulse { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .controller-pin::after { animation: none; transform: scale(1.35); opacity: .3; } }
+.event-badge.is-controller { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); border-radius: 0; }
+
+/* State line of the controller popup (ControllerPopup in FeaturePopup.tsx). */
+.controller-state { margin: 4px 0 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; border-left: 3px solid var(--pin-color); background: color-mix(in srgb, var(--pin-color) 10%, transparent); }
+
 /* Traffic-light reports (createTrafficLightMarker in mapLayers.ts): an upright dark body with three lights,
    framed in the state colour. New reports of the last hours blink; doubtful places get a dashed frame. */
 .traffic-light-pin { position: relative; display: grid; place-items: center; cursor: pointer; }

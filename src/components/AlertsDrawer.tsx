@@ -19,11 +19,12 @@ import type { UpdateSettings, UserSettings } from "../settings";
 import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
-import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
+import type { OmniaController } from "../controllers/useControllerStatus";
+import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { describeEvent, formatClockTime, formatTimeAgo } from "../format";
 
-type NotificationSource = "all" | "waze" | "trafficLights" | "sensors";
+type NotificationSource = "all" | "waze" | "trafficLights" | "sensors" | "controllers";
 type ReviewFilter = "all" | "pending" | "confirmed" | "not_found";
 
 interface AlertsDrawerProps {
@@ -48,6 +49,9 @@ interface AlertsDrawerProps {
   // Sensors without data right now (the ignored ones are left out).
   downSensors: AcyclicaSensor[];
   onOpenSensor: (sensor: AcyclicaSensor) => void;
+  // Omnia controllers not "On" right now; null while "Controladores Omnia" is off (the tab is hidden then).
+  alarmedControllers: OmniaController[] | null;
+  onOpenController: (controller: OmniaController) => void;
 }
 
 // Which review bucket an event falls in.
@@ -63,7 +67,9 @@ const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string; color: string 
 ];
 
 export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
-  const [source, setSource] = useState<NotificationSource>("all");
+  const [chosenSource, setSource] = useState<NotificationSource>("all");
+  // The "Omnia" tab disappears when its monitoring is switched off; fall back to "Todo" then.
+  const source: NotificationSource = chosenSource === "controllers" && !props.alarmedControllers ? "all" : chosenSource;
   // Opens on "Pendientes": what still needs someone to look at it on the cameras.
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("pending");
   const { settings, updateSettings } = props;
@@ -89,12 +95,15 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const isOnline: boolean = props.connectionState === "online";
   // Traffic-light notices arrive even with the map layer off, so they are always counted and listed here.
   const trafficLightCount: number = props.trafficLightReports.length;
+  const controllerCount: number = props.alarmedControllers?.length ?? 0;
   const sourceOptions: Array<{ value: NotificationSource; label: string; count: number }> = [
-    { value: "all", label: "Todo", count: countsByFilter.pending + trafficLightCount + props.downSensors.length },
+    { value: "all", label: "Todo", count: countsByFilter.pending + trafficLightCount + props.downSensors.length + controllerCount },
     { value: "waze", label: "Waze", count: countsByFilter.pending },
     { value: "trafficLights", label: "Semáforos", count: trafficLightCount },
     { value: "sensors", label: "Sensores", count: props.downSensors.length },
+    ...(props.alarmedControllers ? [{ value: "controllers" as const, label: "Omnia", count: controllerCount }] : []),
   ];
+  const showsControllers: boolean = props.alarmedControllers !== null && (source === "all" || source === "controllers");
   const showsWaze: boolean = source === "all" || source === "waze";
   const showsTrafficLights: boolean = source === "all" || source === "trafficLights";
   const showsSensors: boolean = source === "all" || source === "sensors";
@@ -219,6 +228,32 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
                     </div>
                     <div className="event-tags">
                       <span className="tag is-not-found">Caído</span>
+                    </div>
+                  </div>
+                </button>
+              ))
+            )}
+          </section>
+        )}
+
+        {showsControllers && props.alarmedControllers && (
+          <section className="panel-section drawer-subsection">
+            <div className="eyebrow">Controladores fuera de On <span className="count">{controllerCount}</span></div>
+            {controllerCount === 0 ? (
+              <div className="small muted">Todos los controladores en On.</div>
+            ) : (
+              props.alarmedControllers.map((controller: OmniaController) => (
+                <button key={controller.identifier} className="event-row" onClick={() => props.onOpenController(controller)} title="Ver en el mapa">
+                  <span className="event-badge is-controller" style={{ ["--pin-color" as string]: controllerStatusColor(controller.status) }}>
+                    <Icon name="traffic-light" size={16} strokeWidth={2} />
+                  </span>
+                  <div className="grow">
+                    <div className="event-title">{controller.intersection}</div>
+                    <div className="event-meta">
+                      Controlador {controller.shortNumber}{controller.alarmSince ? ` · desde ${formatClockTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, props.now)}` : ""}
+                    </div>
+                    <div className="event-tags">
+                      <span className="tag is-not-found">{controller.status}</span>
                     </div>
                   </div>
                 </button>

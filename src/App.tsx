@@ -20,7 +20,7 @@ import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { readCached, writeCached } from "./browserCache";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { isWorkInForce } from "./viaPublica/workSchedule";
-import { AlertPopup, CameraPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, ControllerPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
@@ -35,6 +35,8 @@ import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
+import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
+import { controllerStatusColor } from "./map/mapLayers";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "./trafficLights/resolution";
 import { TRAFFIC_LIGHT_COLORS } from "./map/mapLayers";
@@ -179,6 +181,36 @@ export function App(): ReactElement {
   }, [showToast]);
   const sensorStatus = useSensorStatus(handleSensorChanges);
 
+  // Omnia controller out of "On" / back to "On" (only while "Controladores Omnia" is on): a toast per controller
+  // (clicking it frames the corner), the sound and a browser notice. Many at once (the first poll, or a power
+  // cut in a zone) become one summary toast.
+  const handleControllerChanges = useCallback((changes: ControllerChange[]): void => {
+    const currentSettings = settingsReference.current;
+    const describe = ({ controller }: ControllerChange): string =>
+      controller.isAlarm ? `Controlador ${controller.shortNumber} en ${controller.status} · ${controller.intersection}` : `Controlador ${controller.shortNumber} de nuevo en ${NORMAL_CONTROLLER_STATUS} · ${controller.intersection}`;
+    if (changes.length <= 4) {
+      changes.forEach((change: ControllerChange) => {
+        const { controller } = change;
+        showToast(
+          { text: describe(change), iconName: "traffic-light", color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a", eventIdentifier: null, coordinates: controller.coordinates },
+          controller.isAlarm ? 15000 : 9000,
+        );
+      });
+    } else {
+      const alarmCount: number = changes.filter((change: ControllerChange) => change.controller.isAlarm).length;
+      showToast({ text: `${changes.length} controladores cambiaron de estado · ${alarmCount} fuera de On`, iconName: "traffic-light", color: "#db2424", eventIdentifier: null }, 15000);
+    }
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(changes.length === 1 ? describe(changes[0]) : `${changes.length} controladores cambiaron de estado`, { body: "Mapa CGM · Omnia" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+  const controllerStatus = useControllerStatus(settings.watchControllers, handleControllerChanges);
+
   // New traffic-light reports from the intake sheet: a toast per report (clicking it frames the corner, when it
   // could be placed), the sound and a browser notice, like a new event. Only while the "Semáforos" switch is on.
   const handleNewTrafficLightReports = useCallback((reports: TrafficLightReport[]): void => {
@@ -310,6 +342,10 @@ export function App(): ReactElement {
     () => new Map(trafficLights.groups.map((group: TrafficLightGroup) => [group.identifier, group])),
     [trafficLights.groups],
   );
+  const controllersByIdentifier: Map<string, OmniaController> = useMemo(
+    () => new Map(controllerStatus.controllers.map((controller: OmniaController) => [controller.identifier, controller])),
+    [controllerStatus.controllers],
+  );
   const sensorsByIdentifier: Map<string, AcyclicaSensor> = useMemo(
     () => new Map(sensorStatus.sensors.map((sensor: AcyclicaSensor) => [String(sensor.identifier), sensor])),
     [sensorStatus.sensors],
@@ -324,10 +360,11 @@ export function App(): ReactElement {
     if (selection.kind === "place") return pickedPlace?.coordinates ?? null;
     if (selection.kind === "work") return worksByIdentifier.get(selection.identifier)?.center ?? null;
     if (selection.kind === "sensor") return sensorsByIdentifier.get(selection.identifier)?.coordinates ?? null;
+    if (selection.kind === "controller") return controllersByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "trafficLight") return trafficLightGroupsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, trafficLightGroupsByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, trafficLightGroupsByIdentifier]);
 
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
@@ -414,6 +451,15 @@ export function App(): ReactElement {
     setFocusRequest({ coordinates: sensor.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [closeRightPanel]);
+  const openController = useCallback((controller: OmniaController): void => {
+    setSelection({ kind: "controller", identifier: controller.identifier });
+    setFocusRequest({ coordinates: controller.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
+    if (isNarrowScreen()) closeRightPanel("alerts");
+  }, [closeRightPanel]);
+  const alarmedControllers: OmniaController[] = useMemo(
+    () => controllerStatus.controllers.filter((controller: OmniaController) => controller.isAlarm),
+    [controllerStatus.controllers],
+  );
   const downSensors: AcyclicaSensor[] = useMemo(
     () => sensorStatus.sensors.filter((sensor: AcyclicaSensor) => sensor.isDown && !sensor.isIgnored),
     [sensorStatus.sensors],
@@ -525,11 +571,12 @@ export function App(): ReactElement {
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} />;
     if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
+    if (selection.kind === "controller") return <ControllerPopup controller={controllersByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, settings.autoLoadCameraBuses, changeAutoLoadCameraBuses, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, settings.autoLoadCameraBuses, changeAutoLoadCameraBuses, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -590,6 +637,11 @@ export function App(): ReactElement {
       ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: sensorStatus.downCount > 0 }
       : { message: "Cargando…", isError: false };
 
+  const controllerLoadStatus: LoadStatus = controllerStatus.errorMessage
+    ? { message: `error (${controllerStatus.errorMessage})`, isError: true }
+    : controllerStatus.loadedAt
+      ? { message: `${controllerStatus.controllers.length} controladores · ${controllerStatus.alarmCount ? `${controllerStatus.alarmCount} fuera de On` : "todos en On"} · ${formatClockTime(controllerStatus.loadedAt)}`, isError: controllerStatus.alarmCount > 0 }
+      : { message: "Cargando…", isError: false };
   const trafficLightOpenCount: number = trafficLights.groups.filter((group: TrafficLightGroup) => group.statusKind !== "resolved").length;
   const trafficLightLoadStatus: LoadStatus = trafficLights.errorMessage
     ? { message: `error (${trafficLights.errorMessage})`, isError: true }
@@ -635,6 +687,7 @@ export function App(): ReactElement {
         viaPublicaWorks={mapWorks}
         sensors={sensorStatus.sensors}
         showSensors={settings.showSensors}
+        controllers={controllerStatus.controllers}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}
@@ -674,6 +727,8 @@ export function App(): ReactElement {
         wazeStatus={wazeStatus}
         sensorStatus={sensorLoadStatus}
         sensorDownCount={sensorStatus.downCount}
+        controllerStatus={controllerLoadStatus}
+        controllerAlarmCount={controllerStatus.alarmCount}
         trafficLightStatus={trafficLightLoadStatus}
         trafficLightOpenCount={trafficLightOpenCount}
         unplacedTrafficLightReports={trafficLights.unplaced}
@@ -707,6 +762,8 @@ export function App(): ReactElement {
         onMarkTrafficLights={markTrafficLights}
         downSensors={downSensors}
         onOpenSensor={openSensor}
+        alarmedControllers={settings.watchControllers ? alarmedControllers : null}
+        onOpenController={openController}
       />
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />

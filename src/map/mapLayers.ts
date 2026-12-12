@@ -140,6 +140,38 @@ export function createSensorMarker(coordinates: L.LatLngExpression, state: Senso
   });
 }
 
+// Colour of an Omnia controller alarm (src/controllers/useControllerStatus.ts), by the kind of failure:
+// no communication grey-blue, dark states near-black, flashing states amber, all red red, starting up blue,
+// and anything Omnia adds later purple. "On" controllers are never drawn.
+export function controllerStatusColor(status: string): string {
+  const normalized: string = status.toLowerCase();
+  if (normalized === "sin info" || normalized === "sin estado") return "#64748b";
+  if (normalized.includes("dark") || normalized === "oscuro") return "#1f2937";
+  if (normalized.includes("flash") || normalized === "intermitente") return "#f59e0b";
+  if (normalized === "todo rojo") return "#db2424";
+  if (normalized === "power up") return "#2563eb";
+  return "#7c3aed";
+}
+
+// Builds a controller alarm pin: an octagon (the only one on the map) with the traffic-light icon and a
+// blinking ring. MapView draws one per controller that is not "On", above everything but the search pin.
+export function createControllerMarker(coordinates: L.LatLngExpression, status: string): L.Marker {
+  const size: number = 28;
+  const boxSize: number = size + 18;
+  return L.marker(coordinates, {
+    zIndexOffset: 4500,
+    keyboard: true,
+    icon: L.divIcon({
+      className: "",
+      iconSize: [boxSize, boxSize],
+      iconAnchor: [boxSize / 2, boxSize / 2],
+      html:
+        `<div class="controller-pin" style="--pin-color:${controllerStatusColor(status)};--controller-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
+        `<span class="controller-octagon"></span><span class="controller-icon">${iconSvgMarkup("traffic-light", Math.round(size * 0.55), 2.2)}</span></div>`,
+    }),
+  });
+}
+
 // How a traffic-light report looks: amber for new, orange while it is being handled, green once fixed.
 export type TrafficLightPinState = "new" | "in_progress" | "resolved";
 

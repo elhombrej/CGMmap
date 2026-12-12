@@ -29,6 +29,9 @@ interface SidebarProps {
   wazeStatus: LoadStatus;
   sensorStatus: LoadStatus;
   sensorDownCount: number;
+  // "Controladores Omnia" (useControllerStatus): status line and how many are not "On".
+  controllerStatus: LoadStatus;
+  controllerAlarmCount: number;
   trafficLightStatus: LoadStatus;
   trafficLightOpenCount: number;
   // Reports whose "Ubicación" could not be placed on the map (shown with a link to fix the cell).
@@ -164,11 +167,18 @@ export function Sidebar(props: SidebarProps): ReactElement {
             isChecked={settings.showSensors}
             onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
           />
+          <ToggleRow
+            label="Controladores Omnia"
+            meta={settings.watchControllers && props.controllerAlarmCount ? `${props.controllerAlarmCount} fuera de On` : ""}
+            isChecked={settings.watchControllers}
+            onChange={(isChecked) => updateSettings({ watchControllers: isChecked })}
+          />
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           <div className={`status-line ${statusClass(props.wazeStatus)}`}>Waze: {props.wazeStatus.message}</div>
           <div className={`status-line ${statusClass(props.cameraStatus)}`}>My Maps: {props.cameraStatus.message}</div>
           <div className={`status-line ${statusClass(props.sensorStatus)}`}>Sensores: {props.sensorStatus.message}</div>
           <div className={`status-line ${statusClass(props.trafficLightStatus)}`}>Semáforos: {props.trafficLightStatus.message}</div>
+          {settings.watchControllers && <div className={`status-line ${statusClass(props.controllerStatus)}`}>Omnia: {props.controllerStatus.message}</div>}
           {settings.showTrafficLights && <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />}
         </FoldingSection>
 

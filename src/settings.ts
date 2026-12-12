@@ -31,6 +31,9 @@ export interface UserSettings {
   showSensors: boolean;
   // "Semáforos" map layer. On by default. Its notifications (src/trafficLights/useTrafficLightReports.ts) arrive either way.
   showTrafficLights: boolean;
+  // "Controladores Omnia": polls Omnia through the CGM Conector, draws and announces every controller not "On"
+  // (src/controllers/useControllerStatus.ts). Off by default: it only works on a PC with the extension and the intranet.
+  watchControllers: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];
   watchAccidents: boolean;
@@ -74,6 +77,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   staleAfterHours: 12,
   showSensors: false,
   showTrafficLights: true,
+  watchControllers: false,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
   watchAccidents: true,
   watchStopped: true,
