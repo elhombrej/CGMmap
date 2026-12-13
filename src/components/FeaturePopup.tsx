@@ -30,6 +30,7 @@ import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import type { MapSelection } from "../map/MapView";
 import { controllerWebAddresses, findWorkingControllerWeb } from "../controllers/controllerWeb";
+import { openControllerWebWindow, type ControllerWebWindow } from "../controllers/controllerWebWindow";
 import { LATEST_CONNECTOR_VERSION, connectorState } from "../connector/extensionConnector";
 
 // The street and its two cross streets for a point on the map (src/geocoding/streetLookup.ts). It is the same
@@ -722,18 +723,17 @@ function ControllerWebButton({ controller }: { controller: OmniaController }): R
       window.open(primaryAddress, "_blank", "noopener");
       return;
     }
-    // The window opens right away (still inside the click, so the browser allows it) and is pointed at the
-    // working address once it is known.
-    const webWindow: Window | null = window.open("", "_blank");
-    webWindow?.document.write(`<title>Controlador ${controller.shortNumber}</title><p style="font:16px system-ui;padding:24px">Buscando la web del controlador ${controller.shortNumber}…</p>`);
+    // The window opens right away (still inside the click, so the browser allows it) with a "Buscando…" page in
+    // the map's look (controllerWebWindow.ts) that shows each address being tried, then goes to the one that answers.
+    const webWindow: ControllerWebWindow | null = openControllerWebWindow(controller.shortNumber, controller.intersection, [primaryAddress, cgiAddress]);
     setState("checking");
-    const workingAddress: string | null = await findWorkingControllerWeb(controller.identifier);
+    const workingAddress: string | null = await findWorkingControllerWeb(controller.identifier, (index, addressState) => webWindow?.setAddressState(index, addressState));
     if (workingAddress) {
-      if (webWindow) webWindow.location.href = workingAddress;
+      if (webWindow) webWindow.goTo(workingAddress);
       else window.open(workingAddress, "_blank", "noopener");
       setState("idle");
     } else {
-      webWindow?.close();
+      webWindow?.showDown();
       setState("down");
     }
   };

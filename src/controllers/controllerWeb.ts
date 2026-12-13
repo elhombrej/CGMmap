@@ -30,9 +30,32 @@ async function answers(address: string): Promise<boolean> {
   return Promise.race([request, timeout]);
 }
 
+// What happened to one address: still asked, answered, or no answer within the time limit.
+export type AddressState = "checking" | "answered" | "silent";
+
 // Asks both addresses at once and returns the first one, in the order above, that answers; null when none does.
-export async function findWorkingControllerWeb(identifier: string): Promise<string | null> {
+// It returns as soon as the answer is certain (the usual address answering does not wait for the cgi page).
+// `onProgress` reports each address as it settles, for the "Buscando…" window (controllerWebWindow.ts).
+export function findWorkingControllerWeb(identifier: string, onProgress?: (index: number, state: AddressState) => void): Promise<string | null> {
   const addresses: string[] = controllerWebAddresses(identifier);
-  const results: boolean[] = await Promise.all(addresses.map(answers));
-  return addresses.find((_address: string, index: number) => results[index]) ?? null;
+  const states: AddressState[] = addresses.map(() => "checking");
+  return new Promise((resolve) => {
+    const settle = (): void => {
+      // The first address, in order, that answered wins once every address before it has failed.
+      for (let index = 0; index < addresses.length; index += 1) {
+        if (states[index] === "checking") return;
+        if (states[index] === "answered") return resolve(addresses[index]);
+      }
+      resolve(null);
+    };
+    addresses.forEach((address: string, index: number) => {
+      void answers(address).then((isAnswered: boolean) => {
+        states[index] = isAnswered ? "answered" : "silent";
+        onProgress?.(index, states[index]);
+        settle();
+      });
+    });
+  });
 }
+
+export { ANSWER_TIMEOUT_MILLISECONDS };
