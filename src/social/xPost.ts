@@ -52,7 +52,7 @@ function composePost(placeLine: string, values: PostValues, middleLines: string[
 const ATTENTION: XPreset = {
   label: "Atención: demoras, evitar la zona",
   buttonLabel: "Atención",
-  buildText: (values) => composePost(`📍 ${cleanPlace(values.place)}`, values, [`Demoras${values.direction ? ` hacia el ${values.direction.toLowerCase()}` : ""}, evitar la zona.`]),
+  buildText: (values) => composePost(`📍 ${cleanPlace(values.place)}`, values, [`Demoras${values.direction ? ` hacia el ${values.direction}` : ""}, evitar la zona.`]),
   imageFile: "atencion.png",
 };
 
@@ -78,7 +78,7 @@ export const CRASH_PRESETS: XPreset[] = [
     buttonLabel: "Siniestro",
     buildText: (values) => {
       const what: string = OBSTRUCTION_PHRASES[values.obstruction] ?? values.obstruction;
-      const where: string = values.direction ? ` hacia el ${values.direction.toLowerCase()}` : "";
+      const where: string = values.direction ? ` hacia el ${values.direction}` : "";
       // Blank post: the "✖️" line is left ready for the operator to say what is obstructed.
       if (!values.place.trim() && !what) return composePost("📍 ", values, ["✖️ "]);
       return composePost(`📍 ${cleanPlace(values.place)}`, values, what ? [`✖️ ${what}${where}.`] : []);
