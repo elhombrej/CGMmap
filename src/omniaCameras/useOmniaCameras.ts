@@ -1,19 +1,16 @@
 // Cameras from Omnia (the same intranet server as the controllers, 10.210.0.107), read through the CGM Conector
-// extension like src/controllers/useControllerStatus.ts. They never raise toasts, sounds, browser notices or
-// Recientes rows. MapView draws only the down ones, and only while the "Cámaras Omnia" switch is on;
-// ControllerPopup says whether the camera at the same corner as a failing controller is down too.
+// extension like src/controllers/useControllerStatus.ts. A camera going down or back is announced by App.tsx (toast,
+// sound, browser notice; never Recientes). MapView draws only the down ones, and only while the "Cámaras Omnia"
+// switch is on. The controller popup does not list cameras: Omnia's camera status is not reliable enough there.
 
 import { useEffect, useRef, useState } from "react";
 import type { LatitudeLongitude } from "../../shared/types";
 import { connectorFetchText, isConnectorInstalled } from "../connector/extensionConnector";
 import { mercatorToLatitudeLongitude } from "../controllers/useControllerStatus";
-import { distanceMeters } from "../map/geometry";
 
 const OMNIA_CAMERAS_URL: string = "http://10.210.0.107/Omnia/WebDesktopApp/MapViewHandler.ashx?target=layer&layerid=cameras&view=1|1|1|1&refresh=0";
 // Cameras change less than controllers and nothing is announced, so a slower poll is enough.
 const POLL_MILLISECONDS: number = 60000;
-// How close a camera must be to a controller to count as "the camera of that corner".
-export const SAME_CORNER_METERS: number = 90;
 // Status words Omnia may use for a camera that does not work. "Sin Información" alone is not down: Omnia sends
 // it for nearly every camera, so it says nothing about the camera itself.
 const DOWN_STATUS_PATTERN: RegExp = /desconect|offline|fuera de l[ií]nea|sin conexi|falla|error|ca[ií]d|no responde/i;
@@ -81,15 +78,6 @@ export function parseOmniaCameras(text: string): OmniaCamera[] {
       isDown: activeAlarmCount > 0 || DOWN_STATUS_PATTERN.test(status),
     }];
   });
-}
-
-// The cameras at the same corner as a point (a controller), nearest first.
-export function camerasNear(cameras: OmniaCamera[], coordinates: LatitudeLongitude): OmniaCamera[] {
-  return cameras
-    .map((camera: OmniaCamera) => ({ camera, meters: distanceMeters(camera.coordinates, coordinates) }))
-    .filter((entry) => entry.meters <= SAME_CORNER_METERS)
-    .sort((first, second) => first.meters - second.meters)
-    .map((entry) => entry.camera);
 }
 
 // Polls Omnia's camera layer whenever the CGM Conector is there. Failures are kept quiet (the controllers

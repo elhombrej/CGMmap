@@ -605,26 +605,6 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
   );
 }
 
-// Inside ControllerPopup: whether the Omnia cameras at the controller's corner are down too, so the operator
-// knows at once if they can look at the corner. Nothing while Omnia's camera layer has not loaded.
-function CornerCameras({ cameras }: { cameras: OmniaCamera[] | null }): ReactElement | null {
-  if (!cameras) return null;
-  if (!cameras.length) return <p className="small muted controller-cameras">Sin cámara de Omnia en esta esquina.</p>;
-  return (
-    <div className="controller-cameras">
-      {cameras.map((camera: OmniaCamera) => (
-        <div key={camera.identifier} className={`camera-line ${camera.isDown ? "is-down" : ""}`}>
-          <Icon name={camera.isDown ? "video-off" : "cctv"} size={14} />
-          <span>
-            {camera.name} {camera.isDown ? "también caída" : "sin falla"}
-            <span className="muted"> · {camera.description}</span>
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 interface OmniaCameraPopupProps {
   camera: OmniaCamera | undefined;
   onCopied: (message: string, isSuccess: boolean) => void;
@@ -667,14 +647,11 @@ interface ControllerPopupProps {
   controller: OmniaController | undefined;
   now: number;
   onCopied: (message: string, isSuccess: boolean) => void;
-  // Omnia cameras at the same corner (camerasNear in useOmniaCameras.ts), nearest first; null until Omnia's
-  // camera layer has loaded.
-  cornerCameras?: OmniaCamera[] | null;
 }
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource, cornerCameras = null }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
   // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
@@ -693,7 +670,6 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
           ["Equipo", [controller.identifier, controller.controllerType].filter(Boolean).join(" · ")],
         ]}
       />
-      <CornerCameras cameras={cornerCameras} />
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
       <div className="popup-actions">
         <button

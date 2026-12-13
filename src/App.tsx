@@ -39,7 +39,7 @@ import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
-import { camerasNear, useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
+import { useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
 import { OMNIA_CAMERA_DOWN_COLOR } from "./map/mapLayers";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
@@ -263,7 +263,7 @@ export function App(): ReactElement {
   // Omnia camera down / back (always, with or without the "Cámaras Omnia" switch): a toast per camera (clicking
   // it frames the camera), the sound and a browser notice; many at once (the first read) become one summary. Unlike
   // controllers, camera toasts close by themselves and add nothing to Recientes. The map draws the down cameras only
-  // with the switch on; the controller popup always says if the corner's camera is down too.
+  // with the switch on. (The controller popup does not list cameras: Omnia's camera status is not reliable enough.)
   const handleOmniaCameraChanges = useCallback((changes: OmniaCameraChange[]): void => {
     const currentSettings = settingsReference.current;
     const describe = ({ camera, hasGoneDown }: OmniaCameraChange): string =>
@@ -744,8 +744,7 @@ export function App(): ReactElement {
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
-      const cornerCameras: OmniaCamera[] | null = controller && omniaCameraStatus.loadedAt ? camerasNear(omniaCameraStatus.cameras, controller.coordinates) : null;
-      return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} cornerCameras={cornerCameras} />;
+      return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     }
     if (selection.kind === "omniaCamera") return <OmniaCameraPopup camera={omniaCamerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
