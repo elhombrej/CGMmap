@@ -118,7 +118,11 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
       if (!latestWazeBody) throw new Error("Waze todavía no respondió");
       return sendBody(response, 200, latestWazeBody, "application/json");
     }
-    if (source === "kml") return sendBody(response, 200, await fetchWithSharedCache("feed:kml", "src=kml", 5 * 60000), "application/octet-stream");
+    if (source === "kml") {
+      // refresh=1 (every page open) skips the shared copy, like the real Apps Script does.
+      if (requestUrl.searchParams.get("refresh") === "1") sharedCache.delete("feed:kml");
+      return sendBody(response, 200, await fetchWithSharedCache("feed:kml", "src=kml&refresh=1", 5 * 60000), "application/octet-stream");
+    }
     if (source === "bus") return sendBody(response, 200, await fetchWithSharedCache("feed:bus", "src=bus", 8000), "application/json");
     if (source === "tt") {
       const day: string = requestUrl.searchParams.get("day") || montevideoToday();

@@ -14,12 +14,13 @@ const DEFAULT_BUS_API_URL = "https://api.montevideo.gub.uy/api/transportepublico
 //   - every other request gets the last good copy ("<source>_last", kept longer) right away;
 //   - if a download fails and a last good copy exists, that copy is served instead of an error.
 // `allowStale` false (the shared-events refresh) returns null instead of an old copy, so events are only
-// ever compared against a fresh feed.
+// ever compared against a fresh feed. `skipFreshCopy` (the map's camera load on every page open, ?src=kml&refresh=1)
+// downloads again even when a cached copy exists, so a change made in My Maps shows on the next reload.
 const STALE_COPY_SECONDS = { waze: 1800, kml: 21600, bus: 60 };
 const FETCH_MARKER_SECONDS = 120;
 
-function readFeed(sourceName, allowStale) {
-  const fresh = readCache(sourceName);
+function readFeed(sourceName, allowStale, skipFreshCopy) {
+  const fresh = skipFreshCopy ? null : readCache(sourceName);
   if (fresh !== null) return fresh;
   const cache = CacheService.getScriptCache();
   const markerKey = sourceName + "_fetching";
@@ -46,7 +47,9 @@ function readFeed(sourceName, allowStale) {
 function fetchPlainFeed(sourceName) {
   const targetUrl = PropertiesService.getScriptProperties().getProperty(sourceName === "waze" ? "WAZE_URL" : "KML_URL");
   if (!targetUrl) throw new Error("script property not set for " + sourceName);
-  const upstream = UrlFetchApp.fetch(targetUrl, { muteHttpExceptions: true, followRedirects: true });
+  // My Maps: a changing extra parameter so no cache between here and Google returns an older export.
+  const requestUrl = sourceName === "kml" ? targetUrl + (targetUrl.indexOf("?") >= 0 ? "&" : "?") + "nocache=" + Date.now() : targetUrl;
+  const upstream = UrlFetchApp.fetch(requestUrl, { muteHttpExceptions: true, followRedirects: true });
   if (upstream.getResponseCode() !== 200) throw new Error("upstream HTTP " + upstream.getResponseCode());
   return upstream.getContentText();
 }

@@ -35,6 +35,7 @@ import { NameDialog, type OperatorName } from "./components/NameDialog";
 import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
+import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor } from "./map/mapLayers";
@@ -317,16 +318,18 @@ export function App(): ReactElement {
   const wazeSnapshot: WazeSnapshot | null = useMemo(() => {
     const snapshot: WazeSnapshot | null = sharedState.wazeSnapshot;
     if (!snapshot) return null;
+    const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
     return {
       ...snapshot,
       alerts: snapshot.alerts
         .filter(areaFilter.isAlertCovered)
+        .filter((alert: WazeAlertFeature) => isAlertKindShown(alert, hiddenKinds))
         .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert)),
-      lines: snapshot.lines.filter(areaFilter.isLineCovered),
+      lines: snapshot.lines.filter(areaFilter.isLineCovered).filter((line: WazeLineFeature) => isLineKindShown(line, hiddenKinds)),
     };
     // `staleSignature` re-checks the age limit as time passes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedState.wazeSnapshot, areaFilter, staleSignature]);
+  }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds]);
 
   // The shared accidents and stopped vehicles inside the area that Waze reports right now (drawer, unread
   // count, map rings, search). There is no history: the server keeps an ended event only for a few minutes, in

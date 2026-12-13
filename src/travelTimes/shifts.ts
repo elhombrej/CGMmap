@@ -6,7 +6,7 @@
 // - Vespertino: 15:45 to 20:30, reported from 16:30.
 //
 // Used by TravelTimesDrawer.tsx (default range and columns of "Tabla Acyclica"), PublishList.tsx (which
-// routes to calculate and which rows to report) and acyclicaPaste.ts (default column order of a paste).
+// routes to calculate and which rows to report).
 
 import type { TravelTimeColumn } from "../../shared/types";
 import { currentMontevideoSlot, SLOT_MINUTES } from "./timeWindow";
@@ -22,8 +22,8 @@ export interface ShiftDefinition {
   lastSlot: number;
   // First slot of "Copiar reporte" and of the list, as the workbook writes slots ("7:00", "16:30").
   firstReportSlot: string;
-  // Column order of an Acyclica paste without a title row: the order the operator copies the routes in.
-  pasteRouteOrder: string[];
+  // The shift's routes in the workbook's order.
+  routeOrder: string[];
 }
 
 function slotNumber(hours: number, minutes: number): number {
@@ -37,7 +37,7 @@ export const SHIFTS: Record<ShiftName, ShiftDefinition> = {
     firstSlot: slotNumber(6, 15),
     lastSlot: slotNumber(10, 0),
     firstReportSlot: "7:00",
-    pasteRouteOrder: ["1.1", "1.2a", "italia-hy", "italia-byo", "italia-total", "rambla-espana", "rambla-total"],
+    routeOrder: ["1.1", "1.2a", "italia-hy", "italia-byo", "italia-total", "rambla-espana", "rambla-total"],
   },
   Vespertino: {
     name: "Vespertino",
@@ -45,8 +45,8 @@ export const SHIFTS: Record<ShiftName, ShiftDefinition> = {
     firstSlot: slotNumber(15, 45),
     lastSlot: slotNumber(20, 30),
     firstReportSlot: "16:30",
-    // The order of the workbook's "Presentacion" paste table (Tabla4).
-    pasteRouteOrder: ["2.1a", "2.1b", "2.2a", "2.2b", "4.1a", "4.1b", "4.2a", "4.2b", "5.1", "5.2a", "5.2b", "6.1", "6.2", "6.3"],
+    // The order of the workbook's "Presentacion" table (Tabla4).
+    routeOrder: ["2.1a", "2.1b", "2.2a", "2.2b", "4.1a", "4.1b", "4.2a", "4.2b", "5.1", "5.2a", "5.2b", "6.1", "6.2", "6.3"],
   },
 };
 

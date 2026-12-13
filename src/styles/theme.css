@@ -538,17 +538,6 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 @container (max-width: 560px) { .publish-routes { grid-template-columns: 1fr; } }
 .publish-table td.is-blocked { color: var(--adg-danger); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 
-/* "Comparar con lo pegado de Acyclica" (PublishList.tsx): paste box and route-by-route comparison. */
-.paste-compare { padding: 12px 20px; border-bottom: 1px solid var(--adg-border); }
-.paste-compare summary { cursor: pointer; font-size: 11px; font-weight: 500; letter-spacing: .25em; text-transform: uppercase; color: var(--adg-teal-ink); }
-.paste-help { margin: 10px 0 8px; font-size: 12px; color: var(--adg-muted-fg); }
-.paste-box { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 8px; border: 1px solid var(--adg-border); border-radius: 0; background: var(--adg-bg); color: var(--adg-fg); resize: vertical; }
-.paste-box:focus { outline: 2px solid var(--adg-teal); outline-offset: 2px; }
-.paste-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; font-size: 12px; color: var(--adg-muted-fg); }
-.paste-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--adg-fg); cursor: pointer; }
-.paste-table { width: 100%; }
-.paste-table td:last-child, .paste-table th:last-child { text-align: left; white-space: normal; min-width: 160px; }
-.paste-table tr.is-flagged td { color: var(--adg-danger); }
 
 /* ---------- Toasts and dialogs ---------- */
 .toast-stack { position: absolute; z-index: 1200; top: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
@@ -748,3 +737,17 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 
 /* "DEV" tag next to the version on the dev site (TopBar.tsx, VITE_SITE_LABEL set by deploy-pages.yml). */
 .top-bar-site-label { margin-left: 8px; padding: 1px 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #fff; background: #ea580c; vertical-align: middle; }
+
+/* Layer switches with their own options (SwitchWithOptions in Sidebar.tsx): an arrow on the left opens the
+   options under the switch, which keeps working on its own. */
+.switch-with-options + .switch-with-options { border-top: 1px solid var(--adg-border); }
+.switch-line { display: flex; align-items: center; gap: 4px; }
+.switch-line .toggle-row { flex: 1; min-width: 0; }
+.switch-options-toggle, .switch-options-spacer { flex: none; width: 24px; height: 24px; }
+.switch-options-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--adg-muted-fg); cursor: pointer; }
+.switch-options-toggle:hover, .switch-with-options.is-open .switch-options-toggle { color: var(--adg-fg); }
+.switch-options-toggle:focus-visible { outline: 2px solid var(--adg-teal); outline-offset: 1px; }
+.switch-options { margin: 0 0 12px 28px; padding: 10px 12px; background: var(--adg-muted); border-left: 2px solid var(--adg-border); }
+.switch-options .filter-chips { margin-top: 4px; }
+.switch-note { margin: 2px 0 6px; }
+.switch-with-options:not(.is-open) .switch-options-toggle .section-chevron { transform: rotate(-90deg); }

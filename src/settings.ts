@@ -5,6 +5,7 @@
 import { useCallback, useState } from "react";
 import type { ViaPublicaState } from "./viaPublica/viaPublica";
 import type { WazeAreaPreset } from "./waze/wazeArea";
+import { DEFAULT_HIDDEN_WAZE_KINDS } from "./waze/wazeKinds";
 
 export interface UserSettings {
   // What other operators see ("Micaella Pérez"): first name and last name joined.
@@ -25,6 +26,10 @@ export interface UserSettings {
   wazeArea: WazeAreaPreset;
   wazeCameraRadiusMeters: number;
   hideWazeRoutes: boolean;
+  // Kinds of Waze report not drawn on the map ("Qué mostrar", src/waze/wazeKinds.ts). Baches by default.
+  wazeHiddenKinds: string[];
+  // Switch rows of the sidebar whose options are open (by switch key, see SwitchWithOptions in Sidebar.tsx).
+  openSwitchOptions: string[];
   // Accidents and stopped vehicles older than this stop counting as live (0 = never).
   staleAfterHours: number;
   // "Sensores Acyclica" layer: every sensor while on; down sensors are shown and announced either way.
@@ -72,6 +77,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   wazeArea: "cameras",
   wazeCameraRadiusMeters: 800,
   hideWazeRoutes: true,
+  wazeHiddenKinds: DEFAULT_HIDDEN_WAZE_KINDS,
+  openSwitchOptions: [],
   staleAfterHours: 12,
   showSensors: false,
   showTrafficLights: true,

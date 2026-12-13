@@ -15,12 +15,7 @@
 // the shift afterwards recalculates from the same loaded day. "Copiar reporte"
 // copies the shift's rows from its report start to its end in the layout of the
 // workbook's "Reporte Final" sheet, ready to paste into Excel.
-//
-// The "Comparar con lo pegado" box takes the same Acyclica copy the operator
-// pastes into the workbook (parsed by src/travelTimes/acyclicaPaste.ts). It
-// shows, route by route, how far the pasted times are from the app's own
-// Acyclica values, flags a column that looks like another route or one row
-// late, and can switch the calculation to use the pasted times instead.
+
 
 import { useMemo, useRef, useState, type ReactElement } from "react";
 import type { TravelTimeColumn, TravelTimeTable } from "../../shared/types";
@@ -40,7 +35,6 @@ import {
 } from "../travelTimes/publishCalculator";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
 import { currentShiftName, routeLabel, SHIFT_NAMES, SHIFTS, type ShiftName } from "../travelTimes/shifts";
-import { comparePastedWithApp, parsePastedAcyclica, type PastedAcyclica, type RouteComparison } from "../travelTimes/acyclicaPaste";
 
 interface PublishListProps {
   userName: string;
@@ -65,7 +59,7 @@ interface PublishResult {
   routeResults: RouteResult[];
 }
 
-// What "Calcular" loaded; the list is recalculated from it when the pasted times change.
+// What "Calcular" loaded; the list is recalculated from it when the shift changes.
 interface LoadedDay {
   day: string;
   reference: PublishReference;
@@ -134,59 +128,22 @@ function chooseFocusSlotIndex(day: string, shiftSlots: string[]): number {
   return nextSlotNumber < slotNumberFromLabel(shiftSlots[0]) ? 0 : shiftSlots.length - 1;
 }
 
-// Slot number (0-95) -> "16:30", the label format of the workbook's slots and of the paste parser.
-function slotLabelFromNumber(slotNumber: number): string {
-  const minutes: number = slotNumber * SLOT_MINUTES;
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
-}
-
-// Every slot label of a day, in order; comparePastedWithApp uses it to step one slot back.
-const ALL_DAY_SLOTS: string[] = Array.from({ length: (24 * 60) / SLOT_MINUTES }, (_unused: unknown, slotNumber: number) => slotLabelFromNumber(slotNumber));
-
-// The app's Acyclica table in the paste parser's layout: routeCode -> slot label -> seconds.
-function appSecondsByRoute(table: TravelTimeTable): Record<string, Record<string, number | null>> {
-  const secondsByRoute: Record<string, Record<string, number | null>> = {};
-  table.columns.forEach((column: TravelTimeColumn) => {
-    const secondsBySlot: Record<string, number | null> = {};
-    ALL_DAY_SLOTS.forEach((slot: string, slotNumber: number) => {
-      const milliseconds: number | null | undefined = column.values[slotNumber];
-      secondsBySlot[slot] = typeof milliseconds === "number" ? Math.round(milliseconds / 1000) : null;
-    });
-    secondsByRoute[column.code.toLowerCase()] = secondsBySlot;
-  });
-  return secondsByRoute;
-}
-
-// Seconds -> "9:55".
-function formatSeconds(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return "—";
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 // Runs the calculator for every route of one shift of the reference with one day of Acyclica values.
 // Slots of today that have not started yet are left empty, so they never use partial future data.
-// When pasted times are given, routes found in the paste use them instead of the app's values,
-// exactly as the workbook would with that paste (slots the paste does not reach stay empty).
-function calculateAllRoutes(reference: PublishReference, table: TravelTimeTable, day: string, shift: ShiftName, pasted: PastedAcyclica | null): PublishResult {
+function calculateAllRoutes(reference: PublishReference, table: TravelTimeTable, day: string, shift: ShiftName): PublishResult {
   const weekday: string = weekdayOfDay(day);
   const lastStartedSlot: number = day === montevideoToday() ? currentMontevideoSlot() : Number.POSITIVE_INFINITY;
   const shiftRoutes: PublishRoute[] = reference.routes.filter((route: PublishRoute) => route.shift === shift);
   const routeResults: RouteResult[] = shiftRoutes.map((route: PublishRoute) => {
     const shiftSlots: string[] = reference.shiftSlots[route.shift] ?? [];
     const column: TravelTimeColumn | undefined = table.columns.find((candidate: TravelTimeColumn) => candidate.code.toLowerCase() === route.routeCode);
-    const pastedSecondsBySlot: Record<string, number | null> | undefined = pasted?.secondsByRoute[route.routeCode];
     const actualTimesBySlot: Record<string, number | null> = {};
     shiftSlots.forEach((slot: string) => {
-      if (pastedSecondsBySlot) {
-        const pastedSeconds: number | null | undefined = pastedSecondsBySlot[slot];
-        actualTimesBySlot[slot] = typeof pastedSeconds === "number" ? pastedSeconds / SECONDS_PER_DAY : null;
-        return;
-      }
       const slotNumber: number = slotNumberFromLabel(slot);
       actualTimesBySlot[slot] = slotNumber <= lastStartedSlot ? millisecondsToDayFraction(column?.values[slotNumber]) : null;
     });
     const rows: TravelTimeRow[] = calculateTravelTimes({ vms: route.vms, shiftSlots, weekday, actualTimesBySlot }, reference.summary, route, reference.errorMessage);
-    return { route, rows, error: pastedSecondsBySlot ? undefined : column ? column.error : "sin datos de Acyclica" };
+    return { route, rows, error: column ? column.error : "sin datos de Acyclica" };
   });
   const shiftSlots: string[] = reference.shiftSlots[shift] ?? [];
   return { day, shift, weekday, generatedAt: table.generatedAt, shiftSlots, focusSlotIndex: chooseFocusSlotIndex(day, shiftSlots), routeResults };
@@ -225,29 +182,15 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
   const [loaded, setLoaded] = useState<LoadedDay | null>(null);
   const [status, setStatus] = useState<LoadStatus>({ message: "", isError: false });
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [pasteText, setPasteText] = useState<string>("");
-  const [isUsingPaste, setIsUsingPaste] = useState<boolean>(false);
   const [shiftName, setShiftName] = useState<ShiftName>(() => currentShiftName());
   // Past days never change, so their Acyclica tables are kept for the session.
   const pastDayTablesReference = useRef<Map<string, TravelTimeTable>>(new Map());
   const today: string = montevideoToday();
 
-  // The pasted Acyclica copy, read with the chosen shift's slots (rows go to slots in order) and column order.
-  const pasted: PastedAcyclica | null = useMemo(() => {
-    if (!loaded || !pasteText.trim()) return null;
-    const shiftSlots: string[] = loaded.reference.shiftSlots[shiftName] ?? [];
-    return parsePastedAcyclica(pasteText, shiftSlots, SHIFTS[shiftName].pasteRouteOrder);
-  }, [loaded, pasteText, shiftName]);
-
-  // How each pasted column compares with the app's own Acyclica values for the same day.
-  const appSeconds: Record<string, Record<string, number | null>> = useMemo(() => (loaded ? appSecondsByRoute(loaded.table) : {}), [loaded]);
-  const comparisons: RouteComparison[] = useMemo(() => (pasted ? comparePastedWithApp(pasted, appSeconds, ALL_DAY_SLOTS) : []), [pasted, appSeconds]);
-
-  // The list and grid below: recalculated when the day is loaded, the shift is switched, or the paste is
-  // switched on or changed.
+  // The list and grid below: recalculated when the day is loaded or the shift is switched.
   const result: PublishResult | null = useMemo(
-    () => (loaded ? calculateAllRoutes(loaded.reference, loaded.table, loaded.day, shiftName, isUsingPaste ? pasted : null) : null),
-    [loaded, pasted, isUsingPaste, shiftName],
+    () => (loaded ? calculateAllRoutes(loaded.reference, loaded.table, loaded.day, shiftName) : null),
+    [loaded, shiftName],
   );
 
   const calculate = async (): Promise<void> => {
@@ -261,7 +204,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
         table = JSON.parse(await fetchApiText("tt", { day })) as TravelTimeTable;
         if (day < today) pastDayTablesReference.current.set(day, table);
       }
-      const calculated: PublishResult = calculateAllRoutes(reference, table, day, shiftName, null);
+      const calculated: PublishResult = calculateAllRoutes(reference, table, day, shiftName);
       setLoaded({ day, reference, table });
       const blockedCount: number = calculated.routeResults.filter((routeResult: RouteResult) => isBlockedValue(routeResult.rows[calculated.focusSlotIndex]?.published ?? null)).length;
       setStatus({
@@ -352,76 +295,11 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
         </div>
       </div>
       <div className="travel-scroll">
-        <details className="paste-compare" open={pasteText !== "" || undefined}>
-          <summary>Comparar con lo pegado de Acyclica</summary>
-          <p className="paste-help">
-            Pegá acá la misma tabla de Acyclica que pegás en el Excel (con o sin la fila de títulos y la columna Time). La primera fila es el primer cuarto de hora del turno ({SHIFTS[shiftName].label.toLowerCase()}: {loaded?.reference.shiftSlots[shiftName]?.[0] ?? ""}), como en el Excel.
-          </p>
-          <textarea
-            className="paste-box"
-            value={pasteText}
-            onChange={(changeEvent) => setPasteText(changeEvent.target.value)}
-            placeholder={shiftName === "Matutino" ? "Time\t1.1\t1.2 A\t…\n6:15\t6:40\t14:05\t…" : "Time\t2.1 A\t2.1 B\t…\n15:45\t9:55\t8:12\t…"}
-            rows={4}
-            spellCheck={false}
-            aria-label="Tabla de Acyclica pegada"
-          />
-          {pasteText.trim() !== "" && !loaded && <div className="status-line">Tocá Calcular para comparar.</div>}
-          {pasteText.trim() !== "" && loaded && !pasted && <div className="status-line is-error">No se reconocen tiempos en lo pegado.</div>}
-          {pasted && loaded && (
-            <>
-              <div className="paste-summary">
-                <span>
-                  {pasted.routeCodes.length} rutas · {pasted.slots.length} filas ({pasted.slots[0]} a {pasted.slots[pasted.slots.length - 1]})
-                  {pasted.firstRowTimeSlot && pasted.firstRowTimeSlot !== pasted.slots[0] ? ` · ojo: la primera fila dice ${pasted.firstRowTimeSlot}` : ""}
-                </span>
-                <label className="paste-toggle">
-                  <input type="checkbox" checked={isUsingPaste} onChange={(changeEvent) => setIsUsingPaste(changeEvent.target.checked)} /> Calcular con lo pegado
-                </label>
-              </div>
-              <table className="travel-table paste-table">
-                <thead>
-                  <tr>
-                    <th>Ruta</th>
-                    <th>Último pegado</th>
-                    <th>App</th>
-                    <th>Diferencia media</th>
-                    <th>Nota</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {comparisons.map((comparison: RouteComparison) => {
-                    const pastedValues: Record<string, number | null> = pasted.secondsByRoute[comparison.routeCode];
-                    const lastSlot: string | undefined = [...pasted.slots].reverse().find((slot: string) => typeof pastedValues[slot] === "number");
-                    const appValue: number | null | undefined = lastSlot ? appSeconds[comparison.routeCode]?.[lastSlot] : undefined;
-                    const isFar: boolean = (comparison.averageDifferenceSeconds ?? 0) > 60;
-                    const notes: string[] = [];
-                    if (comparison.betterMatchRouteCode) notes.push(`se parece más a ${routeLabel(comparison.betterMatchRouteCode)} (${comparison.betterMatchDifferenceSeconds} s)`);
-                    if (comparison.isOneSlotLate) notes.push("coincide con la app un cuarto de hora antes");
-                    if (!comparison.comparedSlots) notes.push("sin valores para comparar");
-                    return (
-                      <tr key={comparison.routeCode} className={notes.length || isFar ? "is-flagged" : ""}>
-                        <td>
-                          <b>{routeLabel(comparison.routeCode)}</b>
-                        </td>
-                        <td>{lastSlot ? `${lastSlot} · ${formatSeconds(pastedValues[lastSlot])}` : "—"}</td>
-                        <td>{formatSeconds(appValue)}</td>
-                        <td>{comparison.averageDifferenceSeconds === null ? "—" : `${comparison.averageDifferenceSeconds} s en ${comparison.comparedSlots} filas`}</td>
-                        <td>{notes.join(" · ") || (isFar ? "difiere más de 1 min" : "ok")}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </>
-          )}
-        </details>
         {result && focusSlot && (
           <>
             <section className="publish-section">
               <div className="eyebrow">
                 {result.day === today ? "Para publicar a las" : "Último del turno,"} {focusSlot}
-                {isUsingPaste && pasted ? " · con los tiempos pegados" : ""}
               </div>
               {/* One column per family (evening: Ruta 2, 4, 5 and 6; morning: Ruta 1, Av. Italia and Rambla), each
                   with its signs read top to bottom: the sign code on the left, the minutes to publish on the right,

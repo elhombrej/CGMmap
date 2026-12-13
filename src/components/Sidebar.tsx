@@ -10,6 +10,9 @@ import type { UpdateSettings, UserSettings } from "../settings";
 import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
+import { WAZE_KIND_OPTIONS } from "../waze/wazeKinds";
+import { VIA_PUBLICA_KINDS, VIA_PUBLICA_STATES, type ViaPublicaKind, type ViaPublicaState } from "../viaPublica/viaPublica";
+import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
 import { ConnectorSection } from "./ConnectorSection";
@@ -74,8 +77,10 @@ function FoldingSection({ sectionKey, title, settings, updateSettings, children 
         ? settings.collapsedSections.filter((key: string) => key !== sectionKey)
         : [...settings.collapsedSections, sectionKey],
     });
+  // The whole section, title included, is brought into view when it opens.
+  const sectionReference = useRevealOnOpen<HTMLElement>(!isCollapsed);
   return (
-    <section className={`panel-section folding-section ${isCollapsed ? "is-collapsed" : ""}`}>
+    <section className={`panel-section folding-section ${isCollapsed ? "is-collapsed" : ""}`} ref={sectionReference}>
       <button type="button" className="section-toggle" onClick={toggle} aria-expanded={!isCollapsed}>
         <span className="eyebrow grow">{title}</span>
         <Icon name="chevron-down" size={16} className="section-chevron" />
@@ -85,11 +90,50 @@ function FoldingSection({ sectionKey, title, settings, updateSettings, children 
   );
 }
 
+interface SwitchWithOptionsProps {
+  // Remembers whether the options are open (settings.openSwitchOptions).
+  switchKey: string;
+  label: string;
+  meta?: string;
+  isChecked: boolean;
+  onChange: (isChecked: boolean) => void;
+  settings: UserSettings;
+  updateSettings: UpdateSettings;
+  // The switch's own options, shown under it when its arrow is open. Without them there is no arrow.
+  children?: ReactNode;
+}
+
+// A layer switch with its options right under it: the arrow on the left opens them, the switch keeps working
+// on its own. Every layer's configuration lives here, instead of in separate sections.
+function SwitchWithOptions({ switchKey, label, meta, isChecked, onChange, settings, updateSettings, children }: SwitchWithOptionsProps): ReactElement {
+  const isOpen: boolean = Boolean(children) && settings.openSwitchOptions.includes(switchKey);
+  // The switch and its options together are brought into view when the options open.
+  const wrapperReference = useRevealOnOpen<HTMLDivElement>(isOpen);
+  const toggle = (): void =>
+    updateSettings({ openSwitchOptions: isOpen ? settings.openSwitchOptions.filter((key: string) => key !== switchKey) : [...settings.openSwitchOptions, switchKey] });
+  return (
+    <div className={`switch-with-options ${isOpen ? "is-open" : ""}`} ref={wrapperReference}>
+      <div className="switch-line">
+        {children ? (
+          <button type="button" className="switch-options-toggle" onClick={toggle} aria-expanded={isOpen} title={isOpen ? `Ocultar opciones de ${label}` : `Opciones de ${label}`} aria-label={`Opciones de ${label}`}>
+            <Icon name="chevron-down" size={14} className="section-chevron" />
+          </button>
+        ) : (
+          <span className="switch-options-spacer" aria-hidden="true" />
+        )}
+        <ToggleRow label={label} meta={meta} isChecked={isChecked} onChange={onChange} />
+      </div>
+      {isOpen && <div className="switch-options">{children}</div>}
+    </div>
+  );
+}
+
 // "N reportes sin ubicar": the traffic-light reports whose typed place matched no corner. Folded by default;
 // each line shows what was typed and links to its cell in the sheet so it can be corrected by hand.
 function UnplacedTrafficLights({ reports }: { reports: TrafficLightReport[] }): ReactElement | null {
   const [isOpen, setIsOpen] = useState<boolean>(false);
-  if (!reports.length) return null;
+  const listReference = useRevealOnOpen<HTMLUListElement>(isOpen);
+  if (!reports.length) return <div className="small muted">Todos los reportes están ubicados en el mapa.</div>;
   return (
     <div>
       <button type="button" className="unplaced-toggle" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
@@ -98,7 +142,7 @@ function UnplacedTrafficLights({ reports }: { reports: TrafficLightReport[] }): 
         <Icon name="chevron-down" size={14} className={isOpen ? "" : "section-chevron"} />
       </button>
       {isOpen && (
-        <ul className="unplaced-list">
+        <ul className="unplaced-list" ref={listReference}>
           {reports.map((report: TrafficLightReport) => (
             <li key={report.key}>
               <strong>"{report.locationText || "(vacío)"}"</strong>
@@ -131,38 +175,59 @@ export function Sidebar(props: SidebarProps): ReactElement {
 
       <div className="panel-scroll">
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
-          <ToggleRow label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} />
-          <ToggleRow label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} />
-          <ToggleRow
+          <SwitchWithOptions switchKey="cameras" label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps} />
+          <SwitchWithOptions switchKey="waze" label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} {...sectionProps}>
+            <WazeOptions settings={settings} updateSettings={updateSettings} />
+          </SwitchWithOptions>
+          <SwitchWithOptions
+            switchKey="trafficLights"
             label="Semáforos (reportes)"
             meta={props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
             isChecked={settings.showTrafficLights}
             onChange={(isChecked) => updateSettings({ showTrafficLights: isChecked })}
-          />
-          <ToggleRow
+            {...sectionProps}
+          >
+            <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />
+          </SwitchWithOptions>
+          <SwitchWithOptions
+            switchKey="buses"
             label="Todos los buses"
             meta={busSession.secondsLeft && busSession.showAllBuses ? `${busSession.allCount} · ${busSession.secondsLeft} s` : ""}
             isChecked={busSession.showAllBuses}
             onChange={busSession.setShowAllBuses}
+            {...sectionProps}
           />
-          <ToggleRow
+          <SwitchWithOptions
+            switchKey="viaPublica"
             label="Vía pública"
             meta={settings.showViaPublica && props.viaPublicaCount ? String(props.viaPublicaCount) : ""}
             isChecked={settings.showViaPublica}
             onChange={props.onSetViaPublicaLayer}
-          />
-          <ToggleRow
+            {...sectionProps}
+          >
+            <ViaPublicaOptions settings={settings} updateSettings={updateSettings} isListOpen={props.isViaPublicaOpen} onToggleList={props.onToggleViaPublica} />
+          </SwitchWithOptions>
+          <SwitchWithOptions
+            switchKey="sensors"
             label="Sensores Acyclica"
             meta={props.sensorDownCount ? `${props.sensorDownCount} caído${props.sensorDownCount === 1 ? "" : "s"}` : ""}
             isChecked={settings.showSensors}
             onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
+            {...sectionProps}
           />
-          <ToggleRow
+          <SwitchWithOptions
+            switchKey="controllers"
             label="Controladores Omnia"
             meta={settings.watchControllers && props.controllerAlarmCount ? `${props.controllerAlarmCount} fuera de On` : ""}
             isChecked={settings.watchControllers}
             onChange={(isChecked) => updateSettings({ watchControllers: isChecked })}
-          />
+            {...sectionProps}
+          >
+            <p className="small muted switch-note">
+              Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
+              <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
+            </p>
+          </SwitchWithOptions>
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           {/* Load details only matter when something fails, so only failures are shown. */}
           {props.wazeStatus.isError && <div className="status-line is-error">Waze: {props.wazeStatus.message}</div>}
@@ -180,36 +245,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
               )}
             </div>
           )}
-          {settings.showTrafficLights && <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />}
-        </FoldingSection>
-
-        <FoldingSection sectionKey="waze" title="Zona de Waze" {...sectionProps}>
-          <label className="field-label" htmlFor="waze-area-select">Reportes que se muestran</label>
-          <select id="waze-area-select" className="select-input" value={settings.wazeArea} onChange={(changeEvent) => updateSettings({ wazeArea: changeEvent.target.value as WazeAreaPreset })}>
-            {WAZE_AREA_PRESETS.map((preset) => (
-              <option key={preset.value} value={preset.value}>{preset.label}</option>
-            ))}
-          </select>
-          {settings.wazeArea === "cameras" && (
-            <>
-              <label className="field-label" htmlFor="waze-radius-select" style={{ marginTop: 12 }}>Distancia a la cámara más cercana</label>
-              <select id="waze-radius-select" className="select-input" value={settings.wazeCameraRadiusMeters} onChange={(changeEvent) => updateSettings({ wazeCameraRadiusMeters: Number(changeEvent.target.value) })}>
-                {CAMERA_RADIUS_OPTIONS.map((meters: number) => (
-                  <option key={meters} value={meters}>{meters < 1000 ? `${meters} m` : `${meters / 1000} km`}</option>
-                ))}
-              </select>
-            </>
-          )}
-          <div style={{ marginTop: 8 }}>
-            <ToggleRow label="Ocultar rutas nacionales" isChecked={settings.hideWazeRoutes} onChange={(isChecked) => updateSettings({ hideWazeRoutes: isChecked })} />
-          </div>
-          <label className="field-label" htmlFor="waze-stale-select" style={{ marginTop: 4 }}>Accidentes y detenidos dejan de avisar después de</label>
-          <select id="waze-stale-select" className="select-input" value={settings.staleAfterHours} onChange={(changeEvent) => updateSettings({ staleAfterHours: Number(changeEvent.target.value) })}>
-            {STALE_HOURS_OPTIONS.map((hours: number) => (
-              <option key={hours} value={hours}>{hours ? `${hours} horas` : "Nunca"}</option>
-            ))}
-          </select>
-          <p className="small muted" style={{ margin: "8px 0 0" }}>Waze a veces mantiene un reporte por días (por ejemplo una obra marcada como vehículo detenido). Pasado ese tiempo queda en el mapa como reporte común, sin parpadear ni avisar.</p>
         </FoldingSection>
 
         <FoldingSection sectionKey="connector" title="CGM Conector" {...sectionProps}>
@@ -256,6 +291,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
 // the operator writes the place (and the rest) by hand in X.
 function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
   const [isOpen, setIsOpen] = useState<boolean>(false);
+  const listReference = useRevealOnOpen<HTMLDivElement>(isOpen);
   const publish = (preset: XPreset): void => {
     void publishOnX(preset, BLANK_POST_VALUES).then((hasImage: boolean) =>
       onNotify(hasImage ? "Imagen copiada: pegala en el post de X (Cmd/Ctrl+V) y completá la calle" : "No se pudo copiar la imagen: adjuntala a mano", hasImage),
@@ -272,7 +308,7 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
         <span aria-hidden="true">{isOpen ? "↑" : "↓"}</span>
       </button>
       {isOpen && (
-        <div className="post-menu-list blank-post-list" role="menu">
+        <div className="post-menu-list blank-post-list" role="menu" ref={listReference}>
           {ALL_X_PRESETS.map((preset: XPreset) => (
             <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)} title={preset.buildText(BLANK_POST_VALUES)}>
               {preset.label}
@@ -280,6 +316,98 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+// The Waze switch's options: which area counts, national routes, when accidents stop notifying, and which
+// kinds of report are drawn ("Qué mostrar", src/waze/wazeKinds.ts).
+function WazeOptions({ settings, updateSettings }: { settings: UserSettings; updateSettings: UpdateSettings }): ReactElement {
+  const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
+  const toggleKind = (kind: string): void =>
+    updateSettings({ wazeHiddenKinds: hiddenKinds.has(kind) ? settings.wazeHiddenKinds.filter((hidden: string) => hidden !== kind) : [...settings.wazeHiddenKinds, kind] });
+  return (
+    <>
+      <div className="field-label">Qué mostrar</div>
+      <p className="small muted switch-note">Accidentes y vehículos detenidos se muestran siempre.</p>
+      <div className="filter-chips">
+        {WAZE_KIND_OPTIONS.map((option) => (
+          <button key={option.value} type="button" className={`filter-chip ${hiddenKinds.has(option.value) ? "" : "is-on"}`} aria-pressed={!hiddenKinds.has(option.value)} onClick={() => toggleKind(option.value)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <label className="field-label" htmlFor="waze-area-select" style={{ marginTop: 14 }}>Zona</label>
+      <select id="waze-area-select" className="select-input" value={settings.wazeArea} onChange={(changeEvent) => updateSettings({ wazeArea: changeEvent.target.value as WazeAreaPreset })}>
+        {WAZE_AREA_PRESETS.map((preset) => (
+          <option key={preset.value} value={preset.value}>{preset.label}</option>
+        ))}
+      </select>
+      {settings.wazeArea === "cameras" && (
+        <>
+          <label className="field-label" htmlFor="waze-radius-select" style={{ marginTop: 12 }}>Distancia a la cámara más cercana</label>
+          <select id="waze-radius-select" className="select-input" value={settings.wazeCameraRadiusMeters} onChange={(changeEvent) => updateSettings({ wazeCameraRadiusMeters: Number(changeEvent.target.value) })}>
+            {CAMERA_RADIUS_OPTIONS.map((meters: number) => (
+              <option key={meters} value={meters}>{meters < 1000 ? `${meters} m` : `${meters / 1000} km`}</option>
+            ))}
+          </select>
+        </>
+      )}
+      <div style={{ marginTop: 8 }}>
+        <ToggleRow label="Ocultar rutas nacionales" isChecked={settings.hideWazeRoutes} onChange={(isChecked) => updateSettings({ hideWazeRoutes: isChecked })} />
+      </div>
+      <label className="field-label" htmlFor="waze-stale-select" style={{ marginTop: 4 }}>Accidentes y detenidos dejan de avisar después de</label>
+      <select id="waze-stale-select" className="select-input" value={settings.staleAfterHours} onChange={(changeEvent) => updateSettings({ staleAfterHours: Number(changeEvent.target.value) })}>
+        {STALE_HOURS_OPTIONS.map((hours: number) => (
+          <option key={hours} value={hours}>{hours ? `${hours} horas` : "Nunca"}</option>
+        ))}
+      </select>
+      <p className="small muted" style={{ margin: "8px 0 0" }}>Waze a veces mantiene un reporte por días (por ejemplo una obra marcada como vehículo detenido). Pasado ese tiempo queda en el mapa como reporte común, sin parpadear ni avisar.</p>
+    </>
+  );
+}
+
+interface ViaPublicaOptionsProps {
+  settings: UserSettings;
+  updateSettings: UpdateSettings;
+  isListOpen: boolean;
+  onToggleList: () => void;
+}
+
+// The "Vía pública" switch's options: which states and kind of work are loaded, and the button that opens the
+// list of works (src/components/ViaPublicaDrawer.tsx).
+function ViaPublicaOptions({ settings, updateSettings, isListOpen, onToggleList }: ViaPublicaOptionsProps): ReactElement {
+  const toggleState = (state: ViaPublicaState): void => {
+    const states: ViaPublicaState[] = settings.viaPublicaStates.includes(state)
+      ? settings.viaPublicaStates.filter((candidate: ViaPublicaState) => candidate !== state)
+      : [...settings.viaPublicaStates, state];
+    updateSettings({ viaPublicaStates: states });
+  };
+  return (
+    <>
+      <div className="field-label">Estado</div>
+      <div className="filter-chips">
+        {VIA_PUBLICA_STATES.map((state) => (
+          <button
+            key={state.value}
+            type="button"
+            className={`filter-chip ${settings.viaPublicaStates.includes(state.value) ? "is-on" : ""}`}
+            aria-pressed={settings.viaPublicaStates.includes(state.value)}
+            onClick={() => toggleState(state.value)}
+          >
+            {state.label}
+          </button>
+        ))}
+      </div>
+      <label className="field-label" htmlFor="via-publica-kind" style={{ marginTop: 12 }}>Tipo de afectación</label>
+      <select id="via-publica-kind" className="select-input" value={settings.viaPublicaKind} onChange={(changeEvent) => updateSettings({ viaPublicaKind: changeEvent.target.value })}>
+        {VIA_PUBLICA_KINDS.map((kind: ViaPublicaKind) => (
+          <option key={kind.value} value={kind.value}>{kind.label}</option>
+        ))}
+      </select>
+      <button type="button" className="text-link" style={{ marginTop: 10 }} onClick={onToggleList}>
+        {isListOpen ? "Cerrar la lista de afectaciones" : "Ver la lista de afectaciones"}
+      </button>
     </>
   );
 }

@@ -91,9 +91,11 @@ function parseKml(kmlText: string): CameraFeature[] {
   return cameras;
 }
 
-// Fetches and parses the camera layer. Errors are thrown so App can show them in the sidebar status line.
+// Fetches and parses the camera layer (CCTV, Antel TV, Ministerio…). Called on every page open with refresh=1,
+// so the backend downloads My Maps again instead of serving its cached copy: an edit in My Maps shows on reload.
+// Errors are thrown so App can show them in the sidebar status line.
 export async function loadCameras(): Promise<CameraFeature[]> {
-  const response: Response = await fetch(buildApiUrl("kml"), { cache: "no-store" });
+  const response: Response = await fetch(buildApiUrl("kml", { refresh: "1" }), { cache: "no-store" });
   if (!response.ok) throw new Error((await response.text()).slice(0, 160) || `HTTP ${response.status}`);
   return parseKml(await convertKmlBytesToText(await response.arrayBuffer()));
 }

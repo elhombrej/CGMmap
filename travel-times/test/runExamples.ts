@@ -31,7 +31,6 @@ import {
   type TravelTimeRow,
   type VmsLimit,
 } from "../../src/travelTimes/publishCalculator";
-import { comparePastedWithApp, parsePastedAcyclica, parseTravelTimeSeconds, routeCodeFromHeader, slotLabelFromTimeCell } from "../../src/travelTimes/acyclicaPaste";
 import { SHIFTS } from "../../src/travelTimes/shifts";
 
 interface LiveSheetFixture {
@@ -169,55 +168,6 @@ function checkHelpers(): string[] {
   return failures;
 }
 
-// Checks for the reader of the Acyclica copy that operators paste into the app (src/travelTimes/acyclicaPaste.ts).
-function checkPasteParser(): string[] {
-  const failures: string[] = [];
-  const expectValue = (description: string, actualValue: unknown, expectedValue: unknown): void => {
-    if (JSON.stringify(actualValue) !== JSON.stringify(expectedValue)) failures.push(`${description}: expected ${JSON.stringify(expectedValue)}, got ${JSON.stringify(actualValue)}`);
-  };
-  const shiftSlots: string[] = ["15:45", "16:00", "16:15", "16:30"];
-  expectValue('"9:55" is 9 min 55 s', parseTravelTimeSeconds("9:55"), 595);
-  expectValue('"0:09:55" is 9 min 55 s', parseTravelTimeSeconds("0:09:55"), 595);
-  expectValue("Empty cell", parseTravelTimeSeconds(""), null);
-  expectValue('Header "2.1 A"', routeCodeFromHeader("2.1 A"), "2.1a");
-  expectValue('Header "5.1"', routeCodeFromHeader("5.1"), "5.1");
-  expectValue('Header "Time"', routeCodeFromHeader("Time"), null);
-  expectValue('Time "3:45 PM"', slotLabelFromTimeCell("3:45 PM"), "15:45");
-  expectValue('Time "04/12/2026 16:07:00"', slotLabelFromTimeCell("04/12/2026 16:07:00"), "16:00");
-
-  // With header and time column: columns named by the header, rows in shift order.
-  const withHeader = parsePastedAcyclica("Time\t2.2 A\t2.1 A\n15:45\t10:05\t9:55\n16:00\t11:00\t\n", shiftSlots);
-  expectValue("Header paste routes", withHeader?.routeCodes, ["2.2a", "2.1a"]);
-  expectValue("Header paste 2.1a", withHeader?.secondsByRoute["2.1a"], { "15:45": 595, "16:00": null });
-  expectValue("Header paste first time", withHeader?.firstRowTimeSlot, "15:45");
-
-  // Without header or time column: the workbook's column order.
-  const valuesOnly: string = Array.from({ length: 14 }, (_unused: unknown, index: number) => `${index + 5}:00`).join("\t");
-  const bare = parsePastedAcyclica(valuesOnly, shiftSlots);
-  expectValue("Bare paste has no time column", bare?.hasTimeColumn, false);
-  expectValue("Bare paste 4.1b is column 6", bare?.secondsByRoute["4.1b"]?.["15:45"], 10 * 60);
-  expectValue("Bare paste 6.3 is column 14", bare?.secondsByRoute["6.3"]?.["15:45"], 18 * 60);
-
-  // Without header but with a time column (15 cells per row).
-  const timed = parsePastedAcyclica(`15:45\t${valuesOnly}\n16:00\t${valuesOnly}`, shiftSlots);
-  expectValue("Timed paste has a time column", timed?.hasTimeColumn, true);
-  expectValue("Timed paste 2.1a", timed?.secondsByRoute["2.1a"], { "15:45": 300, "16:00": 300 });
-
-  // Comparison: a swapped column and a one-row offset are both reported.
-  const allSlots: string[] = ["15:30", ...shiftSlots];
-  const app: Record<string, Record<string, number | null>> = {
-    "2.1a": { "15:30": 300, "15:45": 360, "16:00": 420, "16:15": 480 },
-    "2.1b": { "15:30": 900, "15:45": 905, "16:00": 910, "16:15": 915 },
-  };
-  const swapped = parsePastedAcyclica("Time\t2.1 A\t2.1 B\n15:45\t15:05\t5:10\n16:00\t15:10\t5:20\n16:15\t15:15\t5:30", shiftSlots);
-  const swappedComparison = swapped ? comparePastedWithApp(swapped, app, allSlots) : [];
-  expectValue("Swapped column points at 2.1b", swappedComparison[0]?.betterMatchRouteCode, "2.1b");
-  const late = parsePastedAcyclica("Time\t2.1 A\n15:45\t5:00\n16:00\t6:00\n16:15\t7:00", shiftSlots);
-  const lateComparison = late ? comparePastedWithApp(late, app, allSlots) : [];
-  expectValue("One-row offset is noticed", lateComparison[0]?.isOneSlotLate, true);
-  return failures;
-}
-
 // Checks for the morning shift (Matutino), using the reference the app ships.
 function checkMorningShift(reference: PublishReference): string[] {
   const failures: string[] = [];
@@ -226,7 +176,7 @@ function checkMorningShift(reference: PublishReference): string[] {
   };
   const morningRoutes: PublishRoute[] = reference.routes.filter((route: PublishRoute) => route.shift === "Matutino");
   const morningSlots: string[] = reference.shiftSlots.Matutino ?? [];
-  expectValue("Morning routes, in the paste order", morningRoutes.map((route: PublishRoute) => route.routeCode), SHIFTS.Matutino.pasteRouteOrder);
+  expectValue("Morning routes, in the workbook order", morningRoutes.map((route: PublishRoute) => route.routeCode), SHIFTS.Matutino.routeOrder);
   expectValue("Morning slots", [morningSlots[0], morningSlots[morningSlots.length - 1], morningSlots.length], ["6:15", "10:00", 16]);
   expectValue("Morning report starts inside the shift", morningSlots.includes(SHIFTS.Matutino.firstReportSlot), true);
   expectValue("Evening routes unchanged", reference.routes.filter((route: PublishRoute) => route.shift === "Vespertino").length, 14);
@@ -262,19 +212,6 @@ function checkMorningShift(reference: PublishReference): string[] {
   const totalRambla: PublishRoute | undefined = morningRoutes.find((route: PublishRoute) => route.routeCode === "rambla-total");
   if (totalRambla) expectValue("62-minute estimate on Total Rambla", calculatePublishedValue(62 / 1440, totalRambla, reference.errorMessage), reference.errorMessage);
 
-  // Morning paste: a bare paste follows the morning order, a header may use the Acyclica names.
-  const firstSlots: string[] = morningSlots.slice(0, 2);
-  const bare = parsePastedAcyclica("6:15\t6:40\t14:05\t5:10\t8:20\t15:00\t13:30\t21:00\n6:30\t6:50\t14:10\t5:20\t8:30\t15:10\t13:40\t21:30", firstSlots, SHIFTS.Matutino.pasteRouteOrder);
-  expectValue("Morning bare paste has a time column", bare?.hasTimeColumn, true);
-  expectValue("Morning bare paste Total Rambla", bare?.secondsByRoute["rambla-total"], { "6:15": 21 * 60, "6:30": 21 * 60 + 30 });
-  const named = parsePastedAcyclica(
-    "Time\tORET Rambla: Barradas > Bvar. España\tVMS 1.2 H. Yrigoyen - C. Vieja x Rambla\tORET: Total - Av Italia - Entrada (Desde 18/01/17)\n6:15\t13:30\t14:05\t15:00",
-    firstSlots,
-    SHIFTS.Matutino.pasteRouteOrder,
-  );
-  expectValue("Morning header with Acyclica names", named?.routeCodes, ["rambla-espana", "1.2a", "italia-total"]);
-  expectValue('Header "ORET Av. Italia: French > B. y Ordoñez"', routeCodeFromHeader("ORET Av. Italia: French > B. y Ordoñez (Desde 18/01/17)"), "italia-byo");
-  expectValue('Header "Total - Rambla - Entrada"', routeCodeFromHeader("Total - Rambla - Entrada"), "rambla-total");
   return failures;
 }
 
@@ -289,11 +226,6 @@ function main(): void {
   const helperFailures: string[] = checkHelpers();
   console.log(helperFailures.length === 0 ? "  all passed" : helperFailures.map((line: string) => `  FAIL ${line}`).join("\n"));
   hasFailure ||= helperFailures.length > 0;
-
-  console.log("\nAcyclica paste reader");
-  const pasteFailures: string[] = checkPasteParser();
-  console.log(pasteFailures.length === 0 ? "  all passed" : pasteFailures.map((line: string) => `  FAIL ${line}`).join("\n"));
-  hasFailure ||= pasteFailures.length > 0;
 
   console.log("\nMorning shift");
   const morningFailures: string[] = checkMorningShift(appReference);

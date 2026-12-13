@@ -15,6 +15,7 @@
 //   ACYCLICA_API_KEY                       - Acyclica API token (travel times); ACYCLICA_BASE optional (default https://go.acyclica.com)
 //   ACYCLICA_ROUTE_IDS                     - optional JSON {"4.1a": 1234, ...} pinning a sign code to an Acyclica route id
 // Usage from the page: <web app url>?src=waze | kml | bus | tt&day=YYYY-MM-DD[&refresh=1]
+//                     (kml&refresh=1 downloads My Maps again instead of using the cached copy)
 //                     <web app url>?src=sensors    Acyclica sensors in Montevideo (last report of each)
 //                     <web app url>?src=ttreport   Reporte de comunicacion (6 routes, last 10 minutes)
 //                     <web app url>?src=semaforos  traffic-light reports of the last 7 days
@@ -51,7 +52,8 @@ function doGet(event) {
   }
   if (!CACHE_SECONDS[sourceName]) return textOutput("unknown source");
   try {
-    return textOutput(readFeed(sourceName, true));
+    // Only the camera list may skip the cache: it is asked once per page open, the other feeds every few seconds.
+    return textOutput(readFeed(sourceName, true, sourceName === "kml" && event.parameter.refresh === "1"));
   } catch (error) {
     return textOutput("ERROR: " + error.message);   // plain text so the page can show it
   }

@@ -16,6 +16,7 @@ import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import { controllerStatusColor } from "../map/mapLayers";
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
+import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
@@ -637,6 +638,7 @@ export function ControllerPopup({ controller, now, onCopied }: ControllerPopupPr
 // them to pick from. Publishing opens the post with its text and copies its picture, to paste into it.
 function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values: PostValues; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
   const [isOpen, setIsOpen] = useState<boolean>(false);
+  const menuReference = useRevealOnOpen<HTMLDivElement>(isOpen);
   const publish = (preset: XPreset): void => {
     setIsOpen(false);
     void publishOnX(preset, values).then((hasImage: boolean) =>
@@ -650,7 +652,7 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
         <Icon name="send" size={16} /> Publicar en X{hasChoices && <Icon name="chevron-down" size={14} />}
       </button>
       {hasChoices && isOpen && (
-        <div className="post-menu-list" role="menu">
+        <div className="post-menu-list" role="menu" ref={menuReference}>
           {presets.map((preset: XPreset) => (
             <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)}>
               {preset.label}
