@@ -870,10 +870,26 @@ export function App(): ReactElement {
       );
     return items;
   }, [controllerStatus.controllers, omniaCameraStatus.cameras, sensorStatus.sensors, trafficLights.groups, viaPublica.works, wazeSnapshot]);
+  // Something picked in the top-bar search whose layer is off gets its layer turned on, so it shows on the map
+  // (and stays) instead of only as a popup over nothing. Controllers out of "On" always show, so only an "On" one
+  // turns on "Controladores Omnia".
+  const turnOnLayerFor = useCallback((selectionToShow: MapSelection): void => {
+    const current = settingsReference.current;
+    const kind: MapSelection["kind"] = selectionToShow.kind;
+    if ((kind === "alert" || kind === "event" || kind === "line") && !current.showWaze) updateSettings({ showWaze: true });
+    else if (kind === "camera" && !current.showCameras) updateSettings({ showCameras: true });
+    else if (kind === "sensor" && !current.showSensors) updateSettings({ showSensors: true });
+    else if (kind === "trafficLight" && !current.showTrafficLights) updateSettings({ showTrafficLights: true });
+    else if (kind === "work" && !current.showViaPublica) updateSettings({ showViaPublica: true });
+    else if (kind === "omniaCamera" && !current.showOmniaCameras) updateSettings({ showOmniaCameras: true });
+    else if (kind === "controller" && !current.watchControllers && !controllersByIdentifier.get(selectionToShow.identifier)?.isAlarm) updateSettings({ watchControllers: true });
+  }, [updateSettings, controllersByIdentifier]);
+
   const openServiceItem = useCallback((item: SearchServiceItem): void => {
+    turnOnLayerFor(item.selection);
     setSelection(item.selection);
     setFocusRequest({ coordinates: item.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
-  }, []);
+  }, [turnOnLayerFor]);
 
   // The "Vía pública" switch in the sidebar: turning it on shows the layer and opens its drawer with the
   // options; turning it off hides the layer and closes the drawer if it was open.
@@ -961,10 +977,16 @@ export function App(): ReactElement {
       <TopBar
         cameras={cameras}
         trackedEvents={trackedEvents}
-        onOpenEvent={openEvent}
+        onOpenEvent={(eventIdentifier: string) => {
+          turnOnLayerFor({ kind: "event", identifier: eventIdentifier });
+          openEvent(eventIdentifier);
+        }}
         serviceItems={searchServiceItems}
         onOpenServiceItem={openServiceItem}
-        onPickCamera={pickCamera}
+        onPickCamera={(camera: CameraFeature) => {
+          turnOnLayerFor({ kind: "camera", identifier: camera.identifier });
+          pickCamera(camera);
+        }}
         onPickPlace={pickPlace}
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((previous: boolean) => !previous)}
