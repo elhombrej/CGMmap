@@ -147,14 +147,17 @@ export function createSensorMarker(coordinates: L.LatLngExpression, state: Senso
 // Colour of an Omnia controller alarm (src/controllers/useControllerStatus.ts), by the kind of failure:
 // no communication grey-blue, dark states near-black, flashing states amber, all red red, starting up blue,
 // and anything Omnia adds later purple. "On" controllers are never drawn.
+// Every state out of "On" is an alarm, so each gets a strong colour (no greys or near-black that read as
+// "inactive"): lights off is the brightest red, all red a deep red, flash amber, no communication violet,
+// starting up blue, anything else magenta.
 export function controllerStatusColor(status: string): string {
   const normalized: string = status.toLowerCase();
-  if (normalized === "sin info" || normalized === "sin estado") return "#64748b";
-  if (normalized.includes("dark") || normalized === "oscuro") return "#1f2937";
+  if (normalized.includes("dark") || normalized === "oscuro") return "#e5252f";
+  if (normalized === "todo rojo") return "#991b1b";
   if (normalized.includes("flash") || normalized === "intermitente") return "#f59e0b";
-  if (normalized === "todo rojo") return "#db2424";
+  if (normalized === "sin info" || normalized === "sin estado") return "#7c3aed";
   if (normalized === "power up") return "#2563eb";
-  return "#7c3aed";
+  return "#c026d3";
 }
 
 // Builds a controller alarm pin: an octagon (the only one on the map) with the traffic-light icon and a
