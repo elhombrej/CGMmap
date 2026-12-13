@@ -27,6 +27,8 @@ export interface ValidatedPlace {
   // 0..1, how well the official names match the typed ones.
   score: number;
   checkedAt: number;
+  // How many times this text was looked up without being placed (missing on older saved answers = 1).
+  attempts?: number;
 }
 
 // Old street names still used by the public, and their current official name. Add more here as they show up.
@@ -44,6 +46,12 @@ const MONTEVIDEO_AREA = { south: -34.95, north: -34.69, west: -56.45, east: -56.
 const OK_SCORE: number = 0.75;
 const DOUBTFUL_SCORE: number = 0.45;
 const RETRY_UNPLACED_MILLISECONDS: number = 24 * 3600000;
+// A text is looked up at most this many times. Misspelled places ("bulevar y uruguayana") never match, and
+// asking again every poll only kept them as "buscando ubicación"; after the last try they stay "sin ubicar",
+// with the link to fix the cell. A corrected cell is a new text and gets its own tries.
+const MAXIMUM_LOOKUP_ATTEMPTS: number = 3;
+// Tries of texts the service did not answer for (they have no saved answer yet), by text.
+const ATTEMPTS_STORAGE_KEY: string = "cgm-traffic-light-attempts-v1";
 // v2: v1 could hold texts wrongly marked "none" while the address service was failing (6 Dec 2026).
 const STORAGE_KEY: string = "cgm-traffic-light-places-v2";
 // Lookups running at the same time, to be gentle with the address service.
@@ -301,6 +309,44 @@ export async function findOfflineCorners(typedParts: string[], limit: number, mi
   return matches.slice(0, limit).map(({ closeness: _closeness, ...match }) => match);
 }
 
+// A corner of `streetName` near a point, from the offline list: the corner's position, its distance and the
+// name of the street that crosses there. streetLookup.ts uses these when IDE Uruguay cannot say which street
+// an event is on (or does not answer), so "Copiar fila" and "Copiar información" still get the corners.
+export interface OfflineStreetCorner {
+  coordinates: LatitudeLongitude;
+  meters: number;
+  // The official name of `streetName` in the list, and of the street crossing it.
+  streetName: string;
+  crossStreetName: string;
+}
+
+// Corners of the named street within `radiusMeters` of the point, closest first.
+export async function findOfflineCornersOnStreet(point: LatitudeLongitude, streetName: string, radiusMeters: number): Promise<OfflineStreetCorner[]> {
+  const file: OfflineCornerFile | null = await loadOfflineCorners();
+  if (!file || !streetTokens(streetName).length) return [];
+  // Degrees around the point that cover the radius, to skip far corners before measuring.
+  const latitudeSpan: number = radiusMeters / 111000;
+  const longitudeSpan: number = radiusMeters / (111000 * Math.cos((point[0] * Math.PI) / 180));
+  const likenessByName: Map<number, number> = new Map();
+  const likeness = (nameIndex: number): number => {
+    if (!likenessByName.has(nameIndex)) likenessByName.set(nameIndex, streetLikeness(streetName, file.names[nameIndex]));
+    return likenessByName.get(nameIndex) ?? 0;
+  };
+  const found: OfflineStreetCorner[] = [];
+  file.corners.forEach(([firstName, secondName, latitude, longitude]: [number, number, number, number]) => {
+    if (Math.abs(latitude - point[0]) > latitudeSpan || Math.abs(longitude - point[1]) > longitudeSpan) return;
+    const firstLikeness: number = likeness(firstName);
+    const secondLikeness: number = likeness(secondName);
+    if (Math.max(firstLikeness, secondLikeness) < OK_SCORE) return;
+    const [onStreet, crossing] = firstLikeness >= secondLikeness ? [firstName, secondName] : [secondName, firstName];
+    const dLatitude: number = (latitude - point[0]) * 111000;
+    const dLongitude: number = (longitude - point[1]) * 111000 * Math.cos((point[0] * Math.PI) / 180);
+    const meters: number = Math.hypot(dLatitude, dLongitude);
+    if (meters <= radiusMeters) found.push({ coordinates: [latitude, longitude], meters, streetName: file.names[onStreet], crossStreetName: file.names[crossing] });
+  });
+  return found.sort((first, second) => first.meters - second.meters);
+}
+
 // The offline corner that best matches the two typed streets.
 async function findOfflineCorner(typedParts: string[]): Promise<CornerCandidate | null> {
   return (await findOfflineCorners(typedParts, 1))[0] ?? null;
@@ -316,6 +362,25 @@ export function typedCornerStreets(text: string): string[] {
 // One street name typed on its own, with old names replaced ("Propios" -> "Bulevar Batlle y Ordóñez").
 export function cleanStreetName(text: string): string {
   return cleanLocationText(text).replace(new RegExp(PROTECTED_Y, "g"), "y");
+}
+
+function readStoredAttempts(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(ATTEMPTS_STORAGE_KEY) || "{}") as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+// Keeps only the texts still in the sheet, like the places memory.
+function saveStoredAttempts(attempts: Record<string, number>, texts: string[]): void {
+  const currentKeys: Set<string> = new Set(texts.map(normalizePlaceText));
+  const kept: Record<string, number> = Object.fromEntries(Object.entries(attempts).filter(([key]) => currentKeys.has(key)));
+  try {
+    localStorage.setItem(ATTEMPTS_STORAGE_KEY, JSON.stringify(kept));
+  } catch {
+    // Storage unavailable: the tries are counted again from zero next time.
+  }
 }
 
 function readStoredPlaces(): Record<string, ValidatedPlace> {
@@ -344,10 +409,12 @@ export async function placeTrafficLightLocations(
     const key: string = normalizePlaceText(text);
     if (result.has(key) || toLookUp.some((item) => item.key === key)) return;
     const place: ValidatedPlace | undefined = stored[key];
-    if (place && !(place.confidence === "none" && now - place.checkedAt > RETRY_UNPLACED_MILLISECONDS)) result.set(key, place);
+    const canRetry: boolean = Boolean(place) && place?.confidence === "none" && (place.attempts ?? 1) < MAXIMUM_LOOKUP_ATTEMPTS && now - (place?.checkedAt ?? 0) > RETRY_UNPLACED_MILLISECONDS;
+    if (place && !canRetry) result.set(key, place);
     else toLookUp.push({ key, text });
   });
   if (!shouldLookUpNew) return result;
+  const unansweredAttempts: Record<string, number> = readStoredAttempts();
   // Saved after every batch, so a slow round (the service can take many seconds per lookup) keeps what it
   // found even if the page is closed, and `onProgress` can draw the new pins right away.
   const save = (): void => {
@@ -366,8 +433,20 @@ export async function placeTrafficLightLocations(
     const places: Array<ValidatedPlace | null> = await Promise.all(batch.map((item) => placeOne(item.text)));
     batch.forEach((item, index: number) => {
       const place: ValidatedPlace | null = places[index];
-      if (place) result.set(item.key, place);
+      const previousAttempts: number = (stored[item.key]?.attempts ?? (stored[item.key] ? 1 : 0)) + (unansweredAttempts[item.key] ?? 0);
+      const attempts: number = previousAttempts + 1;
+      if (place) {
+        delete unansweredAttempts[item.key];
+        result.set(item.key, place.confidence === "none" ? { ...place, attempts } : place);
+      } else if (attempts >= MAXIMUM_LOOKUP_ATTEMPTS) {
+        // The service never answered for this text: give up, as for a text that matches nothing.
+        delete unansweredAttempts[item.key];
+        result.set(item.key, { coordinates: null, label: "", confidence: "none", score: 0, checkedAt: Date.now(), attempts });
+      } else {
+        unansweredAttempts[item.key] = attempts - (stored[item.key]?.attempts ?? (stored[item.key] ? 1 : 0));
+      }
     });
+    saveStoredAttempts(unansweredAttempts, texts);
     save();
     onProgress?.(new Map(result));
   }

@@ -15,7 +15,7 @@ import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import { controllerStatusColor } from "../map/mapLayers";
-import { describeLocation, type StreetLocation } from "../geocoding/streetLookup";
+import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { Icon } from "../icons";
 import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
@@ -25,32 +25,51 @@ import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 
-// The street and its two cross streets for a point on the map, looked up once when a popup opens (IDE Uruguay,
-// through src/geocoding/streetLookup.ts, the same lookup "Copiar fila" uses). Until it answers, or when it fails,
-// the street is `fallbackStreet` (Waze's name) and the corners are empty. AlertPopup, LinePopup and SensorPopup use it.
-function useStreetLocation(coordinates: LatitudeLongitude | undefined, fallbackStreet: string): StreetLocation {
-  const [location, setLocation] = useState<StreetLocation | null>(null);
+// The street and its two cross streets for a point on the map (src/geocoding/streetLookup.ts). It is the same
+// shared lookup "Copiar fila", "Copiar información" and the preload of new events use, so a preloaded event shows
+// its corners on the first paint. Until it answers, or when it fails, the street is `fallbackStreet` (Waze's name)
+// and the corners are empty; `isLoading` says the answer is still coming. AlertPopup, LinePopup and SensorPopup use it.
+interface StreetLocationState {
+  location: StreetLocation;
+  isLoading: boolean;
+}
+
+function useStreetLocation(coordinates: LatitudeLongitude | undefined, fallbackStreet: string): StreetLocationState {
   const latitude: number | undefined = coordinates?.[0];
   const longitude: number | undefined = coordinates?.[1];
+  const known: StreetLocation | null = latitude === undefined || longitude === undefined ? null : knownLocation([latitude, longitude], fallbackStreet);
+  const [answer, setAnswer] = useState<{ key: string; location: StreetLocation | null } | null>(null);
+  const key: string = `${latitude},${longitude}|${fallbackStreet}`;
   useEffect(() => {
-    setLocation(null);
-    if (latitude === undefined || longitude === undefined) return;
+    if (latitude === undefined || longitude === undefined || known) return;
     let isCancelled: boolean = false;
-    describeLocation([latitude, longitude], fallbackStreet)
-      .then((answer: StreetLocation) => {
-        if (!isCancelled) setLocation(answer);
+    lookUpLocation([latitude, longitude], fallbackStreet)
+      .then((location: StreetLocation) => {
+        if (!isCancelled) setAnswer({ key, location });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!isCancelled) setAnswer({ key, location: null });
+      });
     return () => {
       isCancelled = true;
     };
-    // Only a new point needs a new lookup.
+    // Only a new place needs a new lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [latitude, longitude]);
-  return location ?? { streetName: fallbackStreet, crossStreetBefore: "", crossStreetAfter: "" };
+  }, [key]);
+  const fallback: StreetLocation = { streetName: fallbackStreet, crossStreetBefore: "", crossStreetAfter: "" };
+  if (known) return { location: known, isLoading: false };
+  if (answer?.key === key) return { location: answer.location ?? fallback, isLoading: false };
+  return { location: fallback, isLoading: latitude !== undefined };
 }
 
-// The "Entre" row: "Rivera y Soca" between two corners, or "esquina Rivera" right at one.
+// The "Entre" row: "Rivera y Soca" between two corners, or "esquina Rivera" right at one. While the lookup runs
+// the row says so, and when nothing was found it says "Sin dato", so the row is always there and the drawer
+// does not jump when the answer arrives.
+function crossStreetsRow({ location, isLoading }: StreetLocationState): string {
+  if (isLoading) return "Buscando…";
+  return crossStreetsText(location) || "Sin dato";
+}
+
 function crossStreetsText(location: StreetLocation): string {
   if (location.crossStreetBefore && location.crossStreetAfter) return `${location.crossStreetBefore} y ${location.crossStreetAfter}`;
   return location.crossStreetBefore ? `esquina ${location.crossStreetBefore}` : "";
@@ -129,7 +148,8 @@ function CopyRowButton({ source, choices, operatorFirstName, onNotify }: CopyRow
   };
   return (
     <button className="button" onClick={() => void copyRow()} disabled={isBusy} title="Copia la fila para pegar en la planilla de incidentes">
-      <Icon name="table" size={14} /> {isBusy ? "Buscando esquinas…" : "Copiar fila"}
+      {/* The label never changes, so the buttons keep their size and place while the corners are looked up. */}
+      <Icon name={isBusy ? "refresh-cw" : "table"} size={14} className={isBusy ? "is-spinning" : ""} /> Copiar fila
     </button>
   );
 }
@@ -207,7 +227,8 @@ interface ReviewSectionProps {
 
 // The shared "Visto / No ubicable" block. Once reviewed it shows who did it, and anyone can undo it.
 function ReviewSection({ trackedEvent, isOnline, onReview }: ReviewSectionProps): ReactElement {
-  if (!trackedEvent) return <p className="small muted">Cargando estado compartido…</p>;
+  // Same height as the two review buttons, so the drawer does not jump when the shared state arrives.
+  if (!trackedEvent) return <div className="popup-actions review-placeholder small muted">Cargando estado compartido…</div>;
   const review = trackedEvent.review;
   if (review) {
     const isConfirmed: boolean = review.status === "confirmed";
@@ -341,7 +362,8 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
 export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
-  const location: StreetLocation = useStreetLocation(source?.coordinates, source?.street ?? "");
+  const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
+  const location: StreetLocation = streetLookup.location;
   const [choices, changeChoices] = useReportChoices({ alert, trackedEvent }, source?.identifier ?? "");
   if (!source) return null;
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
@@ -358,7 +380,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
       <DetailTable
         rows={[
           ["Calle", location.streetName || source.street],
-          ["Entre", crossStreetsText(location)],
+          ["Entre", crossStreetsRow(streetLookup)],
           ["Ciudad", cityIfNotMontevideo(source.city)],
           ["Descripción", source.description],
           ["Publicado", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
@@ -379,16 +401,19 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
       {isPriority && trackedEvent && <CommentsSection key={trackedEvent.identifier} trackedEvent={trackedEvent} isOnline={isOnline} onComment={onComment} />}
-      <div className="popup-actions">
+      <div className="popup-actions is-pinned">
         <CopyInfoButton
           onNotify={onNotify}
-          text={buildIncidentText({
-            incident: (alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? "Siniestro" : (alert?.priorityKind ?? trackedEvent?.kind) === "stopped" ? "Vehículo detenido" : describeEvent(source),
-            street: location.streetName || source.street,
-            cornerStreet: location.crossStreetBefore ?? "",
-            farStreet: location.crossStreetAfter ?? "",
-            direction: choices.direction,
-          })}
+          text={async () => {
+            const settled: StreetLocation = await settledLocation(source.coordinates, source.street, location);
+            return buildIncidentText({
+              incident: (alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? "Siniestro" : (alert?.priorityKind ?? trackedEvent?.kind) === "stopped" ? "Vehículo detenido" : describeEvent(source),
+              street: settled.streetName || source.street,
+              cornerStreet: settled.crossStreetBefore,
+              farStreet: settled.crossStreetAfter,
+              direction: choices.direction,
+            });
+          }}
         />
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         {(alert?.priorityKind ?? trackedEvent?.kind) && (
@@ -452,18 +477,19 @@ interface LinePopupProps {
 
 export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpenWork, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
-  const location: StreetLocation = useStreetLocation(middlePoint, line?.street ?? "");
+  const streetLookup: StreetLocationState = useStreetLocation(middlePoint, line?.street ?? "");
+  const location: StreetLocation = streetLookup.location;
   const [choices, changeChoices] = useReportChoices({ line }, line?.identifier ?? "");
   if (!line) return null;
   return (
     <div className="popup">
       <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={line.street || line.name} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
-      <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsText(location)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
+      <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsRow(streetLookup)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
       {line.layer === "jams" && (
         <>
           <ReportChoicesFields choices={choices} onChange={changeChoices} />
-          <div className="popup-actions">
+          <div className="popup-actions is-pinned">
             <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
             <PostButtons
               presets={SLOW_TRAFFIC_PRESETS}
@@ -531,7 +557,8 @@ interface SensorPopupProps {
 // Shows its state, when it last reported, its device number, the street and cross streets it is on (looked up
 // once when the popup opens, see useStreetLocation) and its coordinates, with a button to copy the name.
 export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactElement | null {
-  const location: StreetLocation = useStreetLocation(sensor?.coordinates, "");
+  const streetLookup: StreetLocationState = useStreetLocation(sensor?.coordinates, "");
+  const location: StreetLocation = streetLookup.location;
   if (!sensor) return null;
   const state: "working" | "down" | "ignored" = sensor.isIgnored ? "ignored" : sensor.isDown ? "down" : "working";
   const stateLabel: string = state === "working" ? "Funcionando" : state === "down" ? "Caído (sin datos hace más de 15 min)" : "Fuera de servicio (ignorado)";
@@ -544,7 +571,7 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
         rows={[
           ["Último dato", lastReportText],
           ["Calle", location.streetName],
-          ["Entre", crossStreetsText(location)],
+          ["Entre", crossStreetsRow(streetLookup)],
           ["Dispositivo", `N.º ${sensor.identifier}`],
           ["Coordenadas", `${sensor.coordinates[0].toFixed(5)}, ${sensor.coordinates[1].toFixed(5)}`],
         ]}
@@ -635,19 +662,31 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
   );
 }
 
-// "Copiar información": the incident as one formal sentence (src/events/incidentText.ts).
-function CopyInfoButton({ text, onNotify }: { text: string; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
+// "Copiar información": the incident as one formal sentence (src/events/incidentText.ts). `text` is either the
+// sentence or a function that waits for the street lookup, so a click before the corners arrive still copies
+// them (the same answer "Copiar fila" gets).
+function CopyInfoButton({ text, onNotify }: { text: string | (() => Promise<string>); onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
+  const [isBusy, setIsBusy] = useState<boolean>(false);
+  const copy = async (): Promise<void> => {
+    setIsBusy(true);
+    try {
+      const finalText: string = typeof text === "string" ? text : await text();
+      const isCopied: boolean = await copyPlainText(finalText);
+      onNotify(isCopied ? `Copiado: ${finalText}` : "No se pudo copiar", isCopied);
+    } finally {
+      setIsBusy(false);
+    }
+  };
   return (
-    <button
-      className="button"
-      onClick={async () => {
-        const isCopied: boolean = await copyPlainText(text);
-        onNotify(isCopied ? `Copiado: ${text}` : "No se pudo copiar", isCopied);
-      }}
-    >
-      <Icon name="copy" size={16} /> Copiar información
+    <button className="button" onClick={() => void copy()} disabled={isBusy}>
+      <Icon name={isBusy ? "refresh-cw" : "copy"} size={16} className={isBusy ? "is-spinning" : ""} /> Copiar información
     </button>
   );
+}
+
+// The location for a copy button: the shared lookup's answer, or `fallback` when it fails.
+function settledLocation(coordinates: LatitudeLongitude | undefined, wazeStreetName: string, fallback: StreetLocation): Promise<StreetLocation> {
+  return coordinates ? lookUpLocation(coordinates, wazeStreetName).catch(() => fallback) : Promise.resolve(fallback);
 }
 
 // The three states of a traffic-light report, in Spanish.

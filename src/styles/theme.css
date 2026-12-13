@@ -381,19 +381,13 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .paper-tiles { filter: grayscale(1) invert(1) brightness(.82) contrast(.9); }
 
 /* Buses: arrows instead of round pins so they never read as Waze events. */
-.bus-marker { position: relative; color: #fff; }
-.bus-marker.is-camera { --bus-color: #287c8a; width: 30px; height: 30px; }
-.bus-marker.is-other { --bus-color: #8a8a8a; width: 20px; height: 20px; }
+.bus-marker { position: relative; color: #fff; --bus-color: #8a8a8a; width: 20px; height: 20px; }
 .bus-arrow { width: 100%; height: 100%; transform-origin: 50% 50%; transition: transform .8s ease-out; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
 .bus-arrow svg { width: 100%; height: 100%; display: block; }
 .bus-arrow .head { fill: var(--bus-color); stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
 .bus-arrow .dot { display: none; fill: var(--bus-color); stroke: #fff; stroke-width: 1.6; }
 .bus-arrow.is-unknown .head { display: none; }
 .bus-arrow.is-unknown .dot { display: block; }
-.bus-marker .camera-mark {
-  position: absolute; right: -7px; top: -7px; width: 15px; height: 15px; border-radius: 50%; background: #fff; color: #0f9d8a;
-  display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .4);
-}
 
 /* ---------- Leaflet restyle ---------- */
 .leaflet-popup-content-wrapper {
@@ -468,6 +462,16 @@ button, input, select { font: inherit; color: inherit; }
 .popup-html table td { padding: 2px 8px 2px 0; }
 .popup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
 .popup-actions .button { flex: 1; padding: 10px 8px; }
+/* Event drawer (detail-panel): the copy and publish buttons stay at the bottom of the drawer, whatever loads
+   above them, so they never move under the mouse. "Publicar en X" opens its list upward, inside the view. */
+.detail-panel .panel-scroll { display: flex; flex-direction: column; }
+.detail-panel .popup { flex: 1 0 auto; display: flex; flex-direction: column; }
+.detail-panel .popup-actions.is-pinned {
+  position: sticky; bottom: 0; z-index: 1; margin: auto -18px -14px; padding: 12px 18px 14px;
+  background: var(--adg-bg); border-top: 1px solid var(--adg-border);
+}
+.detail-panel .popup-actions.is-pinned .post-menu { flex-direction: column-reverse; }
+.review-placeholder { min-height: 41px; }
 .review-button.is-confirm { border-color: var(--review-confirmed); color: var(--review-confirmed); }
 .review-button.is-confirm:hover, .review-button.is-confirm.is-selected { background: var(--review-confirmed); color: #fff; }
 .review-button.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }

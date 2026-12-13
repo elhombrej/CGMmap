@@ -14,7 +14,7 @@ import { distanceMeters } from "../map/geometry";
 export interface BusPosition {
   identifier: string;
   busNumber: string | number;
-  // The fleet number painted on the bus ("598"), which is how the camera system names it.
+  // The fleet number painted on the bus ("598").
   fleetNumber: string;
   company: string;
   coordinates: [number, number];
@@ -24,7 +24,6 @@ export interface BusPosition {
   subline: string;
   speed: number | null;
   reportedAt: number;
-  hasCamera: boolean;
   heading: number | null;
 }
 
@@ -33,21 +32,6 @@ export interface ParsedBusFeed {
   rawCount: number;
   invalidPositionCount: number;
   sampleKeys: string[];
-}
-
-// Buses that carry a live camera (CGM list, 259 vehicles), by company and fleet number.
-const CAMERA_BUS_NUMBERS: Record<string, number[]> = {"CUTCSA":[1,4,16,18,30,32,33,34,35,37,50,51,55,57,62,64,78,79,83,87,88,95,102,111,115,117,119,125,127,141,142,146,148,149,160,161,168,185,196,199,202,211,214,236,243,246,247,255,261,263,267,277,292,294,297,307,309,312,313,314,331,340,346,348,350,354,359,361,366,395,405,415,418,419,439,461,470,471,475,476,477,481,483,485,499,507,509,523,524,525,528,533,535,538,546,550,554,555,561,563,571,572,575,579,580,581,582,583,588,589,593,594,595,596,598,599,600,603,604,606,607,609,615,616,618,623,624,627,633,635,636,637,639,640,641,643,645,647,650,657,664,687,800,859,862,869,870,892,1047,1048,1049,1050,1051,1052,1053,1054,1095,1097,1098,1104,1107,1108,1109,1110,1111,1114,2010,2013,2016],"COME":[1,3,7,8,16,18,21,28,29,34,37,51,65,98,100,101,103,105,106,107,116,120],"UCOT":[7,12,14,38,41,50,53,58,62,69,72,93,106,107,108,109,111,112,113,114,115,116,117,125,126,127,155,163],"COETC":[7,8,22,46,52,53,55,63,64,70,79,82,92,93,94,174,175,176,184,186,187,190,193,197,199,203,204,205,206,209,255,273,282,284,285,286,287,288,289,293]};
-export const CAMERA_BUS_KEYS: Set<string> = new Set(
-  Object.entries(CAMERA_BUS_NUMBERS).flatMap(([company, fleetNumbers]) => fleetNumbers.map((fleetNumber: number) => `${company}-${fleetNumber}`)),
-);
-
-// The camera list uses short company names; the feed uses the full ones (for example "COMESA" for "COME").
-const CAMERA_LIST_COMPANY_ALIASES: Record<string, string> = { COMESA: "COME" };
-
-// The company name as the camera list writes it.
-function cameraListCompanyName(company: string): string {
-  const upperCaseName: string = company.toUpperCase();
-  return CAMERA_LIST_COMPANY_ALIASES[upperCaseName] ?? upperCaseName;
 }
 
 const MINIMUM_MOVE_METERS: number = 15; // ignore GPS jitter when computing direction
@@ -107,7 +91,6 @@ export function parseBusFeed(data: unknown): ParsedBusFeed {
       subline: String(source.subline ?? ""),
       speed: speedValue === undefined || speedValue === null ? null : Number(speedValue),
       reportedAt: parseBusTime(source.timestamp ?? source.time ?? source.lastUpdate),
-      hasCamera: CAMERA_BUS_KEYS.has(`${cameraListCompanyName(company)}-${fleetNumber}`),
       heading: null,
     };
     const previous: BusPosition | undefined = newestByIdentifier.get(bus.identifier);
@@ -188,32 +171,19 @@ export class BusLayer {
   private readonly group: L.LayerGroup;
   private readonly entries: Map<string, BusEntry> = new Map();
   private showAllBuses: boolean = false;
-  private showCameraBuses: boolean = false;
-  // When set, the camera-bus view shows only these buses (the ones heading to the opened event).
-  private identifierFilter: Set<string> | null = null;
 
   constructor(map: L.Map) {
     this.group = L.layerGroup().addTo(map);
   }
 
-  setVisibility(showAllBuses: boolean, showCameraBuses: boolean): void {
+  setVisibility(showAllBuses: boolean): void {
     this.showAllBuses = showAllBuses;
-    this.showCameraBuses = showCameraBuses;
     this.applyVisibility();
   }
 
-  setIdentifierFilter(identifiers: Set<string> | null): void {
-    this.identifierFilter = identifiers;
-    this.applyVisibility();
-  }
-
-  // Counts for the sidebar switches.
-  counts(): { cameraCount: number; allCount: number } {
-    let cameraCount: number = 0;
-    this.entries.forEach((entry: BusEntry) => {
-      if (entry.bus.hasCamera) cameraCount++;
-    });
-    return { cameraCount, allCount: this.entries.size };
+  // How many buses the layer holds, for the sidebar switch.
+  count(): number {
+    return this.entries.size;
   }
 
   // Removes every marker so the next session never starts with stale positions.
@@ -232,7 +202,7 @@ export class BusLayer {
       if (!entry) {
         const isHeadingKnown: boolean = bus.heading !== null;
         const angle: number = bus.heading ?? 0;
-        const marker: L.Marker = L.marker(bus.coordinates, { icon: this.createIcon(bus, angle, isHeadingKnown), zIndexOffset: bus.hasCamera ? 600 : 200 });
+        const marker: L.Marker = L.marker(bus.coordinates, { icon: this.createIcon(angle, isHeadingKnown), zIndexOffset: 200 });
         marker.bindPopup(this.createPopupHtml(bus), { maxWidth: 300 });
         marker.bindTooltip(describeBus(bus), { sticky: true });
         this.entries.set(bus.identifier, { marker, bus, angle, isHeadingKnown, animationToken: 0 });
@@ -255,23 +225,22 @@ export class BusLayer {
 
   private applyVisibility(): void {
     this.entries.forEach((entry: BusEntry) => {
-      const isVisible: boolean = this.showAllBuses || (this.showCameraBuses && entry.bus.hasCamera && (!this.identifierFilter || this.identifierFilter.has(entry.bus.identifier)));
+      const isVisible: boolean = this.showAllBuses;
       if (isVisible && !this.group.hasLayer(entry.marker)) this.group.addLayer(entry.marker);
       if (!isVisible && this.group.hasLayer(entry.marker)) this.group.removeLayer(entry.marker);
     });
   }
 
-  private createIcon(bus: BusPosition, angle: number, isHeadingKnown: boolean): L.DivIcon {
-    const size: number = bus.hasCamera ? 30 : 20;
+  private createIcon(angle: number, isHeadingKnown: boolean): L.DivIcon {
+    const size: number = 20;
     return L.divIcon({
       className: "",
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
       html:
-        `<div class="bus-marker ${bus.hasCamera ? "is-camera" : "is-other"}">` +
+        `<div class="bus-marker">` +
         `<div class="bus-arrow ${isHeadingKnown ? "" : "is-unknown"}" style="transform:rotate(${angle}deg)">` +
         `<svg viewBox="0 0 24 24"><path class="head" d="M12 2 L21 21 L12 16.5 L3 21 Z"/><circle class="dot" cx="12" cy="12" r="6"/></svg></div>` +
-        (bus.hasCamera ? `<span class="camera-mark">${iconSvgMarkup("cctv", 10, 2)}</span>` : "") +
         `</div>`,
     });
   }
@@ -285,7 +254,7 @@ export class BusLayer {
     entry.isHeadingKnown = true;
     const arrow: HTMLElement | null | undefined = entry.marker.getElement()?.querySelector(".bus-arrow");
     if (!arrow) {
-      entry.marker.setIcon(this.createIcon(entry.bus, entry.angle, true));
+      entry.marker.setIcon(this.createIcon(entry.angle, true));
       return;
     }
     if (!wasKnown) {
@@ -319,7 +288,7 @@ export class BusLayer {
   }
 
   private createPopupHtml(bus: BusPosition): string {
-    const color: string = bus.hasCamera ? "#0f9d8a" : "#8b98a8";
+    const color: string = "#8b98a8";
     const ageSeconds: number | null = bus.reportedAt ? Math.max(0, Math.round((Date.now() - bus.reportedAt) / 1000)) : null;
     const rows: Array<[string, string]> = [
       ["Línea", bus.line],
@@ -338,7 +307,7 @@ export class BusLayer {
       .join("");
     return (
       `<div class="popup"><div class="popup-head"><span class="event-badge" style="--pin-color:${color}">${iconSvgMarkup("bus", 16, 2)}</span>` +
-      `<div><div class="eyebrow">${bus.hasCamera ? "Bus con cámara" : "Bus"}</div><div class="popup-title">${escapeHtml(bus.line ? `Línea ${bus.line}${bus.destination ? " → " + toTitleCase(bus.destination) : ""}` : "Bus " + bus.identifier)}</div></div></div>` +
+      `<div><div class="eyebrow">Bus</div><div class="popup-title">${escapeHtml(bus.line ? `Línea ${bus.line}${bus.destination ? " → " + toTitleCase(bus.destination) : ""}` : "Bus " + bus.identifier)}</div></div></div>` +
       `<table class="popup-table"><tbody>${tableRows}</tbody></table></div>`
     );
   }

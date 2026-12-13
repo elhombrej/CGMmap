@@ -9,6 +9,7 @@
 
 import { useAppUpdate, type AppUpdate } from "./hooks/useAppUpdate";
 import { isPoliceNearby } from "./social/policeNearby";
+import { knownLocation, lookUpLocation } from "./geocoding/streetLookup";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
 
@@ -335,6 +336,25 @@ export function App(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sharedState.trackedEvents, areaFilter, staleSignature],
   );
+
+  // Streets and corners of every accident and stopped vehicle are looked up as soon as it appears, two at a
+  // time, so its drawer and its "Copiar información" / "Copiar fila" are ready when the operator opens it.
+  // The answers live in streetLookup.ts's shared memory; a failed lookup is tried again on the next change.
+  useEffect(() => {
+    const waiting: TrackedEvent[] = trackedEvents.filter((trackedEvent: TrackedEvent) => !knownLocation(trackedEvent.coordinates, trackedEvent.street));
+    if (!waiting.length) return;
+    let isCancelled: boolean = false;
+    const runWorker = async (): Promise<void> => {
+      while (!isCancelled && waiting.length) {
+        const trackedEvent: TrackedEvent = waiting.shift() as TrackedEvent;
+        await lookUpLocation(trackedEvent.coordinates, trackedEvent.street).catch(() => undefined);
+      }
+    };
+    void Promise.all([runWorker(), runWorker()]);
+    return () => {
+      isCancelled = true;
+    };
+  }, [trackedEvents]);
 
   // Fast lookups for the popup and selection coordinates.
   const alertsByIdentifier: Map<string, WazeAlertFeature> = useMemo(

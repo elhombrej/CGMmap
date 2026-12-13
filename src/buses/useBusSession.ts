@@ -1,12 +1,11 @@
-// Controls the live-bus layer from the sidebar switches. To protect the Montevideo API quota a
+// Controls the live-bus layer from the sidebar's "Todos los buses" switch. To protect the Montevideo API quota a
 // session lasts 40 seconds from the last switch-on, polls every 10 seconds only while the tab is
 // visible, and then switches itself off. src/App.tsx calls this hook with the Leaflet map from
 // MapView, and src/components/Sidebar.tsx shows the returned status, countdown and counts.
 //
 // Outside the sessions the hook also fetches quietly once a minute (only while the tab is visible), without
 // drawing anything. That keeps the BusHeadingTracker warm, so buses show their direction from the first
-// refresh of a session, and gives App the latest positions (`latestBuses`) to suggest camera buses heading to
-// an accident or stopped vehicle. `refreshNow` asks for a fresh copy when such an event is opened. Every call
+// refresh of a session; `latestBuses` keeps those positions and `refreshNow` asks for a fresh copy. Every call
 // goes through Apps Script's 8-second shared cache, so the city's API sees no more traffic than before.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,37 +21,31 @@ const MINIMUM_REFRESH_GAP_MILLISECONDS: number = 8000;
 
 export interface BusSessionState {
   showAllBuses: boolean;
-  showCameraBuses: boolean;
   statusMessage: string;
   isError: boolean;
   secondsLeft: number;
-  cameraCount: number;
   allCount: number;
   setShowAllBuses: (isOn: boolean) => void;
-  setShowCameraBuses: (isOn: boolean) => void;
   // Positions from the latest fetch (session or background), with headings; empty until the first one.
   latestBuses: BusPosition[];
   latestFetchedAt: number | null;
   // Fetches now unless the last copy is less than 8 seconds old.
   refreshNow: () => void;
-  // Limits the camera-bus view to these buses (null: every camera bus).
-  setFocusedBusIdentifiers: (identifiers: Set<string> | null) => void;
 }
 
 export function useBusSession(map: L.Map | null): BusSessionState {
   const [showAllBuses, setShowAllBusesState] = useState<boolean>(false);
-  const [showCameraBuses, setShowCameraBusesState] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [isError, setIsError] = useState<boolean>(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
-  const [counts, setCounts] = useState<{ cameraCount: number; allCount: number }>({ cameraCount: 0, allCount: 0 });
+  const [allCount, setAllCount] = useState<number>(0);
   const busLayerReference = useRef<BusLayer | null>(null);
   const headingTrackerReference = useRef<BusHeadingTracker>(new BusHeadingTracker());
   const [latest, setLatest] = useState<{ buses: BusPosition[]; fetchedAt: number | null }>({ buses: [], fetchedAt: null });
   const lastFetchStartedAtReference = useRef<number>(0);
   const sessionEndsAtReference = useRef<number>(0);
   const isActiveReference = useRef<boolean>(false);
-  isActiveReference.current = showAllBuses || showCameraBuses;
+  isActiveReference.current = showAllBuses;
 
   // One layer per map instance; it is dropped when the map is recreated.
   useEffect(() => {
@@ -65,8 +58,8 @@ export function useBusSession(map: L.Map | null): BusSessionState {
   }, [map]);
 
   useEffect(() => {
-    busLayerReference.current?.setVisibility(showAllBuses, showCameraBuses);
-  }, [showAllBuses, showCameraBuses]);
+    busLayerReference.current?.setVisibility(showAllBuses);
+  }, [showAllBuses]);
 
   // One fetch, shared by the background timer, `refreshNow` and the sessions. It always feeds the heading
   // tracker and `latestBuses`; it only draws on the map while a session is on. Skipped while the tab is
@@ -82,9 +75,8 @@ export function useBusSession(map: L.Map | null): BusSessionState {
       setLatest({ buses: parsedFeed.buses, fetchedAt: Date.now() });
       if (!isActiveReference.current) return; // background fetch, or the session ended while it was in flight
       busLayerReference.current?.update(parsedFeed.buses);
-      setCounts(busLayerReference.current?.counts() ?? { cameraCount: 0, allCount: 0 });
-      const cameraCount: number = parsedFeed.buses.filter((bus) => bus.hasCamera).length;
-      setStatusMessage(`${parsedFeed.buses.length} buses · ${cameraCount} con cámara`);
+      setAllCount(busLayerReference.current?.count() ?? 0);
+      setStatusMessage(`${parsedFeed.buses.length} buses`);
       setIsError(false);
     } catch (error) {
       if (!isActiveReference.current) return; // a failed background fetch is retried next minute without bothering anyone
@@ -98,10 +90,6 @@ export function useBusSession(map: L.Map | null): BusSessionState {
     if (!isActiveReference.current) return;
     await fetchBuses(isForced);
   }, [fetchBuses]);
-
-  const setFocusedBusIdentifiers = useCallback((identifiers: Set<string> | null): void => {
-    busLayerReference.current?.setIdentifierFilter(identifiers);
-  }, []);
 
   const refreshNow = useCallback((): void => {
     if (Date.now() - lastFetchStartedAtReference.current < MINIMUM_REFRESH_GAP_MILLISECONDS) return;
@@ -130,9 +118,8 @@ export function useBusSession(map: L.Map | null): BusSessionState {
 
   const stopSession = useCallback((message: string): void => {
     setShowAllBusesState(false);
-    setShowCameraBusesState(false);
     busLayerReference.current?.clear();
-    setCounts({ cameraCount: 0, allCount: 0 });
+    setAllCount(0);
     setSecondsLeft(0);
     setStatusMessage(message);
     setIsError(false);
@@ -148,7 +135,7 @@ export function useBusSession(map: L.Map | null): BusSessionState {
   }, [loadBuses]);
 
   // While a session runs: poll every 10 s and count down every second.
-  const isActive: boolean = showAllBuses || showCameraBuses;
+  const isActive: boolean = showAllBuses;
   useEffect(() => {
     if (!isActive) return;
     const pollTimer: number = window.setInterval(() => void loadBuses(false), REFRESH_SECONDS * 1000);
@@ -168,21 +155,15 @@ export function useBusSession(map: L.Map | null): BusSessionState {
     };
   }, [isActive, loadBuses, stopSession]);
 
-  // Each switch-on restarts the 40-second session; switching the last one off ends it.
+  // Each switch-on restarts the 40-second session; switching off ends it.
   const setShowAllBuses = useCallback((isOn: boolean): void => {
     setShowAllBusesState(isOn);
     if (isOn) startSession();
-    else if (!showCameraBuses) stopSession("");
-  }, [showCameraBuses, startSession, stopSession]);
-
-  const setShowCameraBuses = useCallback((isOn: boolean): void => {
-    setShowCameraBusesState(isOn);
-    if (isOn) startSession();
-    else if (!showAllBuses) stopSession("");
-  }, [showAllBuses, startSession, stopSession]);
+    else stopSession("");
+  }, [startSession, stopSession]);
 
   return {
-    showAllBuses, showCameraBuses, statusMessage, isError, secondsLeft, ...counts, setShowAllBuses, setShowCameraBuses,
-    latestBuses: latest.buses, latestFetchedAt: latest.fetchedAt, refreshNow, setFocusedBusIdentifiers,
+    showAllBuses, statusMessage, isError, secondsLeft, allCount, setShowAllBuses,
+    latestBuses: latest.buses, latestFetchedAt: latest.fetchedAt, refreshNow,
   };
 }

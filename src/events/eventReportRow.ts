@@ -7,7 +7,7 @@
 // empty, and the ones that are never used for Waze reports carry "-", like the sheet's own example.
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
-import { describeLocation, type StreetLocation } from "../geocoding/streetLookup";
+import { lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 
 // The sheet's columns, in order. Kept here so the row and its titles never drift apart.
 export const EVENT_REPORT_COLUMNS: string[] = [
@@ -96,7 +96,7 @@ export async function buildEventReportRow(source: ReportSource, operatorFirstNam
   let location: StreetLocation = { streetName: wazeStreet, crossStreetBefore: "", crossStreetAfter: "" };
   if (point) {
     try {
-      location = await describeLocation(point, wazeStreet);
+      location = await lookUpLocation(point, wazeStreet);
     } catch {
       // Keep Waze's street name.
     }
