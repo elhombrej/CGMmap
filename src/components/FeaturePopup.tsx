@@ -582,7 +582,6 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
           ["Calle", location.streetName],
           ["Entre", crossStreetsRow(streetLookup)],
           ["Dispositivo", `N.º ${sensor.identifier}`],
-          ["Coordenadas", `${sensor.coordinates[0].toFixed(5)}, ${sensor.coordinates[1].toFixed(5)}`],
         ]}
       />
       <div className="popup-actions">
@@ -627,7 +626,6 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
           ["Unidad", controller.roadsideUnitStatus],
           ["Alarmas", controller.activeAlarmCount ? String(controller.activeAlarmCount) : ""],
           ["Equipo", [controller.identifier, controller.controllerType].filter(Boolean).join(" · ")],
-          ["Coordenadas", `${controller.coordinates[0].toFixed(5)}, ${controller.coordinates[1].toFixed(5)}`],
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
