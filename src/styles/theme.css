@@ -812,3 +812,6 @@ button.source-line:hover { border-color: var(--adg-fg); }
 /* Controller popup: "Abrir web" is a link styled as a button; the note under it offers the cgi page. */
 .popup-actions a.button { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .controller-web-note { margin: 10px 0 0; }
+.controller-web-down { flex-basis: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-left: 3px solid var(--review-not-found); background: var(--adg-muted); }
+.controller-web-down .icon, .controller-web-down svg { flex: none; color: var(--review-not-found); }
+.popup-actions .controller-web-note { flex-basis: 100%; margin: 0; }

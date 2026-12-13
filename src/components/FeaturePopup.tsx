@@ -27,6 +27,8 @@ import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } fr
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import type { MapSelection } from "../map/MapView";
+import { controllerWebAddresses, findWorkingControllerWeb } from "../controllers/controllerWeb";
+import { LATEST_CONNECTOR_VERSION, connectorState } from "../connector/extensionConnector";
 
 // The street and its two cross streets for a point on the map (src/geocoding/streetLookup.ts). It is the same
 // shared lookup "Copiar fila", "Copiar información" and the preload of new events use, so a preloaded event shows
@@ -640,28 +642,65 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
         >
           <Icon name="copy" size={14} /> Copiar nombre
         </button>
-        <a className="button" href={controllerWebAddress(controller.identifier)} target="_blank" rel="noopener noreferrer" title="Abre la página del controlador en una ventana nueva">
-          <Icon name="external-link" size={14} /> Abrir web
-        </a>
+        <ControllerWebButton controller={controller} />
       </div>
-      {/* Some controllers (6007, 20042…) only answer on their cgi page; if "Abrir web" shows an error, this one
-          may load. If neither loads, the controller's web service is down. */}
-      <p className="small muted controller-web-note">
-        ¿No carga?{" "}
-        <a className="text-link" href={controllerWebAddress(controller.identifier, true)} target="_blank" rel="noopener noreferrer">
-          Probar la otra página
-        </a>
-        . Si ninguna abre, el servicio web del controlador está caído.
-      </p>
     </div>
   );
 }
 
-// The controller's own web page on the CGM network, by Omnia id: http://10.210.0.106/c1041/ (the final "/"
-// matters). A few controllers only answer on their cgi page: http://10.210.0.106/c6007/cgi-bin/web.cgi?pageid=page.
-const CONTROLLER_WEB_HOST: string = "http://10.210.0.106";
-function controllerWebAddress(identifier: string, isCgiPage: boolean = false): string {
-  return `${CONTROLLER_WEB_HOST}/c${identifier}/${isCgiPage ? "cgi-bin/web.cgi?pageid=page" : ""}`;
+// "Abrir web": opens the controller's own page in a new window (src/controllers/controllerWeb.ts). With the CGM
+// Conector up to date, the map first asks which of the two addresses answers and opens that one; if none does,
+// the window closes and the popup says the controller's web service is down. Without it (or with an older
+// one), the usual address opens directly and a link offers the other one.
+function ControllerWebButton({ controller }: { controller: OmniaController }): ReactElement {
+  const [state, setState] = useState<"idle" | "checking" | "down">("idle");
+  const [primaryAddress, cgiAddress] = controllerWebAddresses(controller.identifier);
+  const canCheck: boolean = connectorState() === "current";
+  const open = async (): Promise<void> => {
+    if (!canCheck) {
+      window.open(primaryAddress, "_blank", "noopener");
+      return;
+    }
+    // The window opens right away (still inside the click, so the browser allows it) and is pointed at the
+    // working address once it is known.
+    const webWindow: Window | null = window.open("", "_blank");
+    webWindow?.document.write(`<title>Controlador ${controller.shortNumber}</title><p style="font:16px system-ui;padding:24px">Buscando la web del controlador ${controller.shortNumber}…</p>`);
+    setState("checking");
+    const workingAddress: string | null = await findWorkingControllerWeb(controller.identifier);
+    if (workingAddress) {
+      if (webWindow) webWindow.location.href = workingAddress;
+      else window.open(workingAddress, "_blank", "noopener");
+      setState("idle");
+    } else {
+      webWindow?.close();
+      setState("down");
+    }
+  };
+  return (
+    <>
+      <button className="button" onClick={() => void open()} disabled={state === "checking"} title="Abre la página del controlador en una ventana nueva">
+        <Icon name="external-link" size={14} /> {state === "checking" ? "Buscando…" : "Abrir web"}
+      </button>
+      {state === "down" && (
+        <div className="controller-web-down" role="status">
+          <Icon name="wifi-off" size={32} />
+          <div>
+            <strong>La web del controlador {controller.shortNumber} no responde.</strong>
+            <div className="small muted">Probé {primaryAddress.replace("http://", "")} y la página cgi: el servicio web del controlador está caído.</div>
+          </div>
+        </div>
+      )}
+      {!canCheck && (
+        <p className="small muted controller-web-note">
+          ¿No carga?{" "}
+          <a className="text-link" href={cgiAddress} target="_blank" rel="noopener noreferrer">
+            Probar la otra página
+          </a>
+          . Con CGM Conector {LATEST_CONNECTOR_VERSION} el mapa prueba solo cuál abre y avisa si el servicio está caído.
+        </p>
+      )}
+    </>
+  );
 }
 
 // "Publicar en X": a single button. With one preset it publishes at once; with several it opens a short list of
