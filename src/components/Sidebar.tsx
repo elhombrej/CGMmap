@@ -12,6 +12,8 @@ import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
+import { ConnectorSection } from "./ConnectorSection";
+import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
 import { ALL_X_PRESETS, BLANK_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 
 export interface LoadStatus {
@@ -44,6 +46,8 @@ interface SidebarProps {
   onSetViaPublicaLayer: (isChecked: boolean) => void;
   onToggleViaPublica: () => void;
   onClose: () => void;
+  // Omnia refused the request because this browser has no Omnia session: the error line links to Omnia's sign-in.
+  omniaNeedsLogin: boolean;
   // Short confirmation toasts (App.tsx notify), used by "Publicar en X".
   onNotify: (message: string, isSuccess: boolean) => void;
 }
@@ -52,11 +56,6 @@ interface SidebarProps {
 const CAMERA_RADIUS_OPTIONS: number[] = [300, 500, 800, 1200, 2000];
 // Hours after which an accident or stopped vehicle stops counting as live (0 = never).
 const STALE_HOURS_OPTIONS: number[] = [3, 6, 12, 24, 0];
-
-function statusClass(status: LoadStatus): string {
-  if (status.isError) return "is-error";
-  return status.message && !status.message.startsWith("Cargando") ? "is-ok" : "";
-}
 
 interface FoldingSectionProps {
   sectionKey: string;
@@ -123,10 +122,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
     <aside className={`side-panel left ${props.isOpen ? "" : "is-hidden"}`} aria-label="Panel de capas" aria-hidden={!props.isOpen}>
       <header className="panel-header">
         <div className="grow">
-          <div className="eyebrow">01 / Centro de monitoreo</div>
-          <h1 className="split-title">
-            Mapa CGM. <em>Cámaras y Waze.</em>
-          </h1>
+          <h1 className="split-title">Capas y herramientas</h1>
         </div>
         <button className="icon-button" onClick={props.onClose} title="Ocultar panel" aria-label="Ocultar panel" style={{ color: "inherit" }}>
           <Icon name="chevron-left" size={20} />
@@ -142,12 +138,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
             meta={props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
             isChecked={settings.showTrafficLights}
             onChange={(isChecked) => updateSettings({ showTrafficLights: isChecked })}
-          />
-          <ToggleRow
-            label="Buses con cámara"
-            meta={busSession.secondsLeft && busSession.showCameraBuses ? `${busSession.cameraCount} · ${busSession.secondsLeft} s` : ""}
-            isChecked={busSession.showCameraBuses}
-            onChange={busSession.setShowCameraBuses}
           />
           <ToggleRow
             label="Todos los buses"
@@ -174,11 +164,22 @@ export function Sidebar(props: SidebarProps): ReactElement {
             onChange={(isChecked) => updateSettings({ watchControllers: isChecked })}
           />
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
-          <div className={`status-line ${statusClass(props.wazeStatus)}`}>Waze: {props.wazeStatus.message}</div>
-          <div className={`status-line ${statusClass(props.cameraStatus)}`}>My Maps: {props.cameraStatus.message}</div>
-          <div className={`status-line ${statusClass(props.sensorStatus)}`}>Sensores: {props.sensorStatus.message}</div>
-          <div className={`status-line ${statusClass(props.trafficLightStatus)}`}>Semáforos: {props.trafficLightStatus.message}</div>
-          {settings.watchControllers && <div className={`status-line ${statusClass(props.controllerStatus)}`}>Omnia: {props.controllerStatus.message}</div>}
+          {/* Load details only matter when something fails, so only failures are shown. */}
+          {props.wazeStatus.isError && <div className="status-line is-error">Waze: {props.wazeStatus.message}</div>}
+          {props.cameraStatus.isError && <div className="status-line is-error">Cámaras: {props.cameraStatus.message}</div>}
+          {props.sensorStatus.isError && <div className="status-line is-error">Sensores: {props.sensorStatus.message}</div>}
+          {props.trafficLightStatus.isError && <div className="status-line is-error">Semáforos: {props.trafficLightStatus.message}</div>}
+          {settings.watchControllers && props.controllerStatus.isError && (
+            <div className="status-line is-error">
+              Omnia: {props.controllerStatus.message}
+              {props.omniaNeedsLogin && (
+                <>
+                  {" "}
+                  <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
+                </>
+              )}
+            </div>
+          )}
           {settings.showTrafficLights && <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />}
         </FoldingSection>
 
@@ -211,11 +212,14 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <p className="small muted" style={{ margin: "8px 0 0" }}>Waze a veces mantiene un reporte por días (por ejemplo una obra marcada como vehículo detenido). Pasado ese tiempo queda en el mapa como reporte común, sin parpadear ni avisar.</p>
         </FoldingSection>
 
+        <FoldingSection sectionKey="connector" title="CGM Conector" {...sectionProps}>
+          <ConnectorSection />
+        </FoldingSection>
+
         <FoldingSection sectionKey="tools" title="Herramientas" {...sectionProps}>
           <button className={`launch-tile ${props.isTravelTimesOpen ? "is-active" : ""}`} onClick={props.onToggleTravelTimes} aria-expanded={props.isTravelTimesOpen}>
             <Icon name="clock" size={20} />
             <span className="grow">
-              <span className="tile-number">02</span>
               <span className="tile-title" style={{ display: "block" }}>Tiempos de viaje</span>
               <span className="small muted">Turno tarde 15:45 a 20:30</span>
             </span>
@@ -224,7 +228,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <button className={`launch-tile ${props.isViaPublicaOpen ? "is-active" : ""}`} onClick={props.onToggleViaPublica} aria-expanded={props.isViaPublicaOpen} style={{ marginTop: 8 }}>
             <Icon name="construction" size={20} />
             <span className="grow">
-              <span className="tile-number">03</span>
               <span className="tile-title" style={{ display: "block" }}>Actividad en vía pública</span>
               <span className="small muted">Cortes, obras y reservas de la Intendencia</span>
             </span>
@@ -263,7 +266,6 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
       <button className={`launch-tile ${isOpen ? "is-active" : ""}`} onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} style={{ marginTop: 8 }}>
         <Icon name="send" size={20} />
         <span className="grow">
-          <span className="tile-number">04</span>
           <span className="tile-title" style={{ display: "block" }}>Publicar en X</span>
           <span className="small muted">Post en blanco para completar a mano</span>
         </span>

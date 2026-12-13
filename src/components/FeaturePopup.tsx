@@ -120,7 +120,8 @@ function CopyRowButton({ source, choices, operatorFirstName, onNotify }: CopyRow
     try {
       const row: string[] = await buildEventReportRow(source, operatorFirstName, choices);
       const isCopied: boolean = await copyPlainText(row.join("\t"));
-      const corners: string = row[3] && row[4] ? ` entre ${row[3]} y ${row[4]}` : row[3] ? ` esquina ${row[3]}` : "";
+      const farCorner: string = row[4] === "-" ? "" : row[4];
+      const corners: string = row[3] && farCorner ? ` entre ${row[3]} y ${farCorner}` : row[3] ? ` esquina ${row[3]}` : "";
       onNotify(isCopied ? `Fila copiada: ${row[2]}${corners}` : "No se pudo copiar", isCopied);
     } finally {
       setIsBusy(false);
@@ -315,23 +316,10 @@ interface AlertPopupProps {
   // Set by App when a work of the "vía pública" list is close to this report.
   nearbyWork?: NearbyWork | null;
   onOpenWork?: (work: ViaPublicaWork) => void;
-  // The "Buses con cámara cerca" checkbox: its state and its change handler, kept in the settings by App.
   // When the Waze feed behind this report was last fetched, so the confirmation count shows how recent it is.
   wazeFetchedAt?: number | null;
-  autoLoadBuses?: boolean;
-  onChangeAutoLoadBuses?: (isOn: boolean) => void;
-}
-
-// "Buses con cámara cerca": a checkbox, nothing to read. While it is checked, opening an accident or stopped
-// vehicle makes App show the camera buses on the map (see the effect in src/App.tsx).
-function AutoLoadBusesCheckbox({ isChecked, onChange }: { isChecked: boolean; onChange: (isChecked: boolean) => void }): ReactElement {
-  return (
-    <label className="auto-buses" title="Al abrir un accidente o vehículo detenido, mostrar en el mapa los buses con cámara">
-      <input type="checkbox" checked={isChecked} onChange={(changeEvent) => onChange(changeEvent.target.checked)} />
-      <Icon name="bus" size={14} />
-      <span>Buses con cámara cerca</span>
-    </label>
-  );
+  // Waze has a police report next to this one (src/social/policeNearby.ts): "Publicar en X" adds the police line.
+  hasPoliceNearby?: boolean;
 }
 
 // "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped
@@ -351,7 +339,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, autoLoadBuses = false, onChangeAutoLoadBuses }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const location: StreetLocation = useStreetLocation(source?.coordinates, source?.street ?? "");
   const [choices, changeChoices] = useReportChoices({ alert, trackedEvent }, source?.identifier ?? "");
@@ -388,12 +376,10 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
         </div>
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
-      {isPriority && onChangeAutoLoadBuses && <AutoLoadBusesCheckbox isChecked={autoLoadBuses} onChange={onChangeAutoLoadBuses} />}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
       {isPriority && trackedEvent && <CommentsSection key={trackedEvent.identifier} trackedEvent={trackedEvent} isOnline={isOnline} onComment={onComment} />}
       <div className="popup-actions">
-        <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         <CopyInfoButton
           onNotify={onNotify}
           text={buildIncidentText({
@@ -404,10 +390,11 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
             direction: choices.direction,
           })}
         />
+        <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         {(alert?.priorityKind ?? trackedEvent?.kind) && (
           <PostButtons
             presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
-            values={{ place: [location.streetName || source.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction }}
+            values={{ place: [location.streetName || source.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
             onNotify={onNotify}
           />
         )}
@@ -418,7 +405,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
 
 // A street work or closure from "Actividad en vía pública" (src/viaPublica/viaPublica.ts): where, how
 // much of the street, when, why, who to call, and the permit's full text. Phone numbers are tel: links.
-export function WorkPopup({ work, onNotify }: { work: ViaPublicaWork | undefined; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement | null {
+export function WorkPopup({ work, onNotify, hasPoliceNearby = false }: { work: ViaPublicaWork | undefined; onNotify: (message: string, isSuccess: boolean) => void; hasPoliceNearby?: boolean }): ReactElement | null {
   if (!work) return null;
   return (
     <div className="popup">
@@ -445,7 +432,7 @@ export function WorkPopup({ work, onNotify }: { work: ViaPublicaWork | undefined
       {work.description && <div className="popup-html work-description">{work.description}</div>}
       <div className="popup-actions">
         <CopyInfoButton onNotify={onNotify} text={`${work.kindLabel || "Obras"} por ${work.streets}.`} />
-        <PostButtons presets={CLOSED_STREET_PRESETS} values={{ place: work.streets, obstruction: "", direction: "" }} onNotify={onNotify} />
+        <PostButtons presets={CLOSED_STREET_PRESETS} values={{ place: work.streets, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
       </div>
     </div>
   );
@@ -460,9 +447,10 @@ interface LinePopupProps {
   // A "vía pública" work within 80 m of the congestion, worked out in App.tsx (only for "jams" lines).
   nearbyWork?: NearbyWork | null;
   onOpenWork?: (work: ViaPublicaWork) => void;
+  hasPoliceNearby?: boolean;
 }
 
-export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpenWork }: LinePopupProps): ReactElement | null {
+export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpenWork, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
   const location: StreetLocation = useStreetLocation(middlePoint, line?.street ?? "");
   const [choices, changeChoices] = useReportChoices({ line }, line?.identifier ?? "");
@@ -479,7 +467,7 @@ export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpe
             <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
             <PostButtons
               presets={SLOW_TRAFFIC_PRESETS}
-              values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction }}
+              values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
               onNotify={onNotify}
             />
           </div>
@@ -489,9 +477,23 @@ export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpe
   );
 }
 
-// A CCTV camera from My Maps, with a button to copy its name for the video system.
+// The web address in a camera's description or fields, when it has one ("Sur<br>https://anteltv.com.uy/play/2sth3#"
+// for the Antel TV cameras), without the trailing "#" My Maps sometimes keeps. Empty when there is none.
+function cameraLink(camera: CameraFeature): string {
+  const texts: string[] = [camera.descriptionHtml, ...camera.extraFields.map(([, value]) => value)];
+  for (const text of texts) {
+    const match: RegExpMatchArray | null = text.match(/https?:\/\/[^\s<>"']+/i);
+    if (match) return match[0].replace(/#+$/, "");
+  }
+  return "";
+}
+
+// A CCTV camera from My Maps, with a button to copy what the video system needs: its web address for the
+// cameras watched in a browser (Antel TV), otherwise its name.
 export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | undefined; onCopied: (message: string, isOk: boolean) => void }): ReactElement | null {
   if (!camera) return null;
+  const link: string = cameraLink(camera);
+  const copiedText: string = link || camera.name;
   return (
     <div className="popup">
       <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} />
@@ -502,11 +504,11 @@ export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | unde
         <button
           className="button"
           onClick={async () => {
-            const isCopied: boolean = await copyPlainText(camera.name);
-            onCopied(isCopied ? `Copiado: ${camera.name}` : "No se pudo copiar", isCopied);
+            const isCopied: boolean = await copyPlainText(copiedText);
+            onCopied(isCopied ? `Copiado: ${copiedText}` : "No se pudo copiar", isCopied);
           }}
         >
-          <Icon name="copy" size={14} /> Copiar nombre
+          <Icon name="copy" size={14} /> {link ? "Copiar URL" : "Copiar nombre"}
         </button>
       </div>
     </div>
@@ -661,7 +663,7 @@ function formatShortDateTime(timestamp: number): string {
 // what the sheet says, so the operator can judge. Every report links to its "Ubicación" cell in the sheet,
 // to correct the place by hand (the map picks the change up on its next poll).
 // The buttons at the bottom record a decision for everyone without writing to the sheet (App's markTrafficLights).
-export function TrafficLightPopup({ group, onMark, onNotify }: { group: TrafficLightGroup | undefined; onMark: (keys: string[], state: TrafficLightMarkState) => void; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement | null {
+export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = false }: { group: TrafficLightGroup | undefined; onMark: (keys: string[], state: TrafficLightMarkState) => void; onNotify: (message: string, isSuccess: boolean) => void; hasPoliceNearby?: boolean }): ReactElement | null {
   if (!group) return null;
   const openKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.statusKind !== "resolved").map((report) => report.key);
   const solvedHereKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.solvedNote).map((report) => report.key);
@@ -705,7 +707,7 @@ export function TrafficLightPopup({ group, onMark, onNotify }: { group: TrafficL
         ))}
       </ul>
       <div className="popup-actions">
-        <PostButtons presets={TRAFFIC_LIGHT_PRESETS} values={{ place: group.place.label || newest.locationText, obstruction: "", direction: "" }} onNotify={onNotify} />
+        <PostButtons presets={TRAFFIC_LIGHT_PRESETS} values={{ place: group.place.label || newest.locationText, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
         {openKeys.length > 0 ? (
           <button className="text-link" onClick={() => onMark(openKeys, "solved")}>
             Marcar solucionado

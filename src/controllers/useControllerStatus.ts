@@ -10,6 +10,10 @@ import { useEffect, useRef, useState } from "react";
 import type { LatitudeLongitude } from "../../shared/types";
 import { connectorFetchText, isConnectorInstalled } from "../connector/extensionConnector";
 
+// Omnia's own page, where the operator signs in. The controllers only load while this browser has an open session there.
+export const OMNIA_LOGIN_URL: string = "http://10.210.0.107/Omnia/";
+// Shown when Omnia refuses the request (HTTP 401 or 403) or answers with its sign-in page instead of data.
+export const OMNIA_LOGIN_MESSAGE: string = "Iniciá sesión en Omnia en este navegador para ver los controladores";
 const OMNIA_CONTROLLERS_URL: string = "http://10.210.0.107/Omnia/WebDesktopApp/MapViewHandler.ashx?target=layer&layerid=controllers&view=1|1|1|1&refresh=1";
 const POLL_MILLISECONDS: number = 20000;
 // The only status that means the controller works normally.
@@ -141,7 +145,8 @@ export function useControllerStatus(isEnabled: boolean, onChange: (changes: Cont
         let message: string = error instanceof Error ? error.message : String(error);
         // An extension older than 1.1.0 does not have Omnia among its addresses.
         if (/no tiene permiso/.test(message)) message = "actualizá la extensión CGM Conector (1.1.0 o más nueva)";
-        else if (error instanceof SyntaxError) message = "Omnia no devolvió datos (¿sesión de Omnia abierta en este Chrome?)";
+        // Without a session Omnia answers 401, or sends its sign-in page (not JSON) instead of the layer.
+        else if (/HTTP 40[13]\b/.test(message) || error instanceof SyntaxError || /sesión vencida/.test(message)) message = OMNIA_LOGIN_MESSAGE;
         setStatus((previous: ControllerStatus) => ({ ...previous, errorMessage: message }));
       }
     };

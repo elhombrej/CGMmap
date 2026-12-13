@@ -96,6 +96,9 @@ button, input, select { font: inherit; color: inherit; }
 .global-search > .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #666; pointer-events: none; }
 .global-search-input { width: 100%; height: 100%; padding: 0 12px 0 38px; border: 1px solid transparent; background: transparent; color: inherit; font-size: 14px; outline: none; }
 .global-search-input:focus { border-color: #38adc2; box-shadow: inset 0 -2px 0 #38adc2; }
+.global-search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.global-search:has(.global-search-clear) .global-search-input { padding-right: 44px; }
+.global-search-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: #666; }
 .search-results {
   position: absolute; z-index: 1200; left: 0; right: 0; top: calc(100% + 4px); max-height: min(70vh, 560px); overflow-y: auto;
   background: var(--adg-card); color: var(--adg-fg); border: 1px solid var(--adg-border); box-shadow: var(--adg-shadow-float);
@@ -266,7 +269,6 @@ button, input, select { font: inherit; color: inherit; }
 .launch-tile:hover::before { height: 100%; }
 .launch-tile:hover .tile-title { color: var(--adg-teal-ink); }
 .launch-tile.is-active { border-color: var(--adg-teal); }
-.launch-tile .tile-number { font-size: 11px; color: var(--adg-teal-ink); letter-spacing: .2em; }
 .launch-tile .tile-title { font-size: 16px; font-weight: 500; transition: color .5s var(--adg-ease); }
 .launch-tile .grow { flex: 1; }
 
@@ -555,6 +557,14 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 /* The "Nueva versión" toast stays until clicked, with an outlined action so it reads as a button. */
 .update-toast { box-shadow: var(--adg-shadow-float), inset 0 -3px 0 var(--adg-teal); }
 .update-toast-action { margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+/* Persistent toasts (Omnia controllers out of "On"): a red edge and a "Descartar" button that is the only way to close them. */
+.toast.is-persistent { padding: 0; gap: 0; cursor: default; box-shadow: var(--adg-shadow-float), inset 4px 0 0 #db2424; }
+.toast-body { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.toast-dismiss {
+  align-self: stretch; padding: 0 14px; border: 0; border-left: 1px solid rgba(255, 255, 255, .2); background: transparent; color: inherit; cursor: pointer;
+  font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
+}
+.toast-dismiss:hover { background: rgba(255, 255, 255, .12); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-14px); } }
 
 .dialog-backdrop { position: absolute; inset: 0; z-index: 1300; display: grid; place-items: center; background: rgba(18, 18, 18, .55); padding: 16px; }
@@ -654,13 +664,6 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .sensor-state.is-working { color: #15803d; border-color: #16a34a; background: rgba(22, 163, 74, .08); }
 .sensor-state.is-down { color: #b91c1c; border-color: #db2424; background: rgba(219, 36, 36, .08); }
 .sensor-state.is-ignored { color: var(--adg-muted-fg); border-color: #8a8a8a; background: var(--adg-muted); }
-
-/* "Buses con cámara cerca" checkbox in the accident / stopped-vehicle popup (AutoLoadBusesCheckbox, FeaturePopup.tsx). */
-.auto-buses {
-  display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; padding-top: 10px; border-top: 1px solid var(--adg-border); cursor: pointer;
-  font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--adg-teal-ink);
-}
-.auto-buses input { accent-color: var(--adg-teal); width: 14px; height: 14px; margin: 0; }
 
 /* "Dirección" and "Tipo de obstrucción" in the event popups (ReportChoicesFields, FeaturePopup.tsx). */
 .report-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }

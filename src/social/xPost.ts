@@ -9,6 +9,9 @@ export interface PostValues {
   // Accidents only: what the operator picked in the popup ("Carril", "Este"); empty when unknown.
   obstruction: string;
   direction: string;
+  // True when Waze has a police report next to the place right now (src/social/policeNearby.ts): the post then
+  // says "👮‍♂️ Personal policial en el lugar." The operator deletes the line in X if it does not apply.
+  hasPoliceNearby?: boolean;
 }
 
 export interface XPreset {
@@ -36,10 +39,20 @@ const cleanPlace = (place: string): string => place.replace(/\.$/, "");
 // "Herramientas > Publicar en X"), so the operator types the street right after the emoji.
 const placeWith = (place: string, ending: string): string => (place.trim() ? cleanPlace(place) + ending : " ");
 
+// Every post ends with this line.
+export const CAUTION_LINE: string = "⚠️ Extremar precaución al circular.";
+const POLICE_LINE: string = "👮‍♂️ Personal policial en el lugar.";
+
+// Joins the post's paragraphs with a blank line between them: the place line first, then the police line when
+// police are near, the preset's own lines, and the caution line last. Empty paragraphs are skipped.
+function composePost(placeLine: string, values: PostValues, middleLines: string[] = []): string {
+  return [placeLine, values.hasPoliceNearby ? POLICE_LINE : "", ...middleLines, CAUTION_LINE].filter((line: string) => line !== "").join("\n\n");
+}
+
 const ATTENTION: XPreset = {
   label: "Atención: demoras, evitar la zona",
   buttonLabel: "Atención",
-  buildText: ({ place, direction }) => `📍 ${cleanPlace(place)}\n\nDemoras${direction ? ` hacia el ${direction.toLowerCase()}` : ""}, evitar la zona.\n`,
+  buildText: (values) => composePost(`📍 ${cleanPlace(values.place)}`, values, [`Demoras${values.direction ? ` hacia el ${values.direction.toLowerCase()}` : ""}, evitar la zona.`]),
   imageFile: "atencion.png",
 };
 
@@ -48,13 +61,13 @@ export const TRAFFIC_LIGHT_PRESETS: XPreset[] = [
   {
     label: "Semáforo apagado, personal trabajando",
     buttonLabel: "Apagado",
-    buildText: ({ place }) => `🚦${placeWith(place, ".")}\n\nPersonal se encuentra trabajando en el lugar.\n\nExtremar precaución al circular.`,
+    buildText: (values) => composePost(`🚦 ${placeWith(values.place, ".").trimStart()}`, values, ["Personal se encuentra trabajando en el lugar."]),
     imageFile: "semaforos-apagados.png",
   },
   {
     label: "Semáforos en flash",
     buttonLabel: "Flash",
-    buildText: ({ place }) => `🚦${placeWith(place, ".")}\n\n⚠️Extremar la precaución al circular.`,
+    buildText: (values) => composePost(`🚦 ${placeWith(values.place, ".").trimStart()}`, values),
     imageFile: "semaforos-en-flash.jpg",
   },
 ];
@@ -63,12 +76,12 @@ export const CRASH_PRESETS: XPreset[] = [
   {
     label: "Siniestro de tránsito",
     buttonLabel: "Siniestro",
-    buildText: ({ place, obstruction, direction }) => {
-      const what: string = OBSTRUCTION_PHRASES[obstruction] ?? obstruction;
-      const where: string = direction ? ` hacia el ${direction.toLowerCase()}` : "";
+    buildText: (values) => {
+      const what: string = OBSTRUCTION_PHRASES[values.obstruction] ?? values.obstruction;
+      const where: string = values.direction ? ` hacia el ${values.direction.toLowerCase()}` : "";
       // Blank post: the "✖️" line is left ready for the operator to say what is obstructed.
-      if (!place.trim() && !what) return "📍 \n\n✖️ ";
-      return `📍 ${cleanPlace(place)}${what ? `\n\n✖️ ${what}${where}.` : ""}\n`;
+      if (!values.place.trim() && !what) return composePost("📍 ", values, ["✖️ "]);
+      return composePost(`📍 ${cleanPlace(values.place)}`, values, what ? [`✖️ ${what}${where}.`] : []);
     },
     imageFile: "siniestro-de-transito.png",
   },
@@ -79,7 +92,7 @@ export const SLOW_TRAFFIC_PRESETS: XPreset[] = [
   {
     label: "Tránsito enlentecido",
     buttonLabel: "Enlentecido",
-    buildText: ({ place }) => `📍${placeWith(place, ".")}`.replace(/^📍(?! )/, "📍 "),
+    buildText: (values) => composePost(`📍${placeWith(values.place, ".")}`.replace(/^📍(?! )/, "📍 "), values),
     imageFile: "transito-enlentecido.png",
   },
   ATTENTION,
@@ -90,7 +103,7 @@ export const CLOSED_STREET_PRESETS: XPreset[] = [
   {
     label: "Calles cortadas",
     buttonLabel: "Calles cortadas",
-    buildText: ({ place }) => `📍 ${cleanPlace(place)}`,
+    buildText: (values) => composePost(`📍 ${cleanPlace(values.place)}`, values),
     imageFile: "calles-cortadas.png",
   },
 ];
@@ -101,7 +114,7 @@ export const ALL_X_PRESETS: XPreset[] = [...CRASH_PRESETS, ...SLOW_TRAFFIC_PRESE
   (preset: XPreset, index: number, list: XPreset[]) => list.indexOf(preset) === index,
 );
 
-export const BLANK_POST_VALUES: PostValues = { place: "", obstruction: "", direction: "" };
+export const BLANK_POST_VALUES: PostValues = { place: "", obstruction: "", direction: "", hasPoliceNearby: false };
 
 // The stored picture as a PNG, which is the only image type the clipboard accepts.
 async function loadImage(imageFile: string): Promise<Blob> {

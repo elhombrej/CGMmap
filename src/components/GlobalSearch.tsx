@@ -454,6 +454,24 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
         aria-controls="global-search-results"
         aria-autocomplete="list"
       />
+      {/* The browser's own clear cross is tiny and hidden by the CSS; this one is the drawers' close button. */}
+      {searchText && (
+        <button
+          type="button"
+          className="icon-button global-search-clear"
+          title="Borrar"
+          aria-label="Borrar la búsqueda"
+          // mousedown keeps the focus in the input, so the list stays open for the next search.
+          onMouseDown={(mouseEvent: ReactMouseEvent) => {
+            mouseEvent.preventDefault();
+            setSearchText("");
+            setHighlightedIndex(0);
+            inputReference.current?.focus();
+          }}
+        >
+          <Icon name="x" size={16} />
+        </button>
+      )}
       {isListOpen && (
         <div className="search-results" id="global-search-results" role="listbox">
           {hasText && (

@@ -7,6 +7,8 @@
 // The drawer (src/components/ViaPublicaDrawer.tsx) uses `isConnectorInstalled` and `CONNECTOR_DOWNLOAD_URL`
 // to offer the download when the extension is missing.
 
+import extensionManifest from "../../extension/manifest.json";
+
 const REQUEST_TIMEOUT_MILLISECONDS: number = 35000;
 
 // The packed extension, published next to the site by the GitHub Action (see .github/workflows/deploy-pages.yml).
@@ -33,6 +35,29 @@ export function connectorVersion(): string | null {
 
 export function isConnectorInstalled(): boolean {
   return connectorVersion() !== null;
+}
+
+// The version of the extension in this repository, which is the one the download link serves.
+export const LATEST_CONNECTOR_VERSION: string = extensionManifest.version;
+
+// "1.1.0" < "1.2.0" compared part by part.
+function isOlderVersion(version: string, reference: string): boolean {
+  const versionParts: number[] = version.split(".").map(Number);
+  const referenceParts: number[] = reference.split(".").map(Number);
+  for (let index = 0; index < Math.max(versionParts.length, referenceParts.length); index++) {
+    const difference: number = (versionParts[index] ?? 0) - (referenceParts[index] ?? 0);
+    if (difference !== 0) return difference < 0;
+  }
+  return false;
+}
+
+// "missing": not installed; "outdated": installed but older than the package the site serves; "current".
+export type ConnectorState = "missing" | "outdated" | "current";
+
+export function connectorState(): ConnectorState {
+  const installedVersion: string | null = connectorVersion();
+  if (!installedVersion) return "missing";
+  return isOlderVersion(installedVersion, LATEST_CONNECTOR_VERSION) ? "outdated" : "current";
 }
 
 // Fetches an intranet address through the extension and returns the body text.

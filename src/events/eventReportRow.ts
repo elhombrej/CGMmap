@@ -108,7 +108,8 @@ export async function buildEventReportRow(source: ReportSource, operatorFirstNam
     formatSheetTime(now),
     location.streetName,
     location.crossStreetBefore,
-    location.crossStreetAfter,
+    // The sheet never leaves "Entre 2" blank: "-" when the event is at a corner or the far corner is unknown.
+    location.crossStreetAfter || "-",
     incident,
     choices.obstruction,
     choices.direction,

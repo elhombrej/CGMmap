@@ -8,7 +8,7 @@
 // open) lives here.
 
 import { useAppUpdate, type AppUpdate } from "./hooks/useAppUpdate";
-import { findApproachingCameraBuses } from "./buses/approachingBuses";
+import { isPoliceNearby } from "./social/policeNearby";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
 
@@ -35,12 +35,12 @@ import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
-import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
+import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor } from "./map/mapLayers";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "./trafficLights/resolution";
 import { TRAFFIC_LIGHT_COLORS } from "./map/mapLayers";
-import { isConnectorInstalled } from "./connector/extensionConnector";
+import { LATEST_CONNECTOR_VERSION, connectorState, isConnectorInstalled } from "./connector/extensionConnector";
 import type { WazeSnapshot } from "../shared/types";
 
 // A toast is either a new event (clickable, opens it) or a short confirmation message.
@@ -52,6 +52,11 @@ interface Toast {
   eventIdentifier: string | null;
   // Where clicking the toast moves the map (a sensor), when it is not an event.
   coordinates?: LatitudeLongitude;
+  // Stays on screen until its "Descartar" button is clicked (Omnia controllers out of "On"). Clicking the toast
+  // itself still frames the place without closing it.
+  isPersistent?: boolean;
+  // Groups the persistent toasts of one thing ("controller:14003"), so it can be removed when that thing recovers.
+  topicKey?: string;
 }
 
 // A short beep for new events when the user enabled sound.
@@ -124,10 +129,15 @@ export function App(): ReactElement {
     return () => window.clearInterval(timer);
   }, []);
 
+  // A persistent toast ignores the duration and waits for its dismiss button.
   const showToast = useCallback((toast: Omit<Toast, "toastIdentifier">, durationMilliseconds: number): void => {
     const toastIdentifier: number = ++toastCounterReference.current;
-    setToasts((previous: Toast[]) => [...previous, { ...toast, toastIdentifier }]);
+    setToasts((previous: Toast[]) => [...previous.filter((item: Toast) => !toast.topicKey || item.topicKey !== toast.topicKey), { ...toast, toastIdentifier }]);
+    if (toast.isPersistent) return;
     window.setTimeout(() => setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toastIdentifier)), durationMilliseconds);
+  }, []);
+  const dismissToastsOfTopic = useCallback((topicKey: string): void => {
+    setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.topicKey !== topicKey));
   }, []);
 
   const notify = useCallback((message: string, isOk: boolean): void => {
@@ -183,7 +193,8 @@ export function App(): ReactElement {
 
   // Omnia controller out of "On" / back to "On" (only while "Controladores Omnia" is on): a toast per controller
   // (clicking it frames the corner), the sound and a browser notice. Many at once (the first poll, or a power
-  // cut in a zone) become one summary toast.
+  // cut in a zone) become one summary toast. Controllers matter most, so an alarm toast stays until "Descartar"
+  // is clicked; it also goes away by itself when that controller is back in "On".
   const handleControllerChanges = useCallback((changes: ControllerChange[]): void => {
     const currentSettings = settingsReference.current;
     const describe = ({ controller }: ControllerChange): string =>
@@ -191,14 +202,20 @@ export function App(): ReactElement {
     if (changes.length <= 4) {
       changes.forEach((change: ControllerChange) => {
         const { controller } = change;
+        const topicKey: string = `controller:${controller.identifier}`;
+        if (!controller.isAlarm) dismissToastsOfTopic(topicKey);
         showToast(
-          { text: describe(change), iconName: "traffic-light", color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a", eventIdentifier: null, coordinates: controller.coordinates },
-          controller.isAlarm ? 15000 : 9000,
+          {
+            text: describe(change), iconName: "traffic-light", color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a", eventIdentifier: null, coordinates: controller.coordinates,
+            isPersistent: controller.isAlarm, topicKey: controller.isAlarm ? topicKey : undefined,
+          },
+          9000,
         );
       });
     } else {
+      changes.filter((change: ControllerChange) => !change.controller.isAlarm).forEach((change: ControllerChange) => dismissToastsOfTopic(`controller:${change.controller.identifier}`));
       const alarmCount: number = changes.filter((change: ControllerChange) => change.controller.isAlarm).length;
-      showToast({ text: `${changes.length} controladores cambiaron de estado · ${alarmCount} fuera de On`, iconName: "traffic-light", color: "#db2424", eventIdentifier: null }, 15000);
+      showToast({ text: `${changes.length} controladores cambiaron de estado · ${alarmCount} fuera de On`, iconName: "traffic-light", color: "#db2424", eventIdentifier: null, isPersistent: alarmCount > 0 }, 15000);
     }
     if (currentSettings.playSound) playBeep();
     if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
@@ -208,7 +225,7 @@ export function App(): ReactElement {
         // Some browsers only allow notifications from a service worker: ignore.
       }
     }
-  }, [showToast]);
+  }, [showToast, dismissToastsOfTopic]);
   const controllerStatus = useControllerStatus(settings.watchControllers, handleControllerChanges);
 
   // New traffic-light reports from the intake sheet: a toast per report (clicking it frames the corner, when it
@@ -457,7 +474,11 @@ export function App(): ReactElement {
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [closeRightPanel]);
   const alarmedControllers: OmniaController[] = useMemo(
-    () => controllerStatus.controllers.filter((controller: OmniaController) => controller.isAlarm),
+    // Newest alarm first; the ones already alarmed when monitoring started (no known start) go last.
+    () =>
+      controllerStatus.controllers
+        .filter((controller: OmniaController) => controller.isAlarm)
+        .sort((first: OmniaController, second: OmniaController) => (second.alarmSince ?? 0) - (first.alarmSince ?? 0)),
     [controllerStatus.controllers],
   );
   const downSensors: AcyclicaSensor[] = useMemo(
@@ -489,37 +510,12 @@ export function App(): ReactElement {
       eventsByIdentifier.get(selection.identifier)?.kind === "accident";
     return !isAccident && selectionCoordinates ? [selectionCoordinates] : [];
   }, [selection, linesByIdentifier, alertsByIdentifier, eventsByIdentifier, selectionCoordinates]);
-  // With "Buses con cámara cerca" checked in the popup, opening an accident or stopped vehicle starts the
-  // camera-bus session (40 s, src/buses/useBusSession.ts) and shows on the map only the camera buses that are
-  // at the spot or heading toward it (src/buses/approachingBuses.ts; buses whose heading is not known yet wait
-  // for it). Closing the popup ends a session that this checkbox started, so the other camera buses never
-  // appear. Nothing is listed: the operator clicks a bus on the map to copy its name.
-  const isPrioritySelection: boolean = Boolean(
-    selection && (selection.kind === "event" || (selection.kind === "alert" && (alertsByIdentifier.get(selection.identifier)?.priorityKind || eventsByIdentifier.has(selection.identifier)))),
+  // "Publicar en X" adds "Personal policial en el lugar" when Waze has police next to the selected item. The whole
+  // feed is checked, before the area filter, so police reports count even where they are not drawn.
+  const hasPoliceNearSelection: boolean = useMemo(
+    () => isPoliceNearby(sharedState.wazeSnapshot?.alerts ?? [], selectionCoordinates),
+    [sharedState.wazeSnapshot, selectionCoordinates],
   );
-  const { setShowCameraBuses, setFocusedBusIdentifiers } = busSession;
-  const didAutoStartBusesReference = useRef<boolean>(false);
-  const isAutoLoadActive: boolean = isPrioritySelection && settings.autoLoadCameraBuses;
-  useEffect(() => {
-    if (!isAutoLoadActive) return;
-    if (!busSession.showCameraBuses) didAutoStartBusesReference.current = true;
-    setShowCameraBuses(true);
-    // Only the selected event matters here, not every bus refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAutoLoadActive, selection?.identifier, setShowCameraBuses]);
-  const focusedBusIdentifiers: Set<string> | null = useMemo(() => {
-    if (!isAutoLoadActive || !selectionCoordinates) return null;
-    const approaching = findApproachingCameraBuses(busSession.latestBuses, selectionCoordinates, { maximum: 40, includeUnknownHeading: false });
-    return new Set(approaching.map((suggestion) => suggestion.bus.identifier));
-  }, [isAutoLoadActive, selectionCoordinates, busSession.latestBuses]);
-  useEffect(() => {
-    setFocusedBusIdentifiers(focusedBusIdentifiers);
-    if (!focusedBusIdentifiers && didAutoStartBusesReference.current) {
-      didAutoStartBusesReference.current = false;
-      setShowCameraBuses(false);
-    }
-  }, [focusedBusIdentifiers, setFocusedBusIdentifiers, setShowCameraBuses]);
-  const changeAutoLoadCameraBuses = useCallback((isOn: boolean): void => updateSettings({ autoLoadCameraBuses: isOn }), [updateSettings]);
 
   const selectedNearbyWork: NearbyWork | null = useMemo(() => {
     if (!selectedPointsForWork.length || !viaPublica.works.length) return null;
@@ -562,21 +558,20 @@ export function App(): ReactElement {
           nearbyWork={selectedNearbyWork}
           onOpenWork={openWork}
           wazeFetchedAt={wazeSnapshot?.fetchedAt ?? null}
-          autoLoadBuses={settings.autoLoadCameraBuses}
-          onChangeAutoLoadBuses={changeAutoLoadCameraBuses}
+          hasPoliceNearby={hasPoliceNearSelection}
         />
       );
     }
-    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} nearbyWork={selectedNearbyWork} onOpenWork={openWork} />;
-    if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} />;
-    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} />;
+    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} nearbyWork={selectedNearbyWork} onOpenWork={openWork} hasPoliceNearby={hasPoliceNearSelection} />;
+    if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
+    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") return <ControllerPopup controller={controllersByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, settings.autoLoadCameraBuses, changeAutoLoadCameraBuses, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -594,6 +589,13 @@ export function App(): ReactElement {
     if (isChecked) setRightPanel("viaPublica");
     else closeRightPanel("viaPublica");
   }, [updateSettings, closeRightPanel]);
+
+  // The extension can only change with a page reload, so this is read once.
+  const [isConnectorOutdated] = useState<boolean>(() => connectorState() === "outdated");
+  const openConnectorSection = useCallback((): void => {
+    setIsSidebarOpen(true);
+    updateSettings({ collapsedSections: settingsReference.current.collapsedSections.filter((key: string) => key !== "connector") });
+  }, [updateSettings]);
 
   // Unread = active, followed events this browser has not seen in the drawer yet.
   const seenIdentifiers: Set<string> = useMemo(() => new Set(settings.seenEventIdentifiers), [settings.seenEventIdentifiers]);
@@ -740,6 +742,7 @@ export function App(): ReactElement {
         onSetViaPublicaLayer={setViaPublicaLayer}
         onToggleViaPublica={() => toggleRightPanel("viaPublica")}
         onClose={() => setIsSidebarOpen(false)}
+        omniaNeedsLogin={controllerStatus.errorMessage === OMNIA_LOGIN_MESSAGE}
         onNotify={notify}
       />
 
@@ -778,6 +781,17 @@ export function App(): ReactElement {
       />
 
       <div className="toast-stack" aria-live="polite">
+        {/* Stays until clicked: the installed CGM Conector is older than the package the site serves. Clicking opens
+            the sidebar's "CGM Conector" section, which has the download and the steps to replace it. */}
+        {isConnectorOutdated && (
+          <button className="toast update-toast" onClick={openConnectorSection}>
+            <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
+              <Icon name="download" size={15} strokeWidth={2} />
+            </span>
+            Nueva versión del CGM Conector ({LATEST_CONNECTOR_VERSION}): hay que descargarla de nuevo
+            <span className="update-toast-action">Ver cómo</span>
+          </button>
+        )}
         {/* Stays until clicked: a newer version was published (src/hooks/useAppUpdate.ts). */}
         {appUpdate.availableVersion && (
           <button className="toast update-toast" onClick={appUpdate.applyUpdate}>
@@ -788,22 +802,33 @@ export function App(): ReactElement {
             <span className="update-toast-action">Actualizar</span>
           </button>
         )}
-        {toasts.map((toast: Toast) => (
-          <button
-            key={toast.toastIdentifier}
-            className="toast"
-            onClick={() => {
-              setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toast.toastIdentifier));
-              if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
-              else if (toast.coordinates) setFocusRequest({ coordinates: toast.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
-            }}
-          >
-            <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
-              <Icon name={toast.iconName} size={15} strokeWidth={2} />
-            </span>
-            {toast.text}
-          </button>
-        ))}
+        {toasts.map((toast: Toast) => {
+          const removeToast = (): void => setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toast.toastIdentifier));
+          const openToast = (): void => {
+            if (!toast.isPersistent) removeToast();
+            if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
+            else if (toast.coordinates) setFocusRequest({ coordinates: toast.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
+          };
+          const content: ReactNode = (
+            <>
+              <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
+                <Icon name={toast.iconName} size={15} strokeWidth={2} />
+              </span>
+              {toast.text}
+            </>
+          );
+          // A persistent toast is two buttons side by side: the message (frames the place) and "Descartar".
+          return toast.isPersistent ? (
+            <div key={toast.toastIdentifier} className="toast is-persistent" role="alert">
+              <button className="toast-body" onClick={openToast}>{content}</button>
+              <button className="toast-dismiss" onClick={removeToast} title="Descartar este aviso">Descartar</button>
+            </div>
+          ) : (
+            <button key={toast.toastIdentifier} className="toast" onClick={openToast}>
+              {content}
+            </button>
+          );
+        })}
       </div>
       </div>
 

@@ -21,7 +21,7 @@ import {
 import { Icon } from "../icons";
 import { formatClockTime } from "../format";
 import { ToggleRow } from "./AlertsDrawer";
-import { CONNECTOR_DOWNLOAD_URL, connectorVersion } from "../connector/extensionConnector";
+import { connectorVersion } from "../connector/extensionConnector";
 
 interface ViaPublicaDrawerProps {
   isOpen: boolean;
@@ -132,25 +132,10 @@ export function ViaPublicaDrawer({ isOpen, settings, updateSettings, data, onOpe
             </button>
           </div>
 
-          {installedConnectorVersion ? (
+          {!installedConnectorVersion && settings.showViaPublica && (
             <div className="connector-line small muted">
-              <Icon name="check" size={14} /> CGM Conector {installedConnectorVersion} conectado
+              <Icon name="triangle-alert" size={14} /> Hace falta la extensión CGM Conector para leer la intranet. Se instala desde el panel izquierdo, sección "CGM Conector".
             </div>
-          ) : (
-            settings.showViaPublica && (
-              <div className="connector-box">
-                <strong>Falta la extensión CGM Conector</strong>
-                <p className="small">Es la que deja al mapa leer la intranet. Se instala una sola vez en Edge o Chrome:</p>
-                <ol className="connector-steps small">
-                  <li>Descargá el archivo y descomprimilo en una carpeta que no vayas a borrar.</li>
-                  <li>Abrí <b>edge://extensions</b> (o chrome://extensions) y activá <b>Modo de desarrollador</b>.</li>
-                  <li>Tocá <b>Cargar desempaquetada</b>, elegí la carpeta y recargá el mapa.</li>
-                </ol>
-                <a className="button primary with-brackets" href={CONNECTOR_DOWNLOAD_URL} download>
-                  Descargar CGM Conector <span className="arrow">→</span>
-                </a>
-              </div>
-            )
           )}
         </section>
 

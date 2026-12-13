@@ -112,10 +112,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     <aside className={`side-panel right ${props.isOpen ? "" : "is-hidden"}`} aria-label="Alertas" aria-hidden={!props.isOpen}>
       <header className="panel-header">
         <div className="grow">
-          <div className="eyebrow">Notificaciones compartidas · en vivo</div>
-          <h2 className="split-title">
-            Waze. <em>Semáforos y sensores.</em>
-          </h2>
+          <h2 className="split-title">Notificaciones</h2>
           <div className="online-strip" title={props.onlineUserNames.join(", ")}>
             <span className={`online-dot ${isOnline ? "" : "is-offline"}`} />
             {isOnline
