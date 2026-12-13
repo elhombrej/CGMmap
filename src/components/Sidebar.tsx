@@ -16,6 +16,7 @@ import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
 import { ConnectorSection } from "./ConnectorSection";
+import { isConnectorInstalled } from "../connector/extensionConnector";
 import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
 import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 
@@ -164,6 +165,8 @@ function UnplacedTrafficLights({ reports }: { reports: TrafficLightReport[] }): 
 export function Sidebar(props: SidebarProps): ReactElement {
   const { settings, updateSettings, busSession } = props;
   const sectionProps = { settings, updateSettings };
+  // Read once per render: the extension announces itself when the page loads.
+  const hasConnector: boolean = isConnectorInstalled();
   return (
     <aside className={`side-panel left ${props.isOpen ? "" : "is-hidden"}`} aria-label="Panel de capas" aria-hidden={!props.isOpen}>
       <header className="panel-header">
@@ -223,32 +226,38 @@ export function Sidebar(props: SidebarProps): ReactElement {
             onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
             {...sectionProps}
           />
-          <SwitchWithOptions
-            switchKey="controllers"
-            label="Controladores Omnia"
-            meta={props.controllerAlarmCount ? `${props.controllerAlarmCount} fuera de On` : ""}
-            isChecked={settings.watchControllers}
-            onChange={(isChecked) => updateSettings({ watchControllers: isChecked })}
-            {...sectionProps}
-          >
-            <p className="small muted switch-note">
-              Prendido: muestra también los controladores en On (verde). Los que no están en On se muestran y avisan siempre. Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
-              <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
-            </p>
-          </SwitchWithOptions>
-          <SwitchWithOptions
-            switchKey="omniaCameras"
-            label="Cámaras Omnia"
-            meta={settings.showOmniaCameras && props.omniaCameraDownCount ? `${props.omniaCameraDownCount} caída${props.omniaCameraDownCount === 1 ? "" : "s"}` : ""}
-            isChecked={settings.showOmniaCameras}
-            onChange={(isChecked) => updateSettings({ showOmniaCameras: isChecked })}
-            {...sectionProps}
-          >
-            <p className="small muted switch-note">
-              Prendido: muestra en el mapa las cámaras que Omnia da caídas. Apagado: no se muestran. Con el switch prendido o apagado, avisa cuando una cámara se cae o vuelve (no suma a Recientes).
-            </p>
-          </SwitchWithOptions>
-          {settings.showOmniaCameras && props.omniaCameraError && <div className="status-line is-error">Cámaras Omnia: {props.omniaCameraError}</div>}
+          {/* Omnia is read only through the CGM Conector extension: without it these switches could never work, so
+              they are not shown at all (the "CGM Conector" section below offers the download). */}
+          {hasConnector && (
+            <>
+              <SwitchWithOptions
+                switchKey="controllers"
+                label="Controladores Omnia"
+                meta={props.controllerAlarmCount ? `${props.controllerAlarmCount} fuera de On` : ""}
+                isChecked={settings.watchControllers}
+                onChange={(isChecked) => updateSettings({ watchControllers: isChecked })}
+                {...sectionProps}
+              >
+                <p className="small muted switch-note">
+                  Prendido: muestra también los controladores en On (verde). Los que no están en On se muestran y avisan siempre. Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
+                  <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
+                </p>
+              </SwitchWithOptions>
+              <SwitchWithOptions
+                switchKey="omniaCameras"
+                label="Cámaras Omnia"
+                meta={settings.showOmniaCameras && props.omniaCameraDownCount ? `${props.omniaCameraDownCount} caída${props.omniaCameraDownCount === 1 ? "" : "s"}` : ""}
+                isChecked={settings.showOmniaCameras}
+                onChange={(isChecked) => updateSettings({ showOmniaCameras: isChecked })}
+                {...sectionProps}
+              >
+                <p className="small muted switch-note">
+                  Prendido: muestra en el mapa las cámaras que Omnia da caídas. Apagado: no se muestran. Con el switch prendido o apagado, avisa cuando una cámara se cae o vuelve (no suma a Recientes).
+                </p>
+              </SwitchWithOptions>
+              {settings.showOmniaCameras && props.omniaCameraError && <div className="status-line is-error">Cámaras Omnia: {props.omniaCameraError}</div>}
+            </>
+          )}
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           {/* Load details only matter when something fails, so only failures are shown. */}
           {props.wazeStatus.isError && <div className="status-line is-error">Waze: {props.wazeStatus.message}</div>}

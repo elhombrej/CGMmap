@@ -1,9 +1,9 @@
 // Right drawer: every notification of the map in one place, shared by all operators. The chips at the top
-// pick the source (Todo / Waze / Semáforos / Sensores / Omnia). "Todo" starts with "Recientes", this operator's
-// own inbox: every current notification of every source (Waze events, open traffic-light reports, down sensors,
+// pick the tab: "Recientes" (a tab of its own), then "Todo" and one per source (Waze / Semáforos / Sensores / Omnia).
+// "Recientes" is this operator's own inbox: every current notification of every source (Waze events, open traffic-light reports, down sensors,
 // controllers out of On), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
-// is personal, kept in this browser only (src/hooks/useClearedRecents.ts), and changes nothing for others. Then
-// comes one folding section per source (all open at first). The row
+// is personal, kept in this browser only (src/hooks/useClearedRecents.ts), and changes nothing for others. "Todo"
+// holds one folding section per source (all open at first), with the same filters as each source's own tab. The row
 // of whatever was opened last is highlighted. Traffic-light rows carry tags for the other sources of the same
 // problem (sheet, Omnia, Waze; src/trafficLights/incidentSources.ts).
 //
@@ -36,7 +36,7 @@ import { trafficLightGroupIdentifier } from "../trafficLights/useTrafficLightRep
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { recentKeys, type ClearedRecentsState } from "../hooks/useClearedRecents";
 
-type NotificationSource = "all" | "waze" | "trafficLights" | "sensors" | "controllers";
+type NotificationSource = "recent" | "all" | "waze" | "trafficLights" | "sensors" | "controllers";
 type ReviewFilter = "all" | "pending" | "confirmed" | "not_found";
 
 interface AlertsDrawerProps {
@@ -85,7 +85,7 @@ const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string; color: string 
 ];
 
 export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
-  const [chosenSource, setSource] = useState<NotificationSource>("all");
+  const [chosenSource, setSource] = useState<NotificationSource>("recent");
   // The "Omnia" tab disappears when its monitoring is switched off; fall back to "Todo" then.
   const source: NotificationSource = chosenSource === "controllers" && !props.alarmedControllers ? "all" : chosenSource;
   // Opens on "Pendientes": what still needs someone to look at it on the cameras.
@@ -114,9 +114,11 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   // Traffic-light notices arrive even with the map layer off, so they are always counted and listed here.
   const trafficLightCount: number = props.trafficLightReports.length;
   const controllerCount: number = props.alarmedControllers?.length ?? 0;
-  // "Todo" counts what is left in this operator's "Recientes" inbox (filled in below, once it is built).
+  // "Recientes" counts what is left in this operator's inbox (filled in below, once it is built); "Todo" adds up
+  // what each source's tab counts.
   const sourceOptions: Array<{ value: NotificationSource; label: string; count: number }> = [
-    { value: "all", label: "Todo", count: 0 },
+    { value: "recent", label: "Recientes", count: 0 },
+    { value: "all", label: "Todo", count: countsByFilter.pending + trafficLightCount + props.downSensors.length + controllerCount },
     { value: "waze", label: "Waze", count: countsByFilter.pending },
     { value: "trafficLights", label: "Semáforos", count: trafficLightCount },
     { value: "sensors", label: "Sensores", count: props.downSensors.length },
@@ -220,8 +222,8 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
           </div>
         </section>
 
-        {source === "all" && (
-          <DrawerSection sectionKey="recent" title="Recientes" count={recentItems.length} {...sectionProps}>
+        {source === "recent" && (
+          <DrawerSection sectionKey="recent" title="Recientes" count={recentItems.length} {...sectionProps} isFoldable={false}>
             <div className="recent-tools">
               <span className="small muted grow">Tu bandeja, solo en este navegador. Marcá cada aviso como listo hasta dejarla vacía.</span>
               {recentItems.length > 1 && (
