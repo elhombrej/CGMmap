@@ -304,10 +304,10 @@ export function App(): ReactElement {
   const areaFilter: WazeAreaFilter = useMemo(
     () =>
       createWazeAreaFilter(
-        { wazeArea: settings.wazeArea, wazeCameraRadiusMeters: settings.wazeCameraRadiusMeters, hideWazeRoutes: settings.hideWazeRoutes, staleAfterHours: settings.staleAfterHours },
+        { wazeArea: settings.wazeArea, hideWazeRoutes: settings.hideWazeRoutes },
         cameras.map((camera: CameraFeature) => camera.coordinates),
       ),
-    [settings.wazeArea, settings.wazeCameraRadiusMeters, settings.hideWazeRoutes, settings.staleAfterHours, cameras],
+    [settings.wazeArea, settings.hideWazeRoutes, cameras],
   );
   areaFilterReference.current = areaFilter;
 

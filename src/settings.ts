@@ -24,7 +24,6 @@ export interface UserSettings {
   viaPublicaKind: string;
   // Which Waze reports count (src/waze/wazeArea.ts), set in the sidebar's "Waze" section.
   wazeArea: WazeAreaPreset;
-  wazeCameraRadiusMeters: number;
   hideWazeRoutes: boolean;
   // Kinds of Waze report not drawn on the map ("Qué mostrar", src/waze/wazeKinds.ts). Baches by default.
   wazeHiddenKinds: string[];
@@ -34,8 +33,6 @@ export interface UserSettings {
   collapsedDrawerSections: string[];
   // Switch rows of the sidebar whose options are open (by switch key, see SwitchWithOptions in Sidebar.tsx).
   openSwitchOptions: string[];
-  // Accidents and stopped vehicles older than this stop counting as live (0 = never).
-  staleAfterHours: number;
   // "Sensores Acyclica" layer: every sensor while on; down sensors are shown and announced either way.
   showSensors: boolean;
   // "Semáforos" map layer. On by default. Its notifications (src/trafficLights/useTrafficLightReports.ts) arrive either way.
@@ -79,13 +76,11 @@ const DEFAULT_SETTINGS: UserSettings = {
   viaPublicaStates: ["ENCURSO"],
   viaPublicaKind: "TODOS_SINENTARIMADO",
   wazeArea: "cameras",
-  wazeCameraRadiusMeters: 800,
   hideWazeRoutes: true,
   wazeHiddenKinds: DEFAULT_HIDDEN_WAZE_KINDS,
   combineSimilarReports: true,
   collapsedDrawerSections: [],
   openSwitchOptions: [],
-  staleAfterHours: 12,
   showSensors: false,
   showTrafficLights: true,
   watchControllers: false,

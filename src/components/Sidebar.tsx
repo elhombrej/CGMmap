@@ -55,10 +55,6 @@ interface SidebarProps {
   onNotify: (message: string, isSuccess: boolean) => void;
 }
 
-// Radius choices for the "Cerca de las cámaras" preset.
-const CAMERA_RADIUS_OPTIONS: number[] = [300, 500, 800, 1200, 2000];
-// Hours after which an accident or stopped vehicle stops counting as live (0 = never).
-const STALE_HOURS_OPTIONS: number[] = [3, 6, 12, 24, 0];
 
 interface FoldingSectionProps {
   sectionKey: string;
@@ -339,26 +335,10 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
           <option key={preset.value} value={preset.value}>{preset.label}</option>
         ))}
       </select>
-      {settings.wazeArea === "cameras" && (
-        <>
-          <label className="field-label" htmlFor="waze-radius-select" style={{ marginTop: 12 }}>Distancia a la cámara más cercana</label>
-          <select id="waze-radius-select" className="select-input" value={settings.wazeCameraRadiusMeters} onChange={(changeEvent) => updateSettings({ wazeCameraRadiusMeters: Number(changeEvent.target.value) })}>
-            {CAMERA_RADIUS_OPTIONS.map((meters: number) => (
-              <option key={meters} value={meters}>{meters < 1000 ? `${meters} m` : `${meters / 1000} km`}</option>
-            ))}
-          </select>
-        </>
-      )}
       <div style={{ marginTop: 8 }}>
         <ToggleRow label="Ocultar rutas nacionales" isChecked={settings.hideWazeRoutes} onChange={(isChecked) => updateSettings({ hideWazeRoutes: isChecked })} />
       </div>
-      <label className="field-label" htmlFor="waze-stale-select" style={{ marginTop: 4 }}>Accidentes y detenidos dejan de avisar después de</label>
-      <select id="waze-stale-select" className="select-input" value={settings.staleAfterHours} onChange={(changeEvent) => updateSettings({ staleAfterHours: Number(changeEvent.target.value) })}>
-        {STALE_HOURS_OPTIONS.map((hours: number) => (
-          <option key={hours} value={hours}>{hours ? `${hours} horas` : "Nunca"}</option>
-        ))}
-      </select>
-      <p className="small muted" style={{ margin: "8px 0 0" }}>Waze a veces mantiene un reporte por días (por ejemplo una obra marcada como vehículo detenido). Pasado ese tiempo queda en el mapa como reporte común, sin parpadear ni avisar.</p>
+      <p className="small muted" style={{ margin: "8px 0 0" }}>Accidentes y vehículos detenidos dejan de avisar después de 12 horas: Waze a veces mantiene un reporte por días. Pasado ese tiempo quedan en el mapa como reporte común, sin parpadear ni avisar.</p>
     </>
   );
 }
