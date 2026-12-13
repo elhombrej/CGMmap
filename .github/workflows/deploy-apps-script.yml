@@ -1,9 +1,15 @@
-# Publishes the Google Apps Script backend (apps-script/) with clasp on every push to main that changes it,
-# so backend changes can ship from any device, without the Mac.
+# Publishes the Google Apps Script backend (apps-script/) with clasp on every push to main or dev that
+# changes it, so backend changes can ship from any device, without the Mac.
 #
-# Steps, matching the manual routine: push the files, create a numbered version, then point the live
-# deployment at that version. Updating the existing deployment keeps its /exec URL, so src/api.ts,
-# server/index.ts and public/legacy/index.html never need to change.
+# Each branch has its own deployment of the same script, matching the two Pages sites built by
+# deploy-pages.yml: main updates the live deployment the operators' site uses (src/api.ts), and dev updates
+# the test deployment the dev site at /CGMmap/dev/ uses (DEV_APPS_SCRIPT_URL in deploy-pages.yml). A backend
+# change can therefore be tried on the dev site before it reaches the operators.
+#
+# Steps, matching the manual routine: push the files, create a numbered version, then point the branch's
+# deployment at that version. Versions are fixed snapshots, so moving the test deployment never changes
+# what the live one runs. Updating an existing deployment keeps its /exec URL, so src/api.ts,
+# server/index.ts, public/legacy/index.html and deploy-pages.yml never need to change.
 #
 # Needs one repository secret, CLASPRC_JSON: the full contents of ~/.clasprc.json from a machine where
 # `clasp login` was run with the Google account that owns the script. Without it the job stops at the first
@@ -12,7 +18,7 @@ name: Deploy Apps Script
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "apps-script/**"
       - ".github/workflows/deploy-apps-script.yml"
@@ -27,8 +33,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The live web app deployment used by the map (same id as in src/api.ts).
+  # The live web app deployment used by the operators' map (same id as in src/api.ts).
   LIVE_DEPLOYMENT_ID: AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5
+  # The test deployment used by the dev site (same id as DEV_APPS_SCRIPT_URL in deploy-pages.yml).
+  TEST_DEPLOYMENT_ID: AKfycbwcYHrb1q3AXQrDOQFvho5l4aVzfEGjl-PMQBQxK-1cF_PE_thtFQCfMB8n4pnYZfSm
+  # Only main reaches the live deployment; dev, and a manual run from any other branch, go to the test one.
+  TARGET_DEPLOYMENT_ID: ${{ github.ref_name == 'main' && 'AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5' || 'AKfycbwcYHrb1q3AXQrDOQFvho5l4aVzfEGjl-PMQBQxK-1cF_PE_thtFQCfMB8n4pnYZfSm' }}
   CLASP_VERSION: 3.4.1
 
 jobs:
@@ -77,17 +87,17 @@ jobs:
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "description=$description" >> "$GITHUB_OUTPUT"
 
-      - name: Update live deployment
+      - name: Update the branch's deployment
         env:
           VERSION_NUMBER: ${{ steps.version.outputs.number }}
           VERSION_DESCRIPTION: ${{ steps.version.outputs.description }}
-        run: clasp update-deployment "$LIVE_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
+        run: clasp update-deployment "$TARGET_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
 
-      - name: Check the live web app answers
+      - name: Check the web app answers
         run: |
-          response="$(curl --silent --location --max-time 60 "https://script.google.com/macros/s/${LIVE_DEPLOYMENT_ID}/exec?src=storage")"
+          response="$(curl --silent --location --max-time 60 "https://script.google.com/macros/s/${TARGET_DEPLOYMENT_ID}/exec?src=storage")"
           echo "$response" | cut -c1-200
-          echo "$response" | grep -q '"totalBytes"' || { echo "::error::The live web app did not answer ?src=storage as expected."; exit 1; }
+          echo "$response" | grep -q '"totalBytes"' || { echo "::error::The web app did not answer ?src=storage as expected."; exit 1; }
 
       - name: Remove clasp login
         if: always()
