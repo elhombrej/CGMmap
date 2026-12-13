@@ -245,7 +245,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
             {...sectionProps}
           >
             <p className="small muted switch-note">
-              Prendido: muestra en el mapa las cámaras que Omnia da caídas. No avisa ni suma a Recientes. Apagado: no se muestran.
+              Prendido: muestra en el mapa las cámaras que Omnia da caídas. Apagado: no se muestran. Con el switch prendido o apagado, avisa cuando una cámara se cae o vuelve (no suma a Recientes).
             </p>
           </SwitchWithOptions>
           {settings.showOmniaCameras && props.omniaCameraError && <div className="status-line is-error">Cámaras Omnia: {props.omniaCameraError}</div>}

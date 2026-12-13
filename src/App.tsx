@@ -39,7 +39,8 @@ import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
-import { camerasNear, useOmniaCameras, type OmniaCamera } from "./omniaCameras/useOmniaCameras";
+import { camerasNear, useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
+import { OMNIA_CAMERA_DOWN_COLOR } from "./map/mapLayers";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor } from "./map/mapLayers";
@@ -259,9 +260,32 @@ export function App(): ReactElement {
   // Omnia is always read (through the CGM Conector): controllers out of "On" show and announce whatever the
   // "Controladores Omnia" switch says; the switch only adds the ones in "On".
   const controllerStatus = useControllerStatus(true, handleControllerChanges);
-  // Omnia cameras (src/omniaCameras/useOmniaCameras.ts): never announced. The map draws the down ones only with
-  // the "Cámaras Omnia" switch on; the controller popup always says if the corner's camera is down too.
-  const omniaCameraStatus = useOmniaCameras();
+  // Omnia camera down / back (always, with or without the "Cámaras Omnia" switch): a toast per camera (clicking
+  // it frames the camera), the sound and a browser notice; many at once (the first read) become one summary. Unlike
+  // controllers, camera toasts close by themselves and add nothing to Recientes. The map draws the down cameras only
+  // with the switch on; the controller popup always says if the corner's camera is down too.
+  const handleOmniaCameraChanges = useCallback((changes: OmniaCameraChange[]): void => {
+    const currentSettings = settingsReference.current;
+    const describe = ({ camera, hasGoneDown }: OmniaCameraChange): string =>
+      `${camera.name} ${hasGoneDown ? "caída" : "de nuevo en línea"}${camera.description ? ` · ${camera.description}` : ""}`;
+    if (changes.length <= 4) {
+      changes.forEach((change: OmniaCameraChange) =>
+        showToast({ text: describe(change), iconName: change.hasGoneDown ? "video-off" : "cctv", color: change.hasGoneDown ? OMNIA_CAMERA_DOWN_COLOR : "#16a34a", eventIdentifier: null, coordinates: change.camera.coordinates }, 9000),
+      );
+    } else {
+      const downCount: number = changes.filter((change: OmniaCameraChange) => change.hasGoneDown).length;
+      showToast({ text: `${changes.length} cámaras de Omnia cambiaron de estado · ${downCount} caídas`, iconName: "video-off", color: OMNIA_CAMERA_DOWN_COLOR, eventIdentifier: null }, 12000);
+    }
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
+      try {
+        new Notification(changes.length === 1 ? describe(changes[0]) : `${changes.length} cámaras de Omnia cambiaron de estado`, { body: "Mapa CGM · Omnia" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+  const omniaCameraStatus = useOmniaCameras(handleOmniaCameraChanges);
 
   // This operator's "Recientes" inbox (src/hooks/useClearedRecents.ts). A controller back in "On" is forgotten
   // there, so its next failure shows again even with the same status.

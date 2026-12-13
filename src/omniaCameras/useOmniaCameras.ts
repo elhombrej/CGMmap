@@ -3,7 +3,7 @@
 // Recientes rows. MapView draws only the down ones, and only while the "Cámaras Omnia" switch is on;
 // ControllerPopup says whether the camera at the same corner as a failing controller is down too.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LatitudeLongitude } from "../../shared/types";
 import { connectorFetchText, isConnectorInstalled } from "../connector/extensionConnector";
 import { mercatorToLatitudeLongitude } from "../controllers/useControllerStatus";
@@ -94,11 +94,22 @@ export function camerasNear(cameras: OmniaCamera[], coordinates: LatitudeLongitu
 
 // Polls Omnia's camera layer whenever the CGM Conector is there. Failures are kept quiet (the controllers
 // already report a missing session or extension); they only show next to the "Cámaras Omnia" switch.
-export function useOmniaCameras(): OmniaCameraStatus {
+// One camera that went down, or came back, since the previous read. On the first read, every camera already down
+// counts as a change (hasGoneDown true), so the operator hears about them once.
+export interface OmniaCameraChange {
+  camera: OmniaCamera;
+  hasGoneDown: boolean;
+}
+
+export function useOmniaCameras(onChange?: (changes: OmniaCameraChange[]) => void): OmniaCameraStatus {
   const [status, setStatus] = useState<OmniaCameraStatus>({ cameras: [], downCount: 0, errorMessage: "", loadedAt: null });
+  const onChangeReference = useRef(onChange);
+  onChangeReference.current = onChange;
 
   useEffect(() => {
     let isCancelled: boolean = false;
+    // Which cameras were down at the previous read; null until the first read succeeds.
+    let previouslyDown: Set<string> | null = null;
     const poll = async (): Promise<void> => {
       if (!isConnectorInstalled()) {
         setStatus((previous: OmniaCameraStatus) => ({ ...previous, errorMessage: "falta la extensión CGM Conector" }));
@@ -107,6 +118,11 @@ export function useOmniaCameras(): OmniaCameraStatus {
       try {
         const cameras: OmniaCamera[] = parseOmniaCameras(await connectorFetchText(OMNIA_CAMERAS_URL));
         if (isCancelled) return;
+        const changes: OmniaCameraChange[] = cameras
+          .filter((camera: OmniaCamera) => (previouslyDown ? camera.isDown !== previouslyDown.has(camera.identifier) : camera.isDown))
+          .map((camera: OmniaCamera) => ({ camera, hasGoneDown: camera.isDown }));
+        previouslyDown = new Set(cameras.filter((camera: OmniaCamera) => camera.isDown).map((camera: OmniaCamera) => camera.identifier));
+        if (changes.length > 0) onChangeReference.current?.(changes);
         setStatus({ cameras, downCount: cameras.filter((camera: OmniaCamera) => camera.isDown).length, errorMessage: "", loadedAt: Date.now() });
       } catch (error) {
         if (isCancelled) return;
