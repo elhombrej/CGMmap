@@ -160,20 +160,21 @@ export function controllerStatusColor(status: string): string {
   return "#c026d3";
 }
 
-// Builds a controller alarm pin: an octagon (the only one on the map) with the traffic-light icon and a
-// blinking ring. MapView draws one per controller that is not "On", above everything but the search pin.
-export function createControllerMarker(coordinates: L.LatLngExpression, status: string): L.Marker {
-  const size: number = 28;
+// Builds a controller pin: an octagon (the only one on the map) with the traffic-light icon. A controller out of
+// "On" is big, coloured by its failure and blinks, above everything but the search pin; one in "On" (drawn only
+// with the "Controladores Omnia" switch on) is a small steady green octagon under the reports.
+export function createControllerMarker(coordinates: L.LatLngExpression, status: string, isAlarm: boolean = true): L.Marker {
+  const size: number = isAlarm ? 28 : 18;
   const boxSize: number = size + 18;
   return L.marker(coordinates, {
-    zIndexOffset: 4500,
+    zIndexOffset: isAlarm ? 4500 : 500,
     keyboard: true,
     icon: L.divIcon({
       className: "",
       iconSize: [boxSize, boxSize],
       iconAnchor: [boxSize / 2, boxSize / 2],
       html:
-        `<div class="controller-pin" style="--pin-color:${controllerStatusColor(status)};--controller-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
+        `<div class="controller-pin${isAlarm ? "" : " is-on"}" style="--pin-color:${isAlarm ? controllerStatusColor(status) : "#16a34a"};--controller-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
         `<span class="controller-octagon"></span><span class="controller-icon">${iconSvgMarkup("traffic-light", Math.round(size * 0.55), 2.2)}</span></div>`,
     }),
   });

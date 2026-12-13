@@ -57,7 +57,7 @@ interface AlertsDrawerProps {
   // Sensors without data right now (the ignored ones are left out).
   downSensors: AcyclicaSensor[];
   onOpenSensor: (sensor: AcyclicaSensor) => void;
-  // Omnia controllers not "On" right now; null while "Controladores Omnia" is off (the tab is hidden then).
+  // Omnia controllers not "On" right now; null until Omnia was read once (the tab is hidden then).
   alarmedControllers: OmniaController[] | null;
   onOpenController: (controller: OmniaController) => void;
   // The other sources of a traffic-light problem at a point (src/trafficLights/incidentSources.ts), for the row tags.

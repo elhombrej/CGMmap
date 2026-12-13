@@ -199,7 +199,7 @@ export function App(): ReactElement {
   }, [showToast]);
   const sensorStatus = useSensorStatus(handleSensorChanges);
 
-  // Omnia controller out of "On" / back to "On" (only while "Controladores Omnia" is on): a toast per controller
+  // Omnia controller out of "On" / back to "On" (always, with or without the "Controladores Omnia" switch): a toast per controller
   // (clicking it frames the corner), the sound and a browser notice. Many at once (the first poll, or a power
   // cut in a zone) become one summary toast. Controllers matter most, so an alarm toast stays until "Descartar"
   // is clicked; it also goes away by itself when that controller is back in "On".
@@ -234,7 +234,9 @@ export function App(): ReactElement {
       }
     }
   }, [showToast, dismissToastsOfTopic]);
-  const controllerStatus = useControllerStatus(settings.watchControllers, handleControllerChanges);
+  // Omnia is always read (through the CGM Conector): controllers out of "On" show and announce whatever the
+  // "Controladores Omnia" switch says; the switch only adds the ones in "On".
+  const controllerStatus = useControllerStatus(true, handleControllerChanges);
 
   // New traffic-light reports from the intake sheet: a toast per report (clicking it frames the corner, when it
   // could be placed), the sound and a browser notice, like a new event. Only while the "Semáforos" switch is on.
@@ -776,6 +778,7 @@ export function App(): ReactElement {
         sensors={sensorStatus.sensors}
         showSensors={settings.showSensors}
         controllers={controllerStatus.controllers}
+        showAllControllers={settings.watchControllers}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}
@@ -851,7 +854,7 @@ export function App(): ReactElement {
         onMarkTrafficLights={markTrafficLights}
         downSensors={downSensors}
         onOpenSensor={openSensor}
-        alarmedControllers={settings.watchControllers ? alarmedControllers : null}
+        alarmedControllers={controllerStatus.loadedAt ? alarmedControllers : null}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
         lastOpened={lastOpenedSelection}

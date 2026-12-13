@@ -783,3 +783,6 @@ button.source-line:hover { border-color: var(--adg-fg); }
 .map-pin.is-priority::after { z-index: 1; }
 /* The connector download button wraps inside its box instead of running past the panel edge. */
 .connector-box .button { align-self: stretch; justify-content: center; max-width: 100%; box-sizing: border-box; white-space: normal; text-align: center; }
+
+/* A controller in "On" (shown with the "Controladores Omnia" switch): small, green, no blinking ring. */
+.controller-pin.is-on::after { display: none; }

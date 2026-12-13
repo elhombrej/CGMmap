@@ -62,8 +62,10 @@ interface MapViewProps {
   // Acyclica sensors (useSensorStatus). Down sensors are drawn even when `showSensors` is off.
   sensors: AcyclicaSensor[];
   showSensors: boolean;
-  // Omnia controllers (useControllerStatus); only the ones in alarm are drawn. Empty while monitoring is off.
+  // Omnia controllers (useControllerStatus). The ones out of "On" are always drawn; the ones in "On" only with
+  // `showAllControllers` (the "Controladores Omnia" switch).
   controllers: OmniaController[];
+  showAllControllers: boolean;
   // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
   trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
@@ -285,14 +287,14 @@ export function MapView(props: MapViewProps): ReactElement {
     const layerGroup: L.LayerGroup = controllerGroupReference.current;
     layerGroup.clearLayers();
     props.controllers.forEach((controller: OmniaController) => {
-      if (!controller.isAlarm) return;
-      const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status);
+      if (!controller.isAlarm && !props.showAllControllers) return;
+      const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status, controller.isAlarm);
       const subtext: string = [controller.status, controller.alarmSince ? `desde ${formatTimeAgo(controller.alarmSince)}` : ""].filter(Boolean).join(" · ");
       marker.bindTooltip(tooltipMarkup(`Controlador ${controller.shortNumber} · ${controller.intersection}`, subtext), { direction: "top", offset: [0, -18], className: "rich-tooltip" });
       marker.on("click", () => onSelectReference.current({ kind: "controller", identifier: controller.identifier }));
       layerGroup.addLayer(marker);
     });
-  }, [props.controllers]);
+  }, [props.controllers, props.showAllControllers]);
 
   // Traffic-light reports (createTrafficLightMarker in mapLayers.ts): one pin per corner, coloured by the state
   // of its newest report. Hovering shows what was reported; clicking opens TrafficLightPopup (kind "trafficLight").

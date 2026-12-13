@@ -214,13 +214,13 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <SwitchWithOptions
             switchKey="controllers"
             label="Controladores Omnia"
-            meta={settings.watchControllers && props.controllerAlarmCount ? `${props.controllerAlarmCount} fuera de On` : ""}
+            meta={props.controllerAlarmCount ? `${props.controllerAlarmCount} fuera de On` : ""}
             isChecked={settings.watchControllers}
             onChange={(isChecked) => updateSettings({ watchControllers: isChecked })}
             {...sectionProps}
           >
             <p className="small muted switch-note">
-              Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
+              Prendido: muestra también los controladores en On (verde). Los que no están en On se muestran y avisan siempre. Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
               <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
             </p>
           </SwitchWithOptions>
@@ -230,7 +230,9 @@ export function Sidebar(props: SidebarProps): ReactElement {
           {props.cameraStatus.isError && <div className="status-line is-error">Cámaras: {props.cameraStatus.message}</div>}
           {props.sensorStatus.isError && <div className="status-line is-error">Sensores: {props.sensorStatus.message}</div>}
           {props.trafficLightStatus.isError && <div className="status-line is-error">Semáforos: {props.trafficLightStatus.message}</div>}
-          {settings.watchControllers && props.controllerStatus.isError && (
+          {/* Without the extension the error only shows with the switch on; any other Omnia error (no session…)
+              always shows, because alarms are read even with the switch off. */}
+          {props.controllerStatus.isError && (settings.watchControllers || !/falta la extensión/.test(props.controllerStatus.message)) && (
             <div className="status-line is-error">
               Omnia: {props.controllerStatus.message}
               {props.omniaNeedsLogin && (
