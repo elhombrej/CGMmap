@@ -12,6 +12,44 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;1,300&display=swap">
   <script>
+    // Recovery from a stale page. GitHub Pages lets the browser keep index.html for 10 minutes, and each deploy
+    // replaces the build's files (their names change), so a tab or reload right after a deploy can ask for files that
+    // no longer exist: without the stylesheet the page shows unstyled, without the script it stays blank. When one
+    // of the app's own files fails to load, or the styles or the app are still missing shortly after the page loaded,
+    // the page reloads once under a fresh address (?v=…, removed again by src/hooks/useAppUpdate.ts), which skips the
+    // browser's copy. At most one such reload per minute, so a real outage never loops.
+    (function () {
+      var RECOVERY_STORAGE_KEY = "cgm-map-recovery-at";
+      function recover() {
+        try {
+          var lastAttempt = Number(sessionStorage.getItem(RECOVERY_STORAGE_KEY) || 0);
+          if (Date.now() - lastAttempt < 60000) return;
+          sessionStorage.setItem(RECOVERY_STORAGE_KEY, String(Date.now()));
+        } catch (error) {
+          // Storage blocked: still try once.
+        }
+        var address = new URL(window.location.href);
+        address.searchParams.set("v", String(Date.now()));
+        window.location.replace(address.toString());
+      }
+      function isAppFile(element) {
+        var source = element && (element.tagName === "LINK" ? element.href : element.tagName === "SCRIPT" ? element.src : "");
+        return Boolean(source) && source.indexOf("/assets/") !== -1;
+      }
+      window.addEventListener("error", function (errorEvent) {
+        if (isAppFile(errorEvent.target)) recover();
+      }, true);
+      window.addEventListener("load", function () {
+        window.setTimeout(function () {
+          var hasStyles = getComputedStyle(document.documentElement).getPropertyValue("--cgm-styles-loaded").trim() !== "";
+          var root = document.getElementById("root");
+          var hasApp = Boolean(root && root.childElementCount > 0);
+          if (!hasStyles || !hasApp) recover();
+        }, 4000);
+      });
+    })();
+  </script>
+  <script>
     // Apply the saved theme before React loads so a dark-mode user never sees a white flash. Light is the default.
     try {
       var savedSettings = JSON.parse(localStorage.getItem("cgm-map-settings-v2") || "{}");

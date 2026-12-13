@@ -4,6 +4,8 @@
    accident = red, stopped vehicle = orange, confirmed = green, not findable = red outline. */
 
 :root {
+  /* Read by the recovery script in index.html: present only when this stylesheet loaded. */
+  --cgm-styles-loaded: 1;
   --adg-bg: #ffffff;
   --adg-fg: #121212;
   --adg-card: #ffffff;
