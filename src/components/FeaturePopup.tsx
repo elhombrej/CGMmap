@@ -714,24 +714,62 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
 // Conector up to date, the map first asks which of the two addresses answers and opens that one; if none does,
 // the window closes and the popup says the controller's web service is down. Without it (or with an older
 // one), the usual address opens directly and a link offers the other one.
+// Results of the background web check, per controller, so reopening the popup does not ask again at once.
+const WEB_CHECK_CACHE_MILLISECONDS: number = 2 * 60 * 1000;
+const webCheckCache: Map<string, { address: string | null; checkedAt: number }> = new Map();
+
 function ControllerWebButton({ controller }: { controller: OmniaController }): ReactElement {
-  const [state, setState] = useState<"idle" | "checking" | "down">("idle");
+  // "checking": the background check or a search is running; "available"/"down": what the last check found.
+  const [state, setState] = useState<"idle" | "checking" | "available" | "down">("idle");
+  const [workingAddress, setWorkingAddress] = useState<string | null>(null);
   const [primaryAddress, cgiAddress] = controllerWebAddresses(controller.identifier);
   const canCheck: boolean = connectorState() === "current";
+
+  // A controller out of "On": as soon as its popup opens, the map asks both addresses in the background and says
+  // whether the controller's web answers, before anyone clicks "Abrir web".
+  useEffect(() => {
+    if (!canCheck || !controller.isAlarm) return;
+    const cached = webCheckCache.get(controller.identifier);
+    if (cached && Date.now() - cached.checkedAt < WEB_CHECK_CACHE_MILLISECONDS) {
+      setWorkingAddress(cached.address);
+      setState(cached.address ? "available" : "down");
+      return;
+    }
+    let isCancelled: boolean = false;
+    setState("checking");
+    void findWorkingControllerWeb(controller.identifier).then((address: string | null) => {
+      webCheckCache.set(controller.identifier, { address, checkedAt: Date.now() });
+      if (isCancelled) return;
+      setWorkingAddress(address);
+      setState(address ? "available" : "down");
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [canCheck, controller.identifier, controller.isAlarm]);
+
   const open = async (): Promise<void> => {
     if (!canCheck) {
       window.open(primaryAddress, "_blank", "noopener");
       return;
     }
-    // The window opens right away (still inside the click, so the browser allows it) with a "Buscando…" page in
-    // the map's look (controllerWebWindow.ts) that shows each address being tried, then goes to the one that answers.
+    // Already known to answer: straight there.
+    if (state === "available" && workingAddress) {
+      window.open(workingAddress, "_blank", "noopener");
+      return;
+    }
+    // Otherwise the window opens right away (still inside the click, so the browser allows it) with a "Buscando…"
+    // page in the map's look (controllerWebWindow.ts) that shows each address being tried, then goes to the one
+    // that answers. A controller already found down is tried again, in case its web came back.
     const webWindow: ControllerWebWindow | null = openControllerWebWindow(controller.shortNumber, controller.intersection, [primaryAddress, cgiAddress]);
     setState("checking");
-    const workingAddress: string | null = await findWorkingControllerWeb(controller.identifier, (index, addressState) => webWindow?.setAddressState(index, addressState));
-    if (workingAddress) {
-      if (webWindow) webWindow.goTo(workingAddress);
-      else window.open(workingAddress, "_blank", "noopener");
-      setState("idle");
+    const address: string | null = await findWorkingControllerWeb(controller.identifier, (index, addressState) => webWindow?.setAddressState(index, addressState));
+    webCheckCache.set(controller.identifier, { address, checkedAt: Date.now() });
+    setWorkingAddress(address);
+    if (address) {
+      if (webWindow) webWindow.goTo(address);
+      else window.open(address, "_blank", "noopener");
+      setState("available");
     } else {
       webWindow?.showDown();
       setState("down");
@@ -739,9 +777,21 @@ function ControllerWebButton({ controller }: { controller: OmniaController }): R
   };
   return (
     <>
-      <button className="button" onClick={() => void open()} disabled={state === "checking"} title="Abre la página del controlador en una ventana nueva">
-        <Icon name="external-link" size={14} /> {state === "checking" ? "Buscando…" : "Abrir web"}
+      <button className="button" onClick={() => void open()} title="Abre la página del controlador en una ventana nueva">
+        <Icon name="external-link" size={14} /> Abrir web
       </button>
+      {state === "checking" && (
+        <div className="controller-web-status is-checking" role="status">
+          <span className="controller-web-spinner" aria-hidden="true"></span>
+          <span>Comprobando la web del controlador {controller.shortNumber}…</span>
+        </div>
+      )}
+      {state === "available" && (
+        <div className="controller-web-status is-available" role="status">
+          <Icon name="check" size={16} />
+          <span>La web del controlador {controller.shortNumber} está disponible.</span>
+        </div>
+      )}
       {state === "down" && (
         <div className="controller-web-down" role="status">
           <Icon name="wifi-off" size={32} />
