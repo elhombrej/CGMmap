@@ -41,6 +41,7 @@ import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLight
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor } from "./map/mapLayers";
+import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "./trafficLights/resolution";
 import { TRAFFIC_LIGHT_COLORS } from "./map/mapLayers";
@@ -256,6 +257,17 @@ export function App(): ReactElement {
   // Omnia is always read (through the CGM Conector): controllers out of "On" show and announce whatever the
   // "Controladores Omnia" switch says; the switch only adds the ones in "On".
   const controllerStatus = useControllerStatus(true, handleControllerChanges);
+
+  // This operator's "Recientes" inbox (src/hooks/useClearedRecents.ts). A controller back in "On" is forgotten
+  // there, so its next failure shows again even with the same status.
+  const clearedRecents = useClearedRecents();
+  const { forgetPrefixes: forgetRecentPrefixes } = clearedRecents;
+  useEffect(() => {
+    if (!controllerStatus.loadedAt) return;
+    forgetRecentPrefixes(
+      controllerStatus.controllers.filter((controller: OmniaController) => !controller.isAlarm).map((controller: OmniaController) => recentKeys.controllerPrefix(controller.identifier)),
+    );
+  }, [controllerStatus.controllers, controllerStatus.loadedAt, forgetRecentPrefixes]);
 
   // New traffic-light reports from the intake sheet: a toast per report (clicking it frames the corner, when it
   // could be placed), the sound and a browser notice, like a new event. Only while the "Semáforos" switch is on.
@@ -896,6 +908,7 @@ export function App(): ReactElement {
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
         lastOpened={lastOpenedSelection}
+        clearedRecents={clearedRecents}
       />
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />

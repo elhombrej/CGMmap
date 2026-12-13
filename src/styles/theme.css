@@ -786,3 +786,11 @@ button.source-line:hover { border-color: var(--adg-fg); }
 
 /* A controller in "On" (shown with the "Controladores Omnia" switch): small, green, no blinking ring. */
 .controller-pin.is-on::after { display: none; }
+
+/* "Recientes" inbox (AlertsDrawer): a note with "Limpiar todo", and a "Listo" button beside every row. */
+.recent-tools { display: flex; align-items: flex-start; gap: 12px; padding: 0 20px 10px; }
+.recent-tools .text-link { flex: none; }
+.recent-row { align-items: stretch; }
+.recent-row > .removable-row, .recent-row > .event-row { flex: 1; min-width: 0; }
+.recent-done { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 52px; border: 0; border-left: 1px solid var(--adg-border); background: transparent; color: var(--adg-muted-fg); font: inherit; font-size: 11px; cursor: pointer; }
+.recent-done:hover { background: var(--adg-muted); color: var(--review-confirmed); }

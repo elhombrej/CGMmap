@@ -1,6 +1,9 @@
 // Right drawer: every notification of the map in one place, shared by all operators. The chips at the top
-// pick the source (Todo / Waze / Semáforos / Sensores / Omnia). "Todo" starts with "Recientes", the newest
-// pending items of every source in one stack, then one folding section per source (all open at first). The row
+// pick the source (Todo / Waze / Semáforos / Sensores / Omnia). "Todo" starts with "Recientes", this operator's
+// own inbox: every current notification of every source (Waze events, open traffic-light reports, down sensors,
+// controllers out of On), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
+// is personal, kept in this browser only (src/hooks/useClearedRecents.ts), and changes nothing for others. Then
+// comes one folding section per source (all open at first). The row
 // of whatever was opened last is highlighted. Traffic-light rows carry tags for the other sources of the same
 // problem (sheet, Omnia, Waze; src/trafficLights/incidentSources.ts).
 //
@@ -31,6 +34,7 @@ import type { MapSelection } from "../map/MapView";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import { trafficLightGroupIdentifier } from "../trafficLights/useTrafficLightReports";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
+import { recentKeys, type ClearedRecentsState } from "../hooks/useClearedRecents";
 
 type NotificationSource = "all" | "waze" | "trafficLights" | "sensors" | "controllers";
 type ReviewFilter = "all" | "pending" | "confirmed" | "not_found";
@@ -64,6 +68,8 @@ interface AlertsDrawerProps {
   trafficLightSourcesAt: (coordinates: LatitudeLongitude) => TrafficLightSources;
   // What was opened last anywhere in the app; its row is highlighted.
   lastOpened: MapSelection | null;
+  // This operator's "Recientes" inbox: what they already cleared.
+  clearedRecents: ClearedRecentsState;
 }
 
 // Which review bucket an event falls in.
@@ -108,8 +114,9 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   // Traffic-light notices arrive even with the map layer off, so they are always counted and listed here.
   const trafficLightCount: number = props.trafficLightReports.length;
   const controllerCount: number = props.alarmedControllers?.length ?? 0;
+  // "Todo" counts what is left in this operator's "Recientes" inbox (filled in below, once it is built).
   const sourceOptions: Array<{ value: NotificationSource; label: string; count: number }> = [
-    { value: "all", label: "Todo", count: countsByFilter.pending + trafficLightCount + props.downSensors.length + controllerCount },
+    { value: "all", label: "Todo", count: 0 },
     { value: "waze", label: "Waze", count: countsByFilter.pending },
     { value: "trafficLights", label: "Semáforos", count: trafficLightCount },
     { value: "sensors", label: "Sensores", count: props.downSensors.length },
@@ -142,7 +149,8 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       onOpen={() => props.onOpenEvent(trackedEvent)}
     />
   );
-  const renderReport = (report: TrafficLightReport): ReactElement => (
+  // In "Recientes" the row has no "Quitar" of its own: the inbox's "Listo" stands next to it instead.
+  const renderReport = (report: TrafficLightReport, isInInbox: boolean = false): ReactElement => (
     <TrafficLightRow
       key={`tl:${report.key}`}
       report={report}
@@ -151,7 +159,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       isLastOpened={isReportLastOpened(report)}
       now={props.now}
       onOpen={() => props.onOpenTrafficLight(report)}
-      onRemove={() => props.onMarkTrafficLights([report.key], "hidden")}
+      onRemove={isInInbox ? undefined : () => props.onMarkTrafficLights([report.key], "hidden")}
     />
   );
   const renderSensor = (sensor: AcyclicaSensor): ReactElement => (
@@ -168,15 +176,17 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     />
   );
 
-  // "Recientes": the newest things that still need attention, whatever their source, in one stack.
-  const recentItems: Array<{ time: number; element: ReactElement }> = [
-    ...wazeEvents.filter((trackedEvent: TrackedEvent) => !trackedEvent.review).map((trackedEvent: TrackedEvent) => ({ time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
-    ...props.trafficLightReports.filter((report: TrafficLightReport) => report.statusKind !== "resolved").map((report: TrafficLightReport) => ({ time: report.reportedAt, element: renderReport(report) })),
-    ...props.downSensors.map((sensor: AcyclicaSensor) => ({ time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
-    ...(props.alarmedControllers ?? []).map((controller: OmniaController) => ({ time: controller.alarmSince ?? 0, element: renderController(controller) })),
+  // "Recientes": this operator's inbox, every current notification of every source not cleared yet, newest first.
+  const { isCleared, clear: clearRecents } = props.clearedRecents;
+  const recentItems: Array<{ key: string; time: number; element: ReactElement }> = [
+    ...wazeEvents.map((trackedEvent: TrackedEvent) => ({ key: recentKeys.waze(trackedEvent.identifier), time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
+    ...props.trafficLightReports.map((report: TrafficLightReport) => ({ key: recentKeys.trafficLight(report.key), time: report.reportedAt, element: renderReport(report, true) })),
+    ...props.downSensors.map((sensor: AcyclicaSensor) => ({ key: recentKeys.sensor(sensor.identifier, sensor.lastReport), time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
+    ...(props.alarmedControllers ?? []).map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? props.now, element: renderController(controller) })),
   ]
-    .sort((first, second) => second.time - first.time)
-    .slice(0, RECENT_LIMIT);
+    .filter((item) => !isCleared(item.key))
+    .sort((first, second) => second.time - first.time);
+  sourceOptions[0].count = recentItems.length;
 
   return (
     <aside className={`side-panel right ${props.isOpen ? "" : "is-hidden"}`} aria-label="Alertas" aria-hidden={!props.isOpen}>
@@ -208,7 +218,27 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
 
         {source === "all" && (
           <DrawerSection sectionKey="recent" title="Recientes" count={recentItems.length} {...sectionProps}>
-            {recentItems.length === 0 ? <div className="small muted drawer-empty">Nada pendiente ahora.</div> : recentItems.map((item) => item.element)}
+            <div className="recent-tools">
+              <span className="small muted grow">Tu bandeja, solo en este navegador. Marcá cada aviso como listo hasta dejarla vacía.</span>
+              {recentItems.length > 1 && (
+                <button className="text-link small" onClick={() => clearRecents(recentItems.map((item) => item.key))}>
+                  Limpiar todo
+                </button>
+              )}
+            </div>
+            {recentItems.length === 0 ? (
+              <div className="small muted drawer-empty">Estás al día: no quedan avisos en tu bandeja.</div>
+            ) : (
+              recentItems.map((item) => (
+                <div key={item.key} className="removable-row recent-row">
+                  {item.element}
+                  <button className="recent-done" onClick={() => clearRecents([item.key])} title="Quitar de tu bandeja (solo en este navegador; no cambia nada para los demás)" aria-label="Marcar como listo">
+                    <Icon name="check" size={14} />
+                    Listo
+                  </button>
+                </div>
+              ))
+            )}
           </DrawerSection>
         )}
 
@@ -228,7 +258,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
 
         {showsTrafficLights && (
           <DrawerSection sectionKey="trafficLights" title="Semáforos · hoy y anoche" count={trafficLightCount} {...sectionProps}>
-            {props.trafficLightReports.length === 0 ? <div className="small muted drawer-empty">Sin reportes abiertos.</div> : props.trafficLightReports.map(renderReport)}
+            {props.trafficLightReports.length === 0 ? <div className="small muted drawer-empty">Sin reportes abiertos.</div> : props.trafficLightReports.map((report: TrafficLightReport) => renderReport(report))}
             {props.removedTrafficLightKeys.length > 0 && (
               <button className="text-link drawer-empty" onClick={() => props.onMarkTrafficLights(props.removedTrafficLightKeys, "auto")}>
                 Mostrar quitados ({props.removedTrafficLightKeys.length})
@@ -265,8 +295,6 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   );
 }
 
-// How many items "Recientes" shows.
-const RECENT_LIMIT: number = 8;
 
 interface DrawerSectionProps {
   sectionKey: string;
@@ -327,7 +355,8 @@ interface TrafficLightRowProps {
   isLastOpened: boolean;
   now: number;
   onOpen: () => void;
-  onRemove: () => void;
+  // "Quitar" (the sheet does not change); left out in "Recientes", which has its own "Listo".
+  onRemove?: () => void;
 }
 
 function TrafficLightRow({ report, sources, isLookingUpPlaces, isLastOpened, now, onOpen, onRemove }: TrafficLightRowProps): ReactElement {
@@ -357,9 +386,11 @@ function TrafficLightRow({ report, sources, isLookingUpPlaces, isLastOpened, now
           </div>
         </div>
       </button>
-      <button className="icon-button" onClick={onRemove} title="Quitar este aviso (la planilla no cambia)" aria-label="Quitar este aviso">
-        <Icon name="x" size={14} />
-      </button>
+      {onRemove && (
+        <button className="icon-button" onClick={onRemove} title="Quitar este aviso (la planilla no cambia)" aria-label="Quitar este aviso">
+          <Icon name="x" size={14} />
+        </button>
+      )}
     </div>
   );
 }
