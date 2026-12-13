@@ -370,11 +370,13 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
   const viewers: EventViewer[] = trackedEvent?.viewers ?? [];
   const ringState: PinRingState = trackedEvent?.review?.status ?? (viewers.length > 0 ? "viewed" : null);
-  const eyebrow: string = trackedEvent
+  // Combined reports (src/waze/eventGroups.ts): how many Waze reports this one stands for.
+  const reportCount: number = trackedEvent?.memberIdentifiers?.length ?? alert?.reportCount ?? 1;
+  const eyebrow: string = (trackedEvent
     ? trackedEvent.isActive
       ? `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · activo`
       : `Terminó ${formatTimeAgo(trackedEvent.endedAt ?? trackedEvent.lastSeenAt)}`
-    : "Reporte Waze";
+    : "Reporte Waze") + (reportCount > 1 ? ` · ${reportCount} reportes` : "");
   return (
     <div className="popup">
       <PopupHeader iconName={source.iconName} color={source.color} title={describeEvent(source)} eyebrow={eyebrow} ringState={ringState} />

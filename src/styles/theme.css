@@ -751,3 +751,6 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .switch-options .filter-chips { margin-top: 4px; }
 .switch-note { margin: 2px 0 6px; }
 .switch-with-options:not(.is-open) .switch-options-toggle .section-chevron { transform: rotate(-90deg); }
+
+/* Combined Waze reports (src/waze/eventGroups.ts): how many reports a pin stands for, on its top-right corner. */
+.map-pin .pin-count { position: absolute; top: -6px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #121212; color: #fff; border: 1.5px solid #fff; font: 600 10px/13px var(--adg-font, system-ui), sans-serif; text-align: center; pointer-events: none; }

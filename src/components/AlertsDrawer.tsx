@@ -301,6 +301,7 @@ function EventRow({ trackedEvent, isUnread, now, onOpen }: EventRowProps): React
           {trackedEvent.city ? ` · ${trackedEvent.city}` : ""}
         </div>
         <div className="event-tags">
+          {(trackedEvent.memberIdentifiers?.length ?? 1) > 1 && <span className="tag" title="Reportes similares combinados en uno">{trackedEvent.memberIdentifiers?.length} reportes</span>}
           {trackedEvent.isActive ? (
             <span className="tag is-active">Activo</span>
           ) : (

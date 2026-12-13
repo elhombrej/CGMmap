@@ -60,6 +60,8 @@ export function createPinMarker(
   color: string,
   family: PinFamily,
   ringState: PinRingState = null,
+  // Combined reports (src/waze/eventGroups.ts): a small number on the pin's corner.
+  reportCount: number = 1,
 ): L.Marker {
   const size: number = PIN_SIZES[family];
   const iconScale: number = family === "camera" ? 0.6 : 0.56;
@@ -81,7 +83,7 @@ export function createPinMarker(
       className: "",
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
-      html: `<div class="map-pin ${familyClass} ${stateClass}" style="--pin-color:${color};width:${size}px;height:${size}px">${iconSvgMarkup(iconName, Math.round(size * iconScale), 2)}</div>`,
+      html: `<div class="map-pin ${familyClass} ${stateClass}" style="--pin-color:${color};width:${size}px;height:${size}px">${iconSvgMarkup(iconName, Math.round(size * iconScale), 2)}${reportCount > 1 ? `<span class="pin-count">${reportCount}</span>` : ""}</div>`,
     }),
   });
 }

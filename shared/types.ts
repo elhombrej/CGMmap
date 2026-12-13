@@ -32,6 +32,8 @@ export interface WazeAlertFeature {
   // Waze road class (1 street, 2 primary street, 3 freeway, 4 ramp, 6 primary highway, 7 minor highway), 0 if unknown.
   roadType: number;
   priorityKind: PriorityEventKind | null;
+  // Browser only (src/waze/eventGroups.ts): how many reports this pin stands for when similar ones were combined.
+  reportCount?: number;
 }
 
 // A congestion line or an irregularity line from the Waze feed.
@@ -98,6 +100,8 @@ export interface TrackedEvent {
   // Optional because events stored before this field existed do not have it.
   viewers?: EventViewer[];
   comments?: EventComment[];
+  // Browser only (src/waze/eventGroups.ts): every report of the group this event stands for, itself included.
+  memberIdentifiers?: string[];
 }
 
 // Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.

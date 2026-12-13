@@ -36,6 +36,7 @@ import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
+import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor } from "./map/mapLayers";
@@ -120,6 +121,8 @@ export function App(): ReactElement {
   settingsReference.current = settings;
   // The current Waze area filter, for the new-event handler (which is created before the cameras load).
   const areaFilterReference = useRef<WazeAreaFilter | null>(null);
+  // Driver heading of each Waze report, for "Combinar reportes similares" (src/waze/eventGroups.ts).
+  const headingByIdentifierReference = useRef<Map<string, number | null>>(new Map());
 
   // Applies the chosen theme to the whole page (theme.css switches its tokens on data-theme="dark").
   useEffect(() => {
@@ -152,7 +155,9 @@ export function App(): ReactElement {
     const areaFilter: WazeAreaFilter | null = areaFilterReference.current;
     const watchedEvents: TrackedEvent[] = newEvents
       .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped))
-      .filter((trackedEvent: TrackedEvent) => !areaFilter || (areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt)));
+      .filter((trackedEvent: TrackedEvent) => !areaFilter || (areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt)))
+      // One more report of an incident already on the map (or seen in the last 10 minutes) is not announced.
+      .filter((trackedEvent: TrackedEvent) => !currentSettings.combineSimilarReports || !joinsExistingGroup(trackedEvent, headingByIdentifierReference.current.get(trackedEvent.identifier) ?? null));
     if (!watchedEvents.length) return;
     if (watchedEvents.length <= 3) {
       watchedEvents.forEach((trackedEvent: TrackedEvent) =>
@@ -313,32 +318,52 @@ export function App(): ReactElement {
     "#" +
     sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => areaFilter.isStale(trackedEvent.publishedAt, now)).map((trackedEvent: TrackedEvent) => trackedEvent.identifier).join("|");
 
+  // The shared accidents and stopped vehicles inside the area that Waze reports right now (drawer, unread
+  // count, map rings, search). There is no history: the server keeps an ended event only for a few minutes, in
+  // case Waze sends it again, and it is hidden here as soon as it ends.
+  // With "Combinar reportes similares" on, several reports of one incident show as one event: the earliest,
+  // with `memberIdentifiers` (src/waze/eventGroups.ts); the other reports' pins are hidden.
+  headingByIdentifierReference.current = useMemo(
+    () => new Map((sharedState.wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => [alert.identifier, alert.heading])),
+    [sharedState.wazeSnapshot],
+  );
+  const groupedEvents: GroupedEvents = useMemo(
+    () =>
+      groupEvents(
+        sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
+        (identifier: string) => headingByIdentifierReference.current.get(identifier) ?? null,
+        settings.combineSimilarReports,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sharedState.trackedEvents, areaFilter, staleSignature, settings.combineSimilarReports],
+  );
+  const trackedEvents: TrackedEvent[] = groupedEvents.events;
+
   // The Waze feed inside the covered area. Accidents and stopped vehicles older than the limit become ordinary
   // reports: same pin family as the rest, no blinking, no review buttons.
   const wazeSnapshot: WazeSnapshot | null = useMemo(() => {
     const snapshot: WazeSnapshot | null = sharedState.wazeSnapshot;
     if (!snapshot) return null;
     const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
+    const groupSizeByIdentifier: Map<string, number> = new Map(trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.memberIdentifiers?.length ?? 1]));
+    const mergeAlerts = (alerts: WazeAlertFeature[]): WazeAlertFeature[] => (settings.combineSimilarReports ? mergeTrafficLightFaults(alerts) : alerts);
     return {
       ...snapshot,
-      alerts: snapshot.alerts
+      alerts: mergeAlerts(snapshot.alerts
         .filter(areaFilter.isAlertCovered)
+        .filter((alert: WazeAlertFeature) => !groupedEvents.hiddenIdentifiers.has(alert.identifier))
         .filter((alert: WazeAlertFeature) => isAlertKindShown(alert, hiddenKinds))
-        .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert)),
+        .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert))
+        .map((alert: WazeAlertFeature) => {
+          const reportCount: number = groupSizeByIdentifier.get(alert.identifier) ?? 1;
+          return reportCount > 1 ? { ...alert, reportCount } : alert;
+        })),
       lines: snapshot.lines.filter(areaFilter.isLineCovered).filter((line: WazeLineFeature) => isLineKindShown(line, hiddenKinds)),
     };
     // `staleSignature` re-checks the age limit as time passes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds]);
+  }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds, settings.combineSimilarReports, groupedEvents]);
 
-  // The shared accidents and stopped vehicles inside the area that Waze reports right now (drawer, unread
-  // count, map rings, search). There is no history: the server keeps an ended event only for a few minutes, in
-  // case Waze sends it again, and it is hidden here as soon as it ends.
-  const trackedEvents: TrackedEvent[] = useMemo(
-    () => sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sharedState.trackedEvents, areaFilter, staleSignature],
-  );
 
   // Streets and corners of every accident and stopped vehicle are looked up as soon as it appears, two at a
   // time, so its drawer and its "Copiar información" / "Copiar fila" are ready when the operator opens it.
@@ -369,7 +394,8 @@ export function App(): ReactElement {
     [wazeSnapshot],
   );
   const eventsByIdentifier: Map<string, TrackedEvent> = useMemo(
-    () => new Map(trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent])),
+    // Every report of a group leads to the group, so a hidden report found by search opens the combined event.
+    () => new Map(trackedEvents.flatMap((trackedEvent: TrackedEvent) => memberIdentifiersOf(trackedEvent, trackedEvent.identifier).map((identifier: string): [string, TrackedEvent] => [identifier, trackedEvent]))),
     [trackedEvents],
   );
   const camerasByIdentifier: Map<string, CameraFeature> = useMemo(() => new Map(cameras.map((camera: CameraFeature) => [camera.identifier, camera])), [cameras]);
@@ -412,8 +438,9 @@ export function App(): ReactElement {
       setIsNameDialogOpen(true);
       return;
     }
-    sendReview(eventIdentifier, status);
-  }, [sendReview]);
+    // A combined event marks every report of its group.
+    memberIdentifiersOf(eventsByIdentifier.get(eventIdentifier), eventIdentifier).forEach((identifier: string) => sendReview(identifier, status));
+  }, [sendReview, eventsByIdentifier]);
 
   const sendComment = sharedState.sendComment;
   const handleComment = useCallback(async (eventIdentifier: string, text: string): Promise<boolean> => {
@@ -432,8 +459,10 @@ export function App(): ReactElement {
     selection && (selection.kind === "alert" || selection.kind === "event") ? eventsByIdentifier.get(selection.identifier) : undefined;
   const selectedTrackedEventIdentifier: string | null = selectedTrackedEvent?.identifier ?? null;
   useEffect(() => {
-    if (selectedTrackedEventIdentifier && settings.userName) sendView(selectedTrackedEventIdentifier);
-  }, [selectedTrackedEventIdentifier, settings.userName, sendView]);
+    if (selectedTrackedEventIdentifier && settings.userName) memberIdentifiersOf(selectedTrackedEvent, selectedTrackedEventIdentifier).forEach(sendView);
+    // The members of the open group are re-sent when one joins; sendView skips the ones already recorded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTrackedEventIdentifier, selectedTrackedEvent?.memberIdentifiers?.length, settings.userName, sendView]);
 
   // Opening any Waze report asks for a fresh feed, so its confirmation count is current.
   const refreshWaze = sharedState.refreshWaze;
@@ -600,7 +629,8 @@ export function App(): ReactElement {
   const openEvent = useCallback((eventIdentifier: string): void => {
     const trackedEvent: TrackedEvent | undefined = eventsByIdentifier.get(eventIdentifier);
     if (!trackedEvent) return;
-    setSelection({ kind: alertsByIdentifier.has(eventIdentifier) ? "alert" : "event", identifier: eventIdentifier });
+    // A report hidden inside a combined event opens the combined event.
+    setSelection({ kind: alertsByIdentifier.has(trackedEvent.identifier) ? "alert" : "event", identifier: trackedEvent.identifier });
     setFocusRequest({ coordinates: trackedEvent.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [eventsByIdentifier, alertsByIdentifier, closeRightPanel]);
@@ -626,7 +656,8 @@ export function App(): ReactElement {
     () =>
       new Set(
         trackedEvents
-          .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !seenIdentifiers.has(trackedEvent.identifier))
+          // A group is unread only while none of its reports was seen, so a new report joining it adds nothing.
+          .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !memberIdentifiersOf(trackedEvent, trackedEvent.identifier).some((identifier: string) => seenIdentifiers.has(identifier)))
           .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped))
           .map((trackedEvent: TrackedEvent) => trackedEvent.identifier),
       ),
@@ -636,7 +667,7 @@ export function App(): ReactElement {
   // While the drawer is open, everything in it counts as read. Only identifiers still in the 24-hour list are kept.
   useEffect(() => {
     if (!isAlertsDrawerOpen || unreadIdentifiers.size === 0) return;
-    updateSettings({ seenEventIdentifiers: trackedEvents.map((trackedEvent: TrackedEvent) => trackedEvent.identifier) });
+    updateSettings({ seenEventIdentifiers: trackedEvents.flatMap((trackedEvent: TrackedEvent) => memberIdentifiersOf(trackedEvent, trackedEvent.identifier)) });
   }, [isAlertsDrawerOpen, unreadIdentifiers, trackedEvents, updateSettings]);
 
   const enableBrowserNotifications = async (): Promise<void> => {

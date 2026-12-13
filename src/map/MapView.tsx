@@ -367,9 +367,9 @@ export function MapView(props: MapViewProps): ReactElement {
     });
     props.wazeSnapshot.alerts.forEach((alert: WazeAlertFeature) => {
       const marker: L.Marker = alert.priorityKind
-        ? createPinMarker(alert.coordinates, alert.iconName, alert.color, "priority", ringStateByIdentifier.get(alert.identifier) ?? null)
-        : createPinMarker(alert.coordinates, alert.iconName, alert.color, "report");
-      marker.bindTooltip(describeEvent(alert), { direction: "top", offset: [0, -14] });
+        ? createPinMarker(alert.coordinates, alert.iconName, alert.color, "priority", ringStateByIdentifier.get(alert.identifier) ?? null, alert.reportCount)
+        : createPinMarker(alert.coordinates, alert.iconName, alert.color, "report", null, alert.reportCount);
+      marker.bindTooltip(describeEvent(alert) + ((alert.reportCount ?? 1) > 1 ? ` · ${alert.reportCount} reportes` : ""), { direction: "top", offset: [0, -14] });
       marker.on("click", () => onSelectReference.current({ kind: "alert", identifier: alert.identifier }));
       wazeGroup.addLayer(marker);
     });

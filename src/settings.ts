@@ -28,6 +28,8 @@ export interface UserSettings {
   hideWazeRoutes: boolean;
   // Kinds of Waze report not drawn on the map ("Qué mostrar", src/waze/wazeKinds.ts). Baches by default.
   wazeHiddenKinds: string[];
+  // "Combinar reportes similares": several reports of one incident show as one (src/waze/eventGroups.ts).
+  combineSimilarReports: boolean;
   // Switch rows of the sidebar whose options are open (by switch key, see SwitchWithOptions in Sidebar.tsx).
   openSwitchOptions: string[];
   // Accidents and stopped vehicles older than this stop counting as live (0 = never).
@@ -78,6 +80,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   wazeCameraRadiusMeters: 800,
   hideWazeRoutes: true,
   wazeHiddenKinds: DEFAULT_HIDDEN_WAZE_KINDS,
+  combineSimilarReports: true,
   openSwitchOptions: [],
   staleAfterHours: 12,
   showSensors: false,
