@@ -36,6 +36,7 @@ import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
+import { findTrafficLightSources, isWazeTrafficLightFault, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
@@ -346,7 +347,16 @@ export function App(): ReactElement {
     if (!snapshot) return null;
     const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
     const groupSizeByIdentifier: Map<string, number> = new Map(trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.memberIdentifiers?.length ?? 1]));
-    const mergeAlerts = (alerts: WazeAlertFeature[]): WazeAlertFeature[] => (settings.combineSimilarReports ? mergeTrafficLightFaults(alerts) : alerts);
+    // With combining on, Waze traffic-light faults are merged by corner, and the ones at a corner that already has
+    // an open sheet report or an alarmed Omnia controller are left to that incident (its popup lists them under
+    // "Fuentes", src/trafficLights/incidentSources.ts), so one corner shows one traffic-light pin.
+    const incidentPoints: LatitudeLongitude[] = [
+      ...trafficLights.groups.filter((group: TrafficLightGroup) => group.statusKind !== "resolved").map((group: TrafficLightGroup) => group.coordinates),
+      ...controllerStatus.controllers.filter((controller: OmniaController) => controller.isAlarm).map((controller: OmniaController) => controller.coordinates),
+    ];
+    const isCoveredFault = (alert: WazeAlertFeature): boolean =>
+      isWazeTrafficLightFault(alert) && incidentPoints.some((point: LatitudeLongitude) => distanceMeters(point, alert.coordinates) <= SAME_INCIDENT_METERS);
+    const mergeAlerts = (alerts: WazeAlertFeature[]): WazeAlertFeature[] => (settings.combineSimilarReports ? mergeTrafficLightFaults(alerts.filter((alert: WazeAlertFeature) => !isCoveredFault(alert))) : alerts);
     return {
       ...snapshot,
       alerts: mergeAlerts(snapshot.alerts
@@ -362,7 +372,7 @@ export function App(): ReactElement {
     };
     // `staleSignature` re-checks the age limit as time passes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds, settings.combineSimilarReports, groupedEvents]);
+  }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds, settings.combineSimilarReports, groupedEvents, trafficLights.groups, controllerStatus.controllers]);
 
 
   // Streets and corners of every accident and stopped vehicle are looked up as soon as it appears, two at a
@@ -595,6 +605,26 @@ export function App(): ReactElement {
   }, [markReports, notify]);
 
   // The React content of the single map popup, rendered by MapView through a portal.
+  // The sheet, Omnia and Waze sides of the traffic-light problem the open popup is about ("Fuentes").
+  const selectionTrafficLightSources: TrafficLightSources | null = useMemo(() => {
+    if (!selection || !selectionCoordinates) return null;
+    const isTrafficLight: boolean =
+      selection.kind === "trafficLight" || selection.kind === "controller" || (selection.kind === "alert" && Boolean(alertsByIdentifier.get(selection.identifier) && isWazeTrafficLightFault(alertsByIdentifier.get(selection.identifier)!)));
+    return isTrafficLight ? findTrafficLightSources(selectionCoordinates, trafficLights.groups, controllerStatus.controllers, sharedState.wazeSnapshot?.alerts ?? []) : null;
+  }, [selection, selectionCoordinates, alertsByIdentifier, trafficLights.groups, controllerStatus.controllers, sharedState.wazeSnapshot]);
+  const openSource = useCallback((nextSelection: MapSelection): void => setSelection(nextSelection), []);
+  // The same, for the tags of the drawer's traffic-light and Omnia rows.
+  const trafficLightSourcesAt = useCallback(
+    (coordinates: LatitudeLongitude): TrafficLightSources => findTrafficLightSources(coordinates, trafficLights.groups, controllerStatus.controllers, sharedState.wazeSnapshot?.alerts ?? []),
+    [trafficLights.groups, controllerStatus.controllers, sharedState.wazeSnapshot],
+  );
+
+  // What was opened last stays highlighted in the notifications drawer after its popup closes.
+  const [lastOpenedSelection, setLastOpenedSelection] = useState<MapSelection | null>(null);
+  useEffect(() => {
+    if (selection) setLastOpenedSelection(selection);
+  }, [selection]);
+
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
     if (selection.kind === "alert" || selection.kind === "event") {
@@ -611,19 +641,21 @@ export function App(): ReactElement {
           onOpenWork={openWork}
           wazeFetchedAt={wazeSnapshot?.fetchedAt ?? null}
           hasPoliceNearby={hasPoliceNearSelection}
+          trafficLightSources={selectionTrafficLightSources}
+          onOpenSource={openSource}
         />
       );
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} nearbyWork={selectedNearbyWork} onOpenWork={openWork} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
-    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
+    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
-    if (selection.kind === "controller") return <ControllerPopup controller={controllersByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
+    if (selection.kind === "controller") return <ControllerPopup controller={controllersByIdentifier.get(selection.identifier)} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment, selectionTrafficLightSources, openSource]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -821,6 +853,8 @@ export function App(): ReactElement {
         onOpenSensor={openSensor}
         alarmedControllers={settings.watchControllers ? alarmedControllers : null}
         onOpenController={openController}
+        trafficLightSourcesAt={trafficLightSourcesAt}
+        lastOpened={lastOpenedSelection}
       />
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />

@@ -44,6 +44,8 @@ export interface TrafficLightReport extends RawTrafficLightReport {
   place: ValidatedPlace | null;
   // Opens the sheet on this row's "Ubicación" cell, to correct it by hand.
   cellUrl: string;
+  // Who marked it "Visto" and when (null when nobody did, or when a later decision replaced it).
+  seen: { by: string; at: number } | null;
 }
 
 // Every report of one corner, newest first. The newest open report decides the state of the pin; none open means green.
@@ -112,6 +114,8 @@ function resolveReports(reports: TrafficLightReport[], marks: TrafficLightMarks)
   return reports.map((report: TrafficLightReport) => {
     const mark = marks[report.key];
     const isRemoved: boolean = mark?.state === "hidden";
+    // "Visto" leaves the report open; it only records who is on it.
+    if (mark?.state === "seen") report = { ...report, seen: { by: mark.by, at: mark.at } };
     if (report.statusKind === "resolved" || mark?.state === "open") return { ...report, isRemoved };
     if (mark?.state === "solved") {
       return { ...report, isRemoved, statusKind: "resolved", solvedNote: `Marcado solucionado${mark.by ? ` por ${mark.by}` : ""} · ${formatDayAndTime(mark.at)}` };
@@ -209,7 +213,7 @@ export function useTrafficLightReports(
       const now: number = Date.now();
       const sheetReports: TrafficLightReport[] = answer.reports.map((report: RawTrafficLightReport) => {
         const place: ValidatedPlace | null = places.get(normalizePlaceText(report.locationText)) ?? null;
-        return { ...report, statusKind: classifyStatus(report.status), solvedNote: "", place, cellUrl: `${sheetUrl}&range=E${report.row}` };
+        return { ...report, statusKind: classifyStatus(report.status), solvedNote: "", place, cellUrl: `${sheetUrl}&range=E${report.row}`, seen: null };
       });
       marksReference.current = mergeMarks(marksReference.current, answer.marks ?? {});
       const resolved = resolveReports(sheetReports, marksReference.current);
@@ -244,8 +248,18 @@ export function useTrafficLightReports(
         const notifiedKeys: Set<string> | null = readNotifiedKeys();
         // Announced: not announced before in this browser, from today or last night, and not already fixed.
         const windowStart: number = notificationWindowStart(Date.now());
+        // Corners someone marked "Visto" while still open: one more report there is not announced again.
+        const seenCorners: Set<string> = new Set(
+          reports
+            .filter((report: TrafficLightReport) => report.seen && report.statusKind !== "resolved" && report.place?.coordinates)
+            .map((report: TrafficLightReport) => trafficLightGroupIdentifier(report.place!.coordinates!)),
+        );
         const freshReports: TrafficLightReport[] = reports.filter(
-          (report: TrafficLightReport) => !notifiedKeys?.has(report.key) && report.reportedAt >= windowStart && report.statusKind !== "resolved",
+          (report: TrafficLightReport) =>
+            !notifiedKeys?.has(report.key) &&
+            report.reportedAt >= windowStart &&
+            report.statusKind !== "resolved" &&
+            !(report.place?.coordinates && seenCorners.has(trafficLightGroupIdentifier(report.place.coordinates))),
         );
         try {
           localStorage.setItem(NOTIFIED_STORAGE_KEY, JSON.stringify(reports.map((report: TrafficLightReport) => report.key)));

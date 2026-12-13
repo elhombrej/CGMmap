@@ -24,11 +24,11 @@ function handleTrafficLights() {
   return body.slice(0, -1) + ',"marks":' + (PropertiesService.getScriptProperties().getProperty(TL_MARKS_PROPERTY) || "{}") + "}";
 }
 
-// POST {"action":"trafficLightMark", keys, state, userName}: an operator's "solved" / "removed" decision.
+// POST {"action":"trafficLightMark", keys, state, userName}: an operator's "solved" / "removed" / "seen" decision.
 // Kept in one Script Property (limit 9 KB), so only the newest decisions of the days the sheet shows survive.
 function saveTrafficLightMarks(request) {
   const userName = String(request.userName || "").trim().slice(0, 40);
-  if (["solved", "hidden", "open", "auto"].indexOf(request.state) === -1 || !Array.isArray(request.keys)) return { error: "unknown mark" };
+  if (["solved", "hidden", "open", "auto", "seen"].indexOf(request.state) === -1 || !Array.isArray(request.keys)) return { error: "unknown mark" };
   const keys = request.keys.slice(0, 50).map((key) => String(key)).filter((key) => /^[\w=-]{1,32}$/.test(key));
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);

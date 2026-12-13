@@ -754,3 +754,22 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 
 /* Combined Waze reports (src/waze/eventGroups.ts): how many reports a pin stands for, on its top-right corner. */
 .map-pin .pin-count { position: absolute; top: -6px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #121212; color: #fff; border: 1.5px solid #fff; font: 600 10px/13px var(--adg-font, system-ui), sans-serif; text-align: center; pointer-events: none; }
+
+/* "Fuentes en esta esquina" (FeaturePopup.tsx SourcesBlock): the sheet, Omnia and Waze sides of one traffic-light problem. */
+.sources-block { margin: 10px 0 4px; display: grid; gap: 4px; }
+.source-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid var(--adg-border); background: var(--adg-muted); color: inherit; font: inherit; font-size: 12px; text-align: left; }
+button.source-line { cursor: pointer; }
+button.source-line:hover { border-color: var(--adg-fg); }
+.source-name { flex: none; min-width: 58px; font-size: 10px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--adg-muted-fg); }
+
+/* Notifications drawer sections (AlertsDrawer.tsx DrawerSection): "Recientes" and one per source. */
+.drawer-section { border-bottom: 1px solid var(--adg-border); }
+.drawer-section-title { padding: 14px 20px 10px; }
+.drawer-section-title .count { color: var(--adg-muted-fg); letter-spacing: .1em; }
+.drawer-section.is-collapsed .drawer-section-title { padding-bottom: 14px; }
+.drawer-filters { padding: 0 20px 10px; }
+.drawer-empty { display: block; padding: 4px 20px 14px; }
+/* The row of what was opened last (map, drawer or toast). */
+.event-row.is-last-opened { background: var(--adg-muted); box-shadow: inset 3px 0 0 var(--adg-fg); }
+/* The other sources of a traffic-light problem (sheet, Omnia, Waze). */
+.tag.is-source { border-style: dashed; }

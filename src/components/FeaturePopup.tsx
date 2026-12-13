@@ -25,6 +25,8 @@ import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIG
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
+import type { TrafficLightSources } from "../trafficLights/incidentSources";
+import type { MapSelection } from "../map/MapView";
 
 // The street and its two cross streets for a point on the map (src/geocoding/streetLookup.ts). It is the same
 // shared lookup "Copiar fila", "Copiar información" and the preload of new events use, so a preloaded event shows
@@ -342,6 +344,9 @@ interface AlertPopupProps {
   wazeFetchedAt?: number | null;
   // Waze has a police report next to this one (src/social/policeNearby.ts): "Publicar en X" adds the police line.
   hasPoliceNearby?: boolean;
+  // For a "Semáforo con falla": the sheet report and Omnia controller at the same corner (incidentSources.ts).
+  trafficLightSources?: TrafficLightSources | null;
+  onOpenSource?: (selection: MapSelection) => void;
 }
 
 // "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped
@@ -361,7 +366,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -390,6 +395,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
           ["Confiabilidad", alert ? `${alert.reliability}/10` : ""],
         ]}
       />
+      <SourcesBlock sources={trafficLightSources} current="waze" onOpen={onOpenSource} />
       <ReportChoicesFields choices={choices} onChange={changeChoices} />
       {/* The feed sends "nThumbsUp" as 0 for every report, so Waze's "confidence" (its score from other drivers'
           reactions) is what tells whether anyone backed the report. A real count shows if Waze ever sends one. */}
@@ -595,6 +601,9 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
 }
 
 interface ControllerPopupProps {
+  // The sheet reports and Waze faults at the same corner (incidentSources.ts).
+  trafficLightSources?: TrafficLightSources | null;
+  onOpenSource?: (selection: MapSelection) => void;
   controller: OmniaController | undefined;
   now: number;
   onCopied: (message: string, isSuccess: boolean) => void;
@@ -602,7 +611,7 @@ interface ControllerPopupProps {
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, now, onCopied }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
   const name: string = `Controlador ${controller.shortNumber} · ${controller.intersection}`;
@@ -621,6 +630,7 @@ export function ControllerPopup({ controller, now, onCopied }: ControllerPopupPr
           ["Coordenadas", `${controller.coordinates[0].toFixed(5)}, ${controller.coordinates[1].toFixed(5)}`],
         ]}
       />
+      <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
       <div className="popup-actions">
         <button
           className="button"
@@ -706,10 +716,22 @@ function formatShortDateTime(timestamp: number): string {
 // what the sheet says, so the operator can judge. Every report links to its "Ubicación" cell in the sheet,
 // to correct the place by hand (the map picks the change up on its next poll).
 // The buttons at the bottom record a decision for everyone without writing to the sheet (App's markTrafficLights).
-export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = false }: { group: TrafficLightGroup | undefined; onMark: (keys: string[], state: TrafficLightMarkState) => void; onNotify: (message: string, isSuccess: boolean) => void; hasPoliceNearby?: boolean }): ReactElement | null {
+interface TrafficLightPopupProps {
+  group: TrafficLightGroup | undefined;
+  onMark: (keys: string[], state: TrafficLightMarkState) => void;
+  onNotify: (message: string, isSuccess: boolean) => void;
+  hasPoliceNearby?: boolean;
+  // The Omnia controller and Waze faults at the same corner (incidentSources.ts).
+  trafficLightSources?: TrafficLightSources | null;
+  onOpenSource?: (selection: MapSelection) => void;
+}
+
+export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = false, trafficLightSources = null, onOpenSource }: TrafficLightPopupProps): ReactElement | null {
   if (!group) return null;
   const openKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.statusKind !== "resolved").map((report) => report.key);
   const solvedHereKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.solvedNote).map((report) => report.key);
+  // "Visto": someone is on it. It stays open, and new reports at this corner are not announced again.
+  const seenReport: TrafficLightReport | undefined = group.reports.find((report: TrafficLightReport) => report.seen && report.statusKind !== "resolved");
   const newest: TrafficLightReport = group.reports[0];
   const typedTexts: string[] = [...new Set(group.reports.map((report: TrafficLightReport) => report.locationText))];
   return (
@@ -728,8 +750,10 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
           ["Notificado por", newest.notifiedBy],
           ["Último reporte", `${formatShortDateTime(newest.reportedAt)} · ${formatTimeAgo(newest.reportedAt)}`],
           ["Reportes", group.reports.length > 1 ? `${group.reports.length} en los últimos 7 días` : ""],
+          ["Visto", seenReport?.seen ? `${seenReport.seen.by || "Alguien"} · ${formatClockTime(seenReport.seen.at)}` : ""],
         ]}
       />
+      <SourcesBlock sources={trafficLightSources} current="sheet" onOpen={onOpenSource} />
       <ul className="traffic-light-reports">
         {group.reports.slice(0, 8).map((report: TrafficLightReport) => (
           <li key={report.key} style={{ ["--report-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
@@ -751,6 +775,11 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
       </ul>
       <div className="popup-actions">
         <PostButtons presets={TRAFFIC_LIGHT_PRESETS} values={{ place: group.place.label || newest.locationText, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
+        {openKeys.length > 0 && !seenReport && (
+          <button className="text-link" onClick={() => onMark(openKeys, "seen")} title="Alguien lo está atendiendo: los nuevos reportes de esta esquina no vuelven a avisar">
+            Marcar visto
+          </button>
+        )}
         {openKeys.length > 0 ? (
           <button className="text-link" onClick={() => onMark(openKeys, "solved")}>
             Marcar solucionado
@@ -811,6 +840,56 @@ export function PlacePopup({ place, nearbyCameras, onPickCamera, onClear }: Plac
           Quitar del mapa
         </button>
       </div>
+    </div>
+  );
+}
+
+interface SourcesBlockProps {
+  sources: TrafficLightSources | null;
+  // The popup it is shown in, left out of the list.
+  current: "sheet" | "controller" | "waze";
+  onOpen?: (selection: MapSelection) => void;
+}
+
+// "Fuentes en esta esquina": the other places the same traffic-light problem shows up within 60 m
+// (incidentSources.ts): the intake sheet, the Omnia controller and Waze drivers. The sheet and the controller
+// open their own popup.
+function SourcesBlock({ sources, current, onOpen }: SourcesBlockProps): ReactElement | null {
+  if (!sources) return null;
+  const sheetGroup: TrafficLightGroup | null = current === "sheet" ? null : sources.sheetGroup;
+  const controller: OmniaController | null = current === "controller" ? null : sources.controller;
+  const wazeFaults: WazeAlertFeature[] = current === "waze" ? [] : sources.wazeFaults;
+  if (!sheetGroup && !controller && !wazeFaults.length) return null;
+  const earliestFault: number = Math.min(...wazeFaults.map((alert: WazeAlertFeature) => alert.publishedAt));
+  return (
+    <div className="sources-block">
+      <div className="field-label">Fuentes en esta esquina</div>
+      {sheetGroup && (
+        <button type="button" className="source-line" onClick={() => onOpen?.({ kind: "trafficLight", identifier: sheetGroup.identifier })}>
+          <span className="source-name">Planilla</span>
+          <span className="grow">
+            {TRAFFIC_LIGHT_STATUS_LABELS[sheetGroup.statusKind]} · {sheetGroup.reports.length} reporte{sheetGroup.reports.length === 1 ? "" : "s"} · último {formatClockTime(sheetGroup.latestAt)}
+          </span>
+          <Icon name="chevron-right" size={14} />
+        </button>
+      )}
+      {controller && (
+        <button type="button" className="source-line" onClick={() => onOpen?.({ kind: "controller", identifier: controller.identifier })}>
+          <span className="source-name">Omnia</span>
+          <span className="grow">
+            Controlador {controller.shortNumber} · <strong style={{ color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a" }}>{controller.status}</strong>
+          </span>
+          <Icon name="chevron-right" size={14} />
+        </button>
+      )}
+      {wazeFaults.length > 0 && (
+        <div className="source-line">
+          <span className="source-name">Waze</span>
+          <span className="grow">
+            {wazeFaults.length} reporte{wazeFaults.length === 1 ? "" : "s"} de falla · desde {formatClockTime(earliestFault)}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

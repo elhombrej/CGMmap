@@ -34,8 +34,12 @@ export function revealInContainer(element: HTMLElement): void {
 
 export function useRevealOnOpen<ElementType extends HTMLElement>(isOpen: boolean): RefObject<ElementType> {
   const reference = useRef<ElementType>(null);
+  // Only a change from closed to open scrolls: parts that are already open when the page loads stay put.
+  const wasOpenReference = useRef<boolean>(isOpen);
   useEffect(() => {
-    if (!isOpen) return;
+    const wasOpen: boolean = wasOpenReference.current;
+    wasOpenReference.current = isOpen;
+    if (!isOpen || wasOpen) return;
     // After the browser has laid out the newly shown content.
     const frame: number = requestAnimationFrame(() => {
       if (reference.current) revealInContainer(reference.current);

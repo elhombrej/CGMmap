@@ -7,7 +7,9 @@ export type TrafficLightStatusKind = "new" | "in_progress" | "resolved";
 
 // What an operator decided about one report. "solved": show it green. "hidden": removed from the map and the
 // notices. "open": keep it open even if the corner has a later fix. "auto": forget earlier decisions.
-export type TrafficLightMarkState = "solved" | "hidden" | "open" | "auto";
+// "seen": someone is on it ("Visto"); it stays open, and new reports at the same corner are not announced again
+// while the corner is open (useTrafficLightReports.ts).
+export type TrafficLightMarkState = "solved" | "hidden" | "open" | "auto" | "seen";
 
 export interface TrafficLightMark {
   state: TrafficLightMarkState;
