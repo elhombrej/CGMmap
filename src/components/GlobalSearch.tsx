@@ -8,6 +8,9 @@
 //     services asked in parallel (src/geocoding/placeSearch.ts). Only asked when "Todo" or "Ubicaciones" is selected.
 //   - Cámaras: the My Maps cameras, matched locally by name and fields.
 //   - Eventos: the shared accidents and stopped vehicles Waze reports right now, matched by street, city or label.
+//   - Servicios: everything else the map reads (Omnia controllers in any status, Omnia cameras, Acyclica sensors,
+//     traffic-light reports, vía pública works and the other Waze reports). App builds the list (SearchServiceItem),
+//     each with the words to match and the map selection to open.
 // Picking calls App back: `onPickPlace` (pin and nearest cameras), `onPickCamera` (fly there and open it)
 // or `onOpenEvent` (open the event popup).
 //
@@ -21,23 +24,43 @@ import { resolveAddress, type AddressSuggestion, type ResolvedPlace } from "../g
 import { searchPlaces } from "../geocoding/placeSearch";
 import { resolveSection } from "../geocoding/streetSection";
 import { describeEvent, formatTimeAgo } from "../format";
+import type { LatitudeLongitude } from "../../shared/types";
+import type { MapSelection } from "../map/MapView";
 import { Icon } from "../icons";
+
+// One thing of the other sources, ready to search and open (built in App.tsx).
+export interface SearchServiceItem {
+  key: string;
+  // The source, shown under the title: "Omnia", "Cámara Omnia", "Acyclica", "Semáforos", "Vía pública", "Waze".
+  sourceLabel: string;
+  iconName: string;
+  color: string;
+  title: string;
+  subtitle: string;
+  // Every word the operator might type for it (number, corner, status…); matched without accents.
+  searchText: string;
+  selection: MapSelection;
+  coordinates: LatitudeLongitude;
+}
 
 interface GlobalSearchProps {
   cameras: CameraFeature[];
   trackedEvents: TrackedEvent[];
+  serviceItems: SearchServiceItem[];
+  onOpenServiceItem: (item: SearchServiceItem) => void;
   onPickCamera: (camera: CameraFeature) => void;
   onPickPlace: (place: ResolvedPlace) => void;
   onOpenEvent: (eventIdentifier: string) => void;
 }
 
-type SearchCategory = "all" | "places" | "cameras" | "events";
+type SearchCategory = "all" | "places" | "cameras" | "events" | "services";
 
 const CATEGORY_CHIPS: Array<{ value: SearchCategory; label: string }> = [
   { value: "all", label: "Todo" },
   { value: "places", label: "Ubicaciones" },
   { value: "cameras", label: "Cámaras" },
   { value: "events", label: "Eventos" },
+  { value: "services", label: "Servicios" },
 ];
 
 // The place services are asked right after the debounce below (the query already waited for the typing pause).
@@ -64,13 +87,15 @@ const PLACE_ICON_BY_KIND: Record<AddressSuggestion["kind"], string> = {
 type RecentSearch =
   | { type: "place"; suggestion: AddressSuggestion }
   | { type: "camera"; identifier: string; name: string }
-  | { type: "event"; identifier: string; title: string };
+  | { type: "event"; identifier: string; title: string }
+  | { type: "service"; key: string; title: string; sourceLabel: string };
 
 // One row the arrow keys can land on.
 type SearchOption =
   | { type: "place"; suggestion: AddressSuggestion }
   | { type: "camera"; camera: CameraFeature }
   | { type: "event"; trackedEvent: TrackedEvent }
+  | { type: "service"; item: SearchServiceItem }
   | { type: "recent"; recent: RecentSearch }
   | { type: "see-all"; category: SearchCategory };
 
@@ -85,7 +110,9 @@ function loadRecentSearches(): RecentSearch[] {
 
 // A stable key per recent entry, so picking the same thing twice moves it to the top instead of repeating it.
 function recentKey(recent: RecentSearch): string {
-  return recent.type === "place" ? `place:${recent.suggestion.identifier}` : `${recent.type}:${recent.identifier}`;
+  if (recent.type === "place") return `place:${recent.suggestion.identifier}`;
+  if (recent.type === "service") return `service:${recent.key}`;
+  return `${recent.type}:${recent.identifier}`;
 }
 
 // Lowercase without accents, so "gonzalez" finds "González".
@@ -120,7 +147,22 @@ function findEvents(trackedEvents: TrackedEvent[], query: string): TrackedEvent[
     .slice(0, MAXIMUM_RESULTS_PER_CATEGORY);
 }
 
-export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace, onOpenEvent }: GlobalSearchProps): ReactElement {
+// Service items whose title starts with the query rank first, then titles that contain it, then any other word.
+function findServiceItems(items: SearchServiceItem[], query: string): SearchServiceItem[] {
+  if (!query) return [];
+  const scored: Array<[number, SearchServiceItem]> = [];
+  items.forEach((item: SearchServiceItem) => {
+    const title: string = normalizeForSearch(item.title);
+    const score: number = title.startsWith(query) ? 0 : title.includes(query) ? 1 : normalizeForSearch(item.searchText).includes(query) ? 2 : -1;
+    if (score >= 0) scored.push([score, item]);
+  });
+  return scored
+    .sort((first, second) => first[0] - second[0] || first[1].title.localeCompare(second[1].title))
+    .slice(0, MAXIMUM_RESULTS_PER_CATEGORY)
+    .map(([, item]) => item);
+}
+
+export function GlobalSearch({ cameras, trackedEvents, serviceItems, onOpenServiceItem, onPickCamera, onPickPlace, onOpenEvent }: GlobalSearchProps): ReactElement {
   const [searchText, setSearchText] = useState<string>("");
   const [category, setCategory] = useState<SearchCategory>("all");
   const [placeSuggestions, setPlaceSuggestions] = useState<AddressSuggestion[]>([]);
@@ -154,6 +196,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
   const shouldSearchPlaces: boolean = category === "all" || category === "places";
   const cameraMatches: CameraFeature[] = useMemo(() => findCameras(cameras, normalizedQuery), [cameras, normalizedQuery]);
   const eventMatches: TrackedEvent[] = useMemo(() => findEvents(trackedEvents, normalizedQuery), [trackedEvents, normalizedQuery]);
+  const serviceMatches: SearchServiceItem[] = useMemo(() => findServiceItems(serviceItems, normalizedQuery), [serviceItems, normalizedQuery]);
 
   // Asks the place services after a short typing pause, only when places are part of the selected chip. The
   // cleanup cancels the timer and any request in flight, so only the newest text can fill "Ubicaciones".
@@ -202,6 +245,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
   const visiblePlaces: AddressSuggestion[] = category === "all" ? placeSuggestions.slice(0, PREVIEW_COUNT) : category === "places" ? placeSuggestions : [];
   const visibleCameras: CameraFeature[] = category === "all" ? cameraMatches.slice(0, PREVIEW_COUNT) : category === "cameras" ? cameraMatches : [];
   const visibleEvents: TrackedEvent[] = category === "all" ? eventMatches.slice(0, PREVIEW_COUNT) : category === "events" ? eventMatches : [];
+  const visibleServices: SearchServiceItem[] = category === "all" ? serviceMatches.slice(0, PREVIEW_COUNT) : category === "services" ? serviceMatches : [];
 
   // The rows in display order, which is also the arrow-key order. Sections below render from the same lists.
   const options: SearchOption[] = useMemo(() => {
@@ -213,10 +257,12 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
     visibleCameras.forEach((camera: CameraFeature) => list.push({ type: "camera", camera }));
     if (category === "all" && eventMatches.length > PREVIEW_COUNT) list.push({ type: "see-all", category: "events" });
     visibleEvents.forEach((trackedEvent: TrackedEvent) => list.push({ type: "event", trackedEvent }));
+    if (category === "all" && serviceMatches.length > PREVIEW_COUNT) list.push({ type: "see-all", category: "services" });
+    visibleServices.forEach((item: SearchServiceItem) => list.push({ type: "service", item }));
     return list;
     // The visible lists are derived from the dependencies below on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasText, recentSearches, category, placeSuggestions, cameraMatches, eventMatches]);
+  }, [hasText, recentSearches, category, placeSuggestions, cameraMatches, eventMatches, serviceMatches]);
   const optionIndexOf = (predicate: (option: SearchOption) => boolean): number => options.findIndex(predicate);
 
   // Keeps the highlight on a real row when the list shrinks.
@@ -262,9 +308,20 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
     onOpenEvent(trackedEvent.identifier);
   };
 
-  // A recent camera or event may have left the map since; those are skipped quietly.
+  const pickService = (item: SearchServiceItem): void => {
+    setSearchText(item.title);
+    setIsListOpen(false);
+    rememberSearch({ type: "service", key: item.key, title: item.title, sourceLabel: item.sourceLabel });
+    onOpenServiceItem(item);
+  };
+
+  // A recent camera, event or service item may have left the map since; those are skipped quietly.
   const pickRecent = (recent: RecentSearch): void => {
     if (recent.type === "place") pickPlace(recent.suggestion);
+    else if (recent.type === "service") {
+      const item: SearchServiceItem | undefined = serviceItems.find((candidate: SearchServiceItem) => candidate.key === recent.key);
+      if (item) pickService(item);
+    }
     else if (recent.type === "camera") {
       const camera: CameraFeature | undefined = cameras.find((item: CameraFeature) => item.identifier === recent.identifier);
       if (camera) pickCamera(camera);
@@ -284,6 +341,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
     if (option.type === "place") pickPlace(option.suggestion);
     else if (option.type === "camera") pickCamera(option.camera);
     else if (option.type === "event") pickEvent(option.trackedEvent);
+    else if (option.type === "service") pickService(option.item);
     else if (option.type === "recent") pickRecent(option.recent);
     else chooseCategory(option.category);
   };
@@ -415,6 +473,31 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
       </section>
     ) : null;
 
+  const servicesSection: ReactElement | null =
+    category === "all" || category === "services" ? (
+      <section className="search-section">
+        {sectionHeading("services", "Servicios", serviceMatches.length, "Omnia, Acyclica, semáforos, vía pública, Waze")}
+        {serviceMatches.length === 0 && <div className="search-row is-empty">Ningún controlador, cámara de Omnia, sensor, reporte u obra que coincida.</div>}
+        {visibleServices.map((item: SearchServiceItem) => {
+          const optionIndex: number = optionIndexOf((option) => option.type === "service" && option.item === item);
+          return (
+            <div key={item.key} {...rowProps({ type: "service", item }, optionIndex)}>
+              <span style={{ color: item.color, display: "inline-flex" }}>
+                <Icon name={item.iconName} size={15} />
+              </span>
+              <span className="grow">
+                <span className="search-row-title">{item.title}</span>
+                <span className="small muted">
+                  {item.sourceLabel}
+                  {item.subtitle ? ` · ${item.subtitle}` : ""}
+                </span>
+              </span>
+            </div>
+          );
+        })}
+      </section>
+    ) : null;
+
   // With an empty box: the recent searches, like Teams.
   const recentSection: ReactElement = (
     <section className="search-section">
@@ -434,13 +517,13 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
           </button>
         )}
       </div>
-      {recentSearches.length === 0 && <div className="search-row is-empty">Buscá una dirección, una esquina, una cámara o un evento.</div>}
+      {recentSearches.length === 0 && <div className="search-row is-empty">Buscá una dirección, una esquina, una cámara, un evento, un controlador o un sensor.</div>}
       {recentSearches.map((recent: RecentSearch, recentIndex: number) => (
         <div key={recentKey(recent)} {...rowProps({ type: "recent", recent }, recentIndex)}>
-          <Icon name={recent.type === "place" ? PLACE_ICON_BY_KIND[recent.suggestion.kind] : recent.type === "camera" ? "cctv" : "car-front"} size={15} />
+          <Icon name={recent.type === "place" ? PLACE_ICON_BY_KIND[recent.suggestion.kind] : recent.type === "camera" ? "cctv" : recent.type === "service" ? "layers" : "car-front"} size={15} />
           <span className="grow">
             <span className="search-row-title">{recent.type === "place" ? recent.suggestion.title : recent.type === "camera" ? recent.name : recent.title}</span>
-            <span className="small muted">{recent.type === "place" ? recent.suggestion.subtitle : recent.type === "camera" ? "Cámara" : "Evento"}</span>
+            <span className="small muted">{recent.type === "place" ? recent.suggestion.subtitle : recent.type === "camera" ? "Cámara" : recent.type === "service" ? recent.sourceLabel : "Evento"}</span>
           </span>
           <Icon name="history" size={14} />
         </div>
@@ -455,7 +538,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
         ref={inputReference}
         className="global-search-input"
         type="search"
-        placeholder="Buscar dirección o cámara"
+        placeholder="Buscar dirección, cámara, controlador…"
         value={searchText}
         onChange={(changeEvent) => {
           setSearchText(changeEvent.target.value);
@@ -466,7 +549,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
         // Closing waits a moment so a click on a row lands before the list disappears.
         onBlur={() => window.setTimeout(() => setIsListOpen(false), 150)}
         onKeyDown={handleKeyDown}
-        aria-label="Buscar dirección, esquina, cámara o evento"
+        aria-label="Buscar dirección, esquina, cámara, evento, controlador, sensor u obra"
         role="combobox"
         aria-expanded={isListOpen}
         aria-controls="global-search-results"
@@ -519,6 +602,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
               {placesSection}
               {camerasSection}
               {eventsSection}
+              {servicesSection}
             </>
           ) : (
             recentSection

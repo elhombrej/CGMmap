@@ -7,13 +7,16 @@ import type { ReactElement } from "react";
 import type { TrackedEvent } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
-import { GlobalSearch } from "./GlobalSearch";
+import { GlobalSearch, type SearchServiceItem } from "./GlobalSearch";
 import { Icon } from "../icons";
 
 interface TopBarProps {
   cameras: CameraFeature[];
   trackedEvents: TrackedEvent[];
   onOpenEvent: (eventIdentifier: string) => void;
+  // Everything else to search (Omnia, Acyclica, semáforos, vía pública, Waze), built in App.tsx.
+  serviceItems: SearchServiceItem[];
+  onOpenServiceItem: (item: SearchServiceItem) => void;
   onPickCamera: (camera: CameraFeature) => void;
   onPickPlace: (place: ResolvedPlace) => void;
   isSidebarOpen: boolean;
@@ -51,6 +54,8 @@ export function TopBar(props: TopBarProps): ReactElement {
       <GlobalSearch
         cameras={props.cameras}
         trackedEvents={props.trackedEvents}
+        serviceItems={props.serviceItems}
+        onOpenServiceItem={props.onOpenServiceItem}
         onPickCamera={props.onPickCamera}
         onPickPlace={props.onPickPlace}
         onOpenEvent={props.onOpenEvent}

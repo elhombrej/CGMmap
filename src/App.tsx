@@ -41,6 +41,7 @@ import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLight
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
 import { OMNIA_CAMERA_DOWN_COLOR } from "./map/mapLayers";
+import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor } from "./map/mapLayers";
@@ -782,6 +783,98 @@ export function App(): ReactElement {
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [eventsByIdentifier, alertsByIdentifier, closeRightPanel]);
 
+  // What the top-bar search finds under "Servicios" (src/components/GlobalSearch.tsx): every Omnia controller (any
+  // status), Omnia camera, Acyclica sensor, traffic-light corner of the sheet, vía pública work and the Waze reports
+  // that are not accidents or stopped vehicles (those are already under "Eventos"). Picking one opens its popup.
+  const searchServiceItems: SearchServiceItem[] = useMemo(() => {
+    const items: SearchServiceItem[] = [];
+    controllerStatus.controllers.forEach((controller: OmniaController) =>
+      items.push({
+        key: `controller:${controller.identifier}`,
+        sourceLabel: "Omnia",
+        iconName: "traffic-light",
+        color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a",
+        title: `Controlador ${controller.shortNumber}`,
+        subtitle: `${controller.intersection} · ${controller.status}`,
+        searchText: `${controller.identifier} ${controller.shortNumber} ${controller.intersection} ${controller.status} ${controller.controllerType} controlador omnia`,
+        selection: { kind: "controller", identifier: controller.identifier },
+        coordinates: controller.coordinates,
+      }),
+    );
+    omniaCameraStatus.cameras.forEach((camera: OmniaCamera) =>
+      items.push({
+        key: `omniaCamera:${camera.identifier}`,
+        sourceLabel: "Cámara Omnia",
+        iconName: camera.isDown ? "video-off" : "cctv",
+        color: camera.isDown ? OMNIA_CAMERA_DOWN_COLOR : "#287c8a",
+        title: camera.name,
+        subtitle: [camera.description, camera.isDown ? "Caída" : ""].filter(Boolean).join(" · "),
+        searchText: `${camera.identifier} ${camera.description} ${camera.model} ${camera.status} camara omnia`,
+        selection: { kind: "omniaCamera", identifier: camera.identifier },
+        coordinates: camera.coordinates,
+      }),
+    );
+    sensorStatus.sensors.forEach((sensor: AcyclicaSensor) =>
+      items.push({
+        key: `sensor:${sensor.identifier}`,
+        sourceLabel: "Acyclica",
+        iconName: "radio",
+        color: sensor.isDown && !sensor.isIgnored ? "#db2424" : "#16a34a",
+        title: sensor.name,
+        subtitle: sensor.isIgnored ? "Fuera de servicio" : sensor.isDown ? "Caído" : "Reporta",
+        searchText: `${sensor.identifier} sensor acyclica`,
+        selection: { kind: "sensor", identifier: String(sensor.identifier) },
+        coordinates: sensor.coordinates,
+      }),
+    );
+    trafficLights.groups.forEach((group: TrafficLightGroup) =>
+      items.push({
+        key: `trafficLight:${group.identifier}`,
+        sourceLabel: "Semáforos",
+        iconName: "traffic-light",
+        color: group.statusKind === "resolved" ? "#16a34a" : "#db2424",
+        title: group.place.label || group.reports[0]?.locationText || "Reporte de semáforo",
+        subtitle: [...new Set(group.reports.map((report: TrafficLightReport) => report.reason).filter(Boolean))].join(", "),
+        searchText: group.reports.map((report: TrafficLightReport) => `${report.locationText} ${report.reason} ${report.status}`).join(" ") + " semaforo",
+        selection: { kind: "trafficLight", identifier: group.identifier },
+        coordinates: group.coordinates,
+      }),
+    );
+    viaPublica.works.forEach((work: ViaPublicaWork) =>
+      items.push({
+        key: `work:${work.identifier}`,
+        sourceLabel: "Vía pública",
+        iconName: "construction",
+        color: "#c2410c",
+        title: work.streets,
+        subtitle: [work.kindLabel, work.stateLabel].filter(Boolean).join(" · "),
+        searchText: `${work.kindLabel} ${work.reasonLabel} ${work.description} ${work.requestNumber} ${work.companyName}`,
+        selection: { kind: "work", identifier: work.identifier },
+        coordinates: work.center,
+      }),
+    );
+    (wazeSnapshot?.alerts ?? [])
+      .filter((alert: WazeAlertFeature) => !alert.priorityKind)
+      .forEach((alert: WazeAlertFeature) =>
+        items.push({
+          key: `alert:${alert.identifier}`,
+          sourceLabel: "Waze",
+          iconName: "triangle-alert",
+          color: alert.color,
+          title: describeEvent(alert),
+          subtitle: alert.publishedAt ? formatClockTime(alert.publishedAt) : "",
+          searchText: `${alert.label} ${alert.street} ${alert.city} ${alert.description} waze`,
+          selection: { kind: "alert", identifier: alert.identifier },
+          coordinates: alert.coordinates,
+        }),
+      );
+    return items;
+  }, [controllerStatus.controllers, omniaCameraStatus.cameras, sensorStatus.sensors, trafficLights.groups, viaPublica.works, wazeSnapshot]);
+  const openServiceItem = useCallback((item: SearchServiceItem): void => {
+    setSelection(item.selection);
+    setFocusRequest({ coordinates: item.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
+  }, []);
+
   // The "Vía pública" switch in the sidebar: turning it on shows the layer and opens its drawer with the
   // options; turning it off hides the layer and closes the drawer if it was open.
   const setViaPublicaLayer = useCallback((isChecked: boolean): void => {
@@ -869,6 +962,8 @@ export function App(): ReactElement {
         cameras={cameras}
         trackedEvents={trackedEvents}
         onOpenEvent={openEvent}
+        serviceItems={searchServiceItems}
+        onOpenServiceItem={openServiceItem}
         onPickCamera={pickCamera}
         onPickPlace={pickPlace}
         isSidebarOpen={isSidebarOpen}
