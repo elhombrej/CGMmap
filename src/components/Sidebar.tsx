@@ -17,7 +17,7 @@ import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
 import { ConnectorSection } from "./ConnectorSection";
 import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
-import { ALL_X_PRESETS, BLANK_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
+import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 
 export interface LoadStatus {
   message: string;
@@ -298,7 +298,7 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
       {isOpen && (
         <div className="post-menu-list blank-post-list" role="menu" ref={listReference}>
           {ALL_X_PRESETS.map((preset: XPreset) => (
-            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)} title={preset.buildText(BLANK_POST_VALUES)}>
+            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)} title={`Ejemplo:\n\n${preset.buildText(EXAMPLE_POST_VALUES)}`}>
               {preset.label}
             </button>
           ))}

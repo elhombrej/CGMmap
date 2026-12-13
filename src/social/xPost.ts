@@ -116,6 +116,10 @@ export const ALL_X_PRESETS: XPreset[] = [...CRASH_PRESETS, ...SLOW_TRAFFIC_PRESE
 
 export const BLANK_POST_VALUES: PostValues = { place: "", obstruction: "", direction: "", hasPoliceNearby: false };
 
+// Sample values for the hover preview of the blank posts (Herramientas > Publicar en X): every line of the post
+// shows, icons included, with a made-up place the operator replaces in X.
+export const EXAMPLE_POST_VALUES: PostValues = { place: "Av. 18 de Julio y Ejido", obstruction: "Carril", direction: "Este", hasPoliceNearby: true };
+
 // The stored picture as a PNG, which is the only image type the clipboard accepts.
 async function loadImage(imageFile: string): Promise<Blob> {
   const response: Response = await fetch(`${import.meta.env.BASE_URL}x/${imageFile}`);

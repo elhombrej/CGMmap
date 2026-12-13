@@ -666,7 +666,7 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
       {hasChoices && isOpen && (
         <div className="post-menu-list" role="menu" ref={menuReference}>
           {presets.map((preset: XPreset) => (
-            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)}>
+            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)} title={preset.buildText(values)}>
               {preset.label}
             </button>
           ))}
