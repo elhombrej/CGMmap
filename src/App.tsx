@@ -780,7 +780,7 @@ export function App(): ReactElement {
   const controllerLoadStatus: LoadStatus = controllerStatus.errorMessage
     ? { message: `error (${controllerStatus.errorMessage})`, isError: true }
     : controllerStatus.loadedAt
-      ? { message: `${controllerStatus.controllers.length} controladores · ${controllerStatus.alarmCount ? `${controllerStatus.alarmCount} fuera de On` : "todos en On"} · ${formatClockTime(controllerStatus.loadedAt)}`, isError: controllerStatus.alarmCount > 0 }
+      ? { message: `${controllerStatus.controllers.length} controladores · ${controllerStatus.alarmCount ? `${controllerStatus.alarmCount} fuera de On` : "todos en On"} · ${formatClockTime(controllerStatus.loadedAt)}`, isError: false }
       : { message: "Cargando…", isError: false };
   const trafficLightOpenCount: number = trafficLights.groups.filter((group: TrafficLightGroup) => group.statusKind !== "resolved").length;
   const trafficLightLoadStatus: LoadStatus = trafficLights.errorMessage

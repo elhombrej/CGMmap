@@ -40,7 +40,10 @@ const CATEGORY_CHIPS: Array<{ value: SearchCategory; label: string }> = [
   { value: "events", label: "Eventos" },
 ];
 
-const TYPING_PAUSE_MILLISECONDS: number = 200;
+// The place services are asked right after the debounce below (the query already waited for the typing pause).
+const TYPING_PAUSE_MILLISECONDS: number = 0;
+// How long typing must pause before the box searches (cameras, events and places).
+const SEARCH_DEBOUNCE_MILLISECONDS: number = 250;
 const MINIMUM_PLACE_QUERY_LENGTH: number = 3;
 // How many of each kind "Todo" shows before the "Ver todas" link.
 const PREVIEW_COUNT: number = 4;
@@ -131,8 +134,23 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
   const answerCacheReference = useRef<Map<string, AddressSuggestion[]>>(new Map());
   const inputReference = useRef<HTMLInputElement | null>(null);
 
-  const normalizedQuery: string = normalizeForSearch(searchText.trim().replace(/\s+/g, " "));
-  const hasText: boolean = normalizedQuery.length > 0;
+  const typedQuery: string = normalizeForSearch(searchText.trim().replace(/\s+/g, " "));
+  // Debounce: every search (cameras, events and places) runs on the text once typing pauses for
+  // SEARCH_DEBOUNCE_MILLISECONDS, not on every key. Emptying the box applies at once, so the recent searches
+  // come back without waiting.
+  const [normalizedQuery, setNormalizedQuery] = useState<string>(typedQuery);
+  useEffect(() => {
+    if (!typedQuery) {
+      setNormalizedQuery("");
+      return;
+    }
+    const timer: number = window.setTimeout(() => setNormalizedQuery(typedQuery), SEARCH_DEBOUNCE_MILLISECONDS);
+    return () => window.clearTimeout(timer);
+  }, [typedQuery]);
+  // The box counts as typed in at once (no recent searches while the debounce waits); until the pause the previous
+  // results stay, or "Buscando…" shows when there were none.
+  const hasText: boolean = typedQuery.length > 0;
+  const isWaitingForTypingPause: boolean = typedQuery !== normalizedQuery;
   const shouldSearchPlaces: boolean = category === "all" || category === "places";
   const cameraMatches: CameraFeature[] = useMemo(() => findCameras(cameras, normalizedQuery), [cameras, normalizedQuery]);
   const eventMatches: TrackedEvent[] = useMemo(() => findEvents(trackedEvents, normalizedQuery), [trackedEvents, normalizedQuery]);
@@ -337,7 +355,7 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
       {!hasPlaceQuery && <div className="search-row is-empty">Escribí al menos 3 letras.</div>}
       {hasPlaceQuery && placeErrorMessage && <div className="search-row is-empty is-error">{placeErrorMessage}</div>}
       {hasPlaceQuery && !placeErrorMessage && placeSuggestions.length === 0 && (
-        <div className="search-row is-empty">{isLoadingPlaces ? "Buscando…" : "Sin resultados en Montevideo. Probá \"calle esquina calle\"."}</div>
+        <div className="search-row is-empty">{isLoadingPlaces || isWaitingForTypingPause ? "Buscando…" : "Sin resultados en Montevideo. Probá \"calle esquina calle\"."}</div>
       )}
       {visiblePlaces.map((suggestion: AddressSuggestion) => {
         const optionIndex: number = optionIndexOf((option) => option.type === "place" && option.suggestion === suggestion);
@@ -494,7 +512,9 @@ export function GlobalSearch({ cameras, trackedEvents, onPickCamera, onPickPlace
               ))}
             </div>
           )}
-          {hasText ? (
+          {hasText && !normalizedQuery ? (
+            <div className="search-row is-empty">Buscando…</div>
+          ) : hasText ? (
             <>
               {placesSection}
               {camerasSection}

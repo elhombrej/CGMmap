@@ -613,7 +613,8 @@ interface ControllerPopupProps {
 export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
-  const name: string = `Controlador ${controller.shortNumber} · ${controller.intersection}`;
+  // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
+  const name: string = controller.intersection;
   const sinceText: string = controller.alarmSince ? `${formatDateAndTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}` : controller.isAlarm ? "Antes de activar el monitoreo" : "—";
   return (
     <div className="popup">
