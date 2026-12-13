@@ -640,9 +640,28 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
         >
           <Icon name="copy" size={14} /> Copiar nombre
         </button>
+        <a className="button" href={controllerWebAddress(controller.identifier)} target="_blank" rel="noopener noreferrer" title="Abre la página del controlador en una ventana nueva">
+          <Icon name="external-link" size={14} /> Abrir web
+        </a>
       </div>
+      {/* Some controllers (6007, 20042…) only answer on their cgi page; if "Abrir web" shows an error, this one
+          may load. If neither loads, the controller's web service is down. */}
+      <p className="small muted controller-web-note">
+        ¿No carga?{" "}
+        <a className="text-link" href={controllerWebAddress(controller.identifier, true)} target="_blank" rel="noopener noreferrer">
+          Probar la otra página
+        </a>
+        . Si ninguna abre, el servicio web del controlador está caído.
+      </p>
     </div>
   );
+}
+
+// The controller's own web page on the CGM network, by Omnia id: http://10.210.0.106/c1041/ (the final "/"
+// matters). A few controllers only answer on their cgi page: http://10.210.0.106/c6007/cgi-bin/web.cgi?pageid=page.
+const CONTROLLER_WEB_HOST: string = "http://10.210.0.106";
+function controllerWebAddress(identifier: string, isCgiPage: boolean = false): string {
+  return `${CONTROLLER_WEB_HOST}/c${identifier}/${isCgiPage ? "cgi-bin/web.cgi?pageid=page" : ""}`;
 }
 
 // "Publicar en X": a single button. With one preset it publishes at once; with several it opens a short list of

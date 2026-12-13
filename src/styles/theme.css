@@ -808,3 +808,7 @@ button.source-line:hover { border-color: var(--adg-fg); }
 .leaflet-marker-icon:hover .pin-bubble { transform: scale(1.1); }
 .pin-bubble.is-open { opacity: .55; transform: scale(.8); }
 .leaflet-marker-icon.is-in-bubble { visibility: hidden; pointer-events: none; }
+
+/* Controller popup: "Abrir web" is a link styled as a button; the note under it offers the cgi page. */
+.popup-actions a.button { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.controller-web-note { margin: 10px 0 0; }
