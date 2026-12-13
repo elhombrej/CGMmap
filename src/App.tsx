@@ -61,10 +61,25 @@ interface Toast {
   isPersistent?: boolean;
   // Groups the persistent toasts of one thing ("controller:14003"), so it can be removed when that thing recovers.
   topicKey?: string;
+  // Feedback of the operator's own action (notify): shown even during the startup calm.
+  isFeedback?: boolean;
 }
 
-// A short beep for new events when the user enabled sound.
+// Startup calm: when the app opens, every source reports what is already going on (open accidents, controllers
+// out of On, pending traffic-light reports), which used to fill the screen with toasts, beeps and browser notices.
+// Until the startup ends those are held back and counted; then one summary toast says how many there were (they
+// are all in the drawer's "Recientes" and the source lists). The startup ends 20 seconds after the first Waze
+// data arrives (the heaviest load), and never later than 90 seconds after opening. Feedback toasts of the
+// operator's own clicks ("Copiado…") always show.
+const STARTUP_SETTLE_MILLISECONDS: number = 20000;
+const STARTUP_LONGEST_MILLISECONDS: number = 90000;
+let startupEndsAt: number = Date.now() + STARTUP_LONGEST_MILLISECONDS;
+let heldStartupAlertCount: number = 0;
+const isStartingUp = (): boolean => Date.now() < startupEndsAt;
+
+// A short beep for new events when the user enabled sound (never during the startup calm).
 function playBeep(): void {
+  if (isStartingUp()) return;
   try {
     const audioContext: AudioContext = new AudioContext();
     const oscillator: OscillatorNode = audioContext.createOscillator();
@@ -137,6 +152,10 @@ export function App(): ReactElement {
 
   // A persistent toast ignores the duration and waits for its dismiss button.
   const showToast = useCallback((toast: Omit<Toast, "toastIdentifier">, durationMilliseconds: number): void => {
+    if (!toast.isFeedback && isStartingUp()) {
+      heldStartupAlertCount += 1;
+      return;
+    }
     const toastIdentifier: number = ++toastCounterReference.current;
     setToasts((previous: Toast[]) => [...previous.filter((item: Toast) => !toast.topicKey || item.topicKey !== toast.topicKey), { ...toast, toastIdentifier }]);
     if (toast.isPersistent) return;
@@ -147,7 +166,7 @@ export function App(): ReactElement {
   }, []);
 
   const notify = useCallback((message: string, isOk: boolean): void => {
-    showToast({ text: message, iconName: isOk ? "check" : "x", color: isOk ? "#16a34a" : "#db2424", eventIdentifier: null }, 2500);
+    showToast({ text: message, iconName: isOk ? "check" : "x", color: isOk ? "#16a34a" : "#db2424", eventIdentifier: null, isFeedback: true }, 2500);
   }, [showToast]);
 
   // New events from the server: toasts, sound and browser notification, only for the kinds this user follows.
@@ -168,7 +187,7 @@ export function App(): ReactElement {
       showToast({ text: `${watchedEvents.length} eventos nuevos`, iconName: "bell", color: "#287c8a", eventIdentifier: null }, 9000);
     }
     if (currentSettings.playSound) playBeep();
-    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
       try {
         new Notification(watchedEvents.length === 1 ? describeEvent(watchedEvents[0]) : `${watchedEvents.length} eventos nuevos`, { body: "Mapa CGM" });
       } catch {
@@ -188,7 +207,7 @@ export function App(): ReactElement {
     });
     if (changes.length > 4) showToast({ text: `${changes.length} sensores cambiaron de estado`, iconName: "radio", color: "#287c8a", eventIdentifier: null }, 9000);
     if (currentSettings.playSound) playBeep();
-    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
       try {
         const first: SensorChange = changes[0];
         new Notification(changes.length === 1 ? `${first.hasGoneDown ? "Sensor caído" : "Sensor en línea"}: ${first.sensor.name}` : `${changes.length} sensores cambiaron de estado`, { body: "Mapa CGM · Acyclica" });
@@ -226,7 +245,7 @@ export function App(): ReactElement {
       showToast({ text: `${changes.length} controladores cambiaron de estado · ${alarmCount} fuera de On`, iconName: "traffic-light", color: "#db2424", eventIdentifier: null, isPersistent: alarmCount > 0 }, 15000);
     }
     if (currentSettings.playSound) playBeep();
-    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
       try {
         new Notification(changes.length === 1 ? describe(changes[0]) : `${changes.length} controladores cambiaron de estado`, { body: "Mapa CGM · Omnia" });
       } catch {
@@ -257,7 +276,7 @@ export function App(): ReactElement {
     });
     if (reports.length > 4) showToast({ text: `${reports.length} reportes de semáforos nuevos`, iconName: "traffic-light", color: TRAFFIC_LIGHT_COLORS.new, eventIdentifier: null }, 9000);
     if (currentSettings.playSound) playBeep();
-    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted") {
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
       try {
         const first: TrafficLightReport = reports[0];
         new Notification(reports.length === 1 ? `Semáforo: ${first.reason || "reporte"}` : `${reports.length} reportes de semáforos`, { body: reports.length === 1 ? first.place?.label || first.locationText : "Mapa CGM" });
@@ -270,6 +289,25 @@ export function App(): ReactElement {
   const trafficLights = useTrafficLightReports(true, settings.userName, handleNewTrafficLightReports);
 
   const sharedState = useSharedState(settings.userName, handleNewEvents);
+
+  // Ends the startup calm 20 s after the first Waze data (see STARTUP_SETTLE_MILLISECONDS), then shows one
+  // summary of what was held back.
+  const hasWazeData: boolean = Boolean(sharedState.wazeSnapshot);
+  useEffect(() => {
+    if (hasWazeData) startupEndsAt = Math.min(startupEndsAt, Date.now() + STARTUP_SETTLE_MILLISECONDS);
+  }, [hasWazeData]);
+  useEffect(() => {
+    const timer: number = window.setInterval(() => {
+      if (isStartingUp()) return;
+      window.clearInterval(timer);
+      if (heldStartupAlertCount === 0) return;
+      const count: number = heldStartupAlertCount;
+      heldStartupAlertCount = 0;
+      showToast({ text: `Mapa cargado · ${count} ${count === 1 ? "aviso pendiente" : "avisos pendientes"} al abrir: están en Recientes`, iconName: "bell", color: "#0f766e", eventIdentifier: null }, 12000);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [showToast]);
+
   // Pulled out so callbacks depend on the stable function, not on the state object that changes every render.
   const sendReview = sharedState.sendReview;
   const sendView = sharedState.sendView;
