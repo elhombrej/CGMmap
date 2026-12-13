@@ -179,7 +179,11 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   // "Recientes": this operator's inbox, every current notification of every source not cleared yet, newest first.
   const { isCleared, clear: clearRecents } = props.clearedRecents;
   const recentItems: Array<{ key: string; time: number; element: ReactElement }> = [
-    ...wazeEvents.map((trackedEvent: TrackedEvent) => ({ key: recentKeys.waze(trackedEvent.identifier), time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
+    // An event this operator already marked "Visto" or "No ubicable" (by their name, from any PC) leaves their
+    // inbox by itself; "Deshacer" brings it back.
+    ...wazeEvents
+      .filter((trackedEvent: TrackedEvent) => !(trackedEvent.review && settings.userName && trackedEvent.review.reviewerName === settings.userName))
+      .map((trackedEvent: TrackedEvent) => ({ key: recentKeys.waze(trackedEvent.identifier), time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
     ...props.trafficLightReports.map((report: TrafficLightReport) => ({ key: recentKeys.trafficLight(report.key), time: report.reportedAt, element: renderReport(report, true) })),
     ...props.downSensors.map((sensor: AcyclicaSensor) => ({ key: recentKeys.sensor(sensor.identifier, sensor.lastReport), time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
     ...(props.alarmedControllers ?? []).map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? props.now, element: renderController(controller) })),

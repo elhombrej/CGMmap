@@ -800,3 +800,11 @@ button.source-line:hover { border-color: var(--adg-fg); }
 .portal-link:hover { background: var(--adg-muted); }
 .portal-link .icon:last-child, .portal-link svg:last-child { color: var(--adg-muted-fg); }
 .portal-link .grow { flex: 1; min-width: 0; }
+
+/* Bubble for important pins on top of each other (src/map/overlapFan.ts): a dark disc with the count, ringed
+   by the pins' colours. While open (fanned) it fades back; the hidden pins wait behind it. */
+.pin-bubble { width: 34px; height: 34px; border-radius: 50%; padding: 4px; box-sizing: border-box; background: var(--bubble-ring); box-shadow: 0 2px 8px rgba(18, 18, 18, .45); cursor: pointer; transition: transform .2s var(--adg-ease), opacity .2s; }
+.pin-bubble span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: #121212; color: #fff; font-size: 13px; font-weight: 700; border: 1.5px solid #fff; box-sizing: border-box; }
+.leaflet-marker-icon:hover .pin-bubble { transform: scale(1.1); }
+.pin-bubble.is-open { opacity: .55; transform: scale(.8); }
+.leaflet-marker-icon.is-in-bubble { visibility: hidden; pointer-events: none; }

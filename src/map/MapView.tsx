@@ -15,7 +15,8 @@ import "leaflet/dist/leaflet.css";
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
 import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
-import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
+import { OverlapFan, type FanPin } from "./overlapFan";
+import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
 import { describeEvent, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
@@ -118,6 +119,8 @@ export function MapView(props: MapViewProps): ReactElement {
   const sensorGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const trafficLightGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const controllerGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  // Bubble effect for important pins on top of each other (src/map/overlapFan.ts); made with the map.
+  const overlapFanReference = useRef<OverlapFan | null>(null);
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
   const popupReference = useRef<L.Popup | null>(null);
   // Callbacks change on every App render; refs let the Leaflet handlers always call the latest one.
@@ -148,6 +151,7 @@ export function MapView(props: MapViewProps): ReactElement {
     controllerGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
     placeGroupReference.current.addTo(leafletMap);
+    overlapFanReference.current = new OverlapFan(leafletMap);
     const container: HTMLElement = leafletMap.getContainer();
     const applyDetailLevel = (): void => {
       const level: DetailLevel = detailLevelForZoom(leafletMap.getZoom());
@@ -268,6 +272,8 @@ export function MapView(props: MapViewProps): ReactElement {
   useEffect(() => {
     const sensorGroup: L.LayerGroup = sensorGroupReference.current;
     sensorGroup.clearLayers();
+    // Only down sensors join the bubbles: working ones are many and quiet.
+    const fanPins: FanPin[] = [];
     props.sensors.forEach((sensor: AcyclicaSensor) => {
       const isAlarm: boolean = sensor.isDown && !sensor.isIgnored;
       if (!isAlarm && !props.showSensors) return;
@@ -278,7 +284,9 @@ export function MapView(props: MapViewProps): ReactElement {
       marker.bindTooltip(tooltipMarkup(sensor.name, statusText), { direction: "top", offset: [0, -16], className: "rich-tooltip" });
       marker.on("click", () => onSelectReference.current({ kind: "sensor", identifier: String(sensor.identifier) }));
       sensorGroup.addLayer(marker);
+      if (isAlarm) fanPins.push({ marker, color: SENSOR_COLORS.down });
     });
+    overlapFanReference.current?.registerPins("sensors", fanPins);
   }, [props.sensors, props.showSensors]);
 
   // Omnia controllers in alarm (createControllerMarker in mapLayers.ts): an octagon coloured by the kind of
@@ -286,6 +294,7 @@ export function MapView(props: MapViewProps): ReactElement {
   useEffect(() => {
     const layerGroup: L.LayerGroup = controllerGroupReference.current;
     layerGroup.clearLayers();
+    const fanPins: FanPin[] = [];
     props.controllers.forEach((controller: OmniaController) => {
       if (!controller.isAlarm && !props.showAllControllers) return;
       const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status, controller.isAlarm);
@@ -293,7 +302,9 @@ export function MapView(props: MapViewProps): ReactElement {
       marker.bindTooltip(tooltipMarkup(`Controlador ${controller.shortNumber} · ${controller.intersection}`, subtext), { direction: "top", offset: [0, -18], className: "rich-tooltip" });
       marker.on("click", () => onSelectReference.current({ kind: "controller", identifier: controller.identifier }));
       layerGroup.addLayer(marker);
+      fanPins.push({ marker, color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a" });
     });
+    overlapFanReference.current?.registerPins("controllers", fanPins);
   }, [props.controllers, props.showAllControllers]);
 
   // Traffic-light reports (createTrafficLightMarker in mapLayers.ts): one pin per corner, coloured by the state
@@ -301,6 +312,7 @@ export function MapView(props: MapViewProps): ReactElement {
   useEffect(() => {
     const layerGroup: L.LayerGroup = trafficLightGroupReference.current;
     layerGroup.clearLayers();
+    const fanPins: FanPin[] = [];
     const now: number = Date.now();
     props.trafficLightGroups.forEach((group: TrafficLightGroup) => {
       const isRecent: boolean = now - group.latestAt < 3 * 3600000;
@@ -310,7 +322,9 @@ export function MapView(props: MapViewProps): ReactElement {
       marker.bindTooltip(tooltipMarkup(`Semáforo · ${group.place.label || newest.locationText}`, subtext), { direction: "top", offset: [0, -18], className: "rich-tooltip" });
       marker.on("click", () => onSelectReference.current({ kind: "trafficLight", identifier: group.identifier }));
       layerGroup.addLayer(marker);
+      fanPins.push({ marker, color: TRAFFIC_LIGHT_COLORS[group.statusKind] });
     });
+    overlapFanReference.current?.registerPins("trafficLights", fanPins);
   }, [props.trafficLightGroups]);
 
   // The address search result: the street in teal under a dark pin. Clicking the pin reopens its popup.
@@ -352,7 +366,12 @@ export function MapView(props: MapViewProps): ReactElement {
   useEffect(() => {
     const wazeGroup: L.LayerGroup = wazeGroupReference.current;
     wazeGroup.clearLayers();
-    if (!props.showWaze || !props.wazeSnapshot) return;
+    // Accidents, stopped vehicles and traffic-light faults join the bubbles; ordinary reports do not.
+    const fanPins: FanPin[] = [];
+    if (!props.showWaze || !props.wazeSnapshot) {
+      overlapFanReference.current?.registerPins("waze", fanPins);
+      return;
+    }
     props.wazeSnapshot.lines.forEach((line: WazeLineFeature) => {
       // Irregularities are dashed so they never read as a jam level colour.
       const polyline: L.Polyline = L.polyline(line.coordinates, {
@@ -375,7 +394,9 @@ export function MapView(props: MapViewProps): ReactElement {
       marker.bindTooltip(describeEvent(alert) + ((alert.reportCount ?? 1) > 1 ? ` · ${alert.reportCount} reportes` : ""), { direction: "top", offset: [0, -14] });
       marker.on("click", () => onSelectReference.current({ kind: "alert", identifier: alert.identifier }));
       wazeGroup.addLayer(marker);
+      if (alert.priorityKind || isWazeTrafficLightFault(alert)) fanPins.push({ marker, color: alert.color });
     });
+    overlapFanReference.current?.registerPins("waze", fanPins);
   }, [props.wazeSnapshot, props.showWaze, ringStateByIdentifier]);
 
   // Opens the shared popup wherever the current selection is, and closes it when the selection clears.
