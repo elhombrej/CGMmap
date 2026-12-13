@@ -43,8 +43,10 @@ export const CAMERA_COLOR: string = "#287c8a";
 
 // Visual weight of each marker family. Higher z-index offsets draw on top.
 // "place" is the result of the top-bar search (src/components/GlobalSearch.tsx); it sits above everything.
-const PIN_SIZES = { camera: 18, report: 24, priority: 36, place: 30 } as const;
-const PIN_Z_INDEX = { camera: 0, report: 1000, priority: 3000, place: 5000 } as const;
+// "signal": Waze "Semáforo con falla", between a regular report and an accident in size and stacking, so a
+// broken traffic light stands out from the other reports without competing with accidents.
+const PIN_SIZES = { camera: 18, report: 24, signal: 30, priority: 36, place: 30 } as const;
+const PIN_Z_INDEX = { camera: 0, report: 1000, signal: 2000, priority: 3000, place: 5000 } as const;
 
 export type PinFamily = keyof typeof PIN_SIZES;
 
@@ -75,7 +77,7 @@ export function createPinMarker(
           : ringState === "viewed"
             ? "is-viewed"
             : "is-pending";
-  const familyClass: string = family === "priority" ? "is-priority" : family === "camera" ? "is-camera" : family === "place" ? "is-place" : "is-report";
+  const familyClass: string = family === "priority" ? "is-priority" : family === "camera" ? "is-camera" : family === "place" ? "is-place" : family === "signal" ? "is-signal" : "is-report";
   return L.marker(coordinates, {
     zIndexOffset: PIN_Z_INDEX[family] + (stateClass === "is-pending" ? 500 : 0),
     keyboard: true,

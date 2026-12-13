@@ -753,7 +753,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .switch-with-options:not(.is-open) .switch-options-toggle .section-chevron { transform: rotate(-90deg); }
 
 /* Combined Waze reports (src/waze/eventGroups.ts): how many reports a pin stands for, on its top-right corner. */
-.map-pin .pin-count { position: absolute; top: -6px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #121212; color: #fff; border: 1.5px solid #fff; font: 600 10px/13px var(--adg-font, system-ui), sans-serif; text-align: center; pointer-events: none; }
+.map-pin .pin-count { position: absolute; z-index: 3; top: -8px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #121212; color: #fff; border: 1.5px solid #fff; font: 600 10px/13px var(--adg-font, system-ui), sans-serif; text-align: center; pointer-events: none; }
 
 /* "Fuentes en esta esquina" (FeaturePopup.tsx SourcesBlock): the sheet, Omnia and Waze sides of one traffic-light problem. */
 .sources-block { margin: 10px 0 4px; display: grid; gap: 4px; }
@@ -773,3 +773,13 @@ button.source-line:hover { border-color: var(--adg-fg); }
 .event-row.is-last-opened { background: var(--adg-muted); box-shadow: inset 3px 0 0 var(--adg-fg); }
 /* The other sources of a traffic-light problem (sheet, Omnia, Waze). */
 .tag.is-source { border-style: dashed; }
+
+/* Waze "Semáforo con falla" (family "signal" in mapLayers.ts): dark rounded tile with an amber frame and icon,
+   bigger than a regular report and smaller than an accident; it shrinks less when zoomed out. */
+.map-pin.is-signal { background: #121212; color: #f59e0b; border: 2px solid #f59e0b; border-radius: 7px; box-shadow: 0 2px 6px rgba(18, 18, 18, .35); transition: transform .25s var(--adg-ease); }
+.detail-mid .map-pin.is-signal { transform: scale(.85); }
+.detail-far .map-pin.is-signal { transform: scale(.7); }
+/* The rings around accidents (blinking, viewed, Visto, No ubicable) stay under the report-count badge. */
+.map-pin.is-priority::after { z-index: 1; }
+/* The connector download button wraps inside its box instead of running past the panel edge. */
+.connector-box .button { align-self: stretch; justify-content: center; max-width: 100%; box-sizing: border-box; white-space: normal; text-align: center; }

@@ -14,6 +14,7 @@ import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import type { CameraFeature } from "./parseKml";
+import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
 import { BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
 import { describeEvent, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
@@ -368,7 +369,7 @@ export function MapView(props: MapViewProps): ReactElement {
     props.wazeSnapshot.alerts.forEach((alert: WazeAlertFeature) => {
       const marker: L.Marker = alert.priorityKind
         ? createPinMarker(alert.coordinates, alert.iconName, alert.color, "priority", ringStateByIdentifier.get(alert.identifier) ?? null, alert.reportCount)
-        : createPinMarker(alert.coordinates, alert.iconName, alert.color, "report", null, alert.reportCount);
+        : createPinMarker(alert.coordinates, alert.iconName, alert.color, isWazeTrafficLightFault(alert) ? "signal" : "report", null, alert.reportCount);
       marker.bindTooltip(describeEvent(alert) + ((alert.reportCount ?? 1) > 1 ? ` · ${alert.reportCount} reportes` : ""), { direction: "top", offset: [0, -14] });
       marker.on("click", () => onSelectReference.current({ kind: "alert", identifier: alert.identifier }));
       wazeGroup.addLayer(marker);
