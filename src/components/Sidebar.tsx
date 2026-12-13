@@ -260,14 +260,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
             </span>
             <span aria-hidden="true">{props.isTravelTimesOpen ? "←" : "→"}</span>
           </button>
-          <button className={`launch-tile ${props.isViaPublicaOpen ? "is-active" : ""}`} onClick={props.onToggleViaPublica} aria-expanded={props.isViaPublicaOpen} style={{ marginTop: 8 }}>
-            <Icon name="construction" size={20} />
-            <span className="grow">
-              <span className="tile-title" style={{ display: "block" }}>Actividad en vía pública</span>
-              <span className="small muted">Cortes, obras y reservas de la Intendencia</span>
-            </span>
-            <span aria-hidden="true">{props.isViaPublicaOpen ? "←" : "→"}</span>
-          </button>
           <BlankPostTile onNotify={props.onNotify} />
         </FoldingSection>
 
