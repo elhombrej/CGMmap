@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LatitudeLongitude } from "../../shared/types";
 import { fetchApiText, postApiJson } from "../api";
 import { normalizePlaceText, placeTrafficLightLocations, type ValidatedPlace } from "./placeValidation";
+import { WAZE_FAULT_KEY_PREFIX } from "./incidentSources";
 import { classifyStatus, mergeMarks, parseFixTime, type TrafficLightMarks, type TrafficLightMarkState, type TrafficLightStatusKind } from "./resolution";
 
 export type { TrafficLightStatusKind } from "./resolution";
@@ -65,6 +66,8 @@ export interface TrafficLightState {
   recentOpenReports: TrafficLightReport[];
   // Reports of the last 7 days removed by an operator, so they can be brought back.
   removedKeys: string[];
+  // Keys (wazeFaultMarkKey) of the Waze traffic-light faults an operator removed from the map.
+  removedWazeFaultKeys: string[];
   unplaced: TrafficLightReport[];
   sheetUrl: string;
   // True while new places are being looked up. A report without a place while this is false means the
@@ -174,7 +177,7 @@ export function useTrafficLightReports(
   userName: string,
   onNewReports: (reports: TrafficLightReport[]) => void,
 ): TrafficLightState & { markReports: (keys: string[], state: TrafficLightMarkState) => Promise<boolean> } {
-  const [state, setState] = useState<TrafficLightState>({ groups: [], recentOpenReports: [], removedKeys: [], unplaced: [], sheetUrl: "", isLookingUpPlaces: false, loadedAt: null, errorMessage: "" });
+  const [state, setState] = useState<TrafficLightState>({ groups: [], recentOpenReports: [], removedKeys: [], removedWazeFaultKeys: [], unplaced: [], sheetUrl: "", isLookingUpPlaces: false, loadedAt: null, errorMessage: "" });
   const onNewReportsReference = useRef(onNewReports);
   onNewReportsReference.current = onNewReports;
   const marksReference = useRef<TrafficLightMarks>(readStoredMarks());
@@ -226,6 +229,7 @@ export function useTrafficLightReports(
         groups: groupReports(reports, now),
         recentOpenReports: reports.filter((report: TrafficLightReport) => report.reportedAt >= windowStart && classifyStatus(report.status) !== "resolved"),
         removedKeys: resolved.filter((report) => report.isRemoved).map((report) => report.key),
+        removedWazeFaultKeys: Object.entries(marksReference.current).filter(([key, mark]) => key.startsWith(WAZE_FAULT_KEY_PREFIX) && mark.state === "hidden").map(([key]) => key),
         unplaced: reports.filter((report: TrafficLightReport) => !report.place?.coordinates && report.statusKind !== "resolved"),
         sheetUrl,
         isLookingUpPlaces,

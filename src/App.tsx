@@ -36,7 +36,7 @@ import { Icon } from "./icons";
 import { copyPlainText, describeEvent, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
-import { findTrafficLightSources, isWazeTrafficLightFault, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
+import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
@@ -443,6 +443,16 @@ export function App(): ReactElement {
     ];
     const isCoveredFault = (alert: WazeAlertFeature): boolean =>
       isWazeTrafficLightFault(alert) && incidentPoints.some((point: LatitudeLongitude) => distanceMeters(point, alert.coordinates) <= SAME_INCIDENT_METERS);
+    // A Waze fault is also left off the map when an operator removed it ("Quitar del mapa", shared with everyone),
+    // or when the Omnia controller of that corner is in "On": the fault looks fixed, and Waze often keeps the
+    // report for hours after.
+    const removedFaultKeys: Set<string> = new Set(trafficLights.removedWazeFaultKeys);
+    const workingControllerPoints: LatitudeLongitude[] = controllerStatus.controllers
+      .filter((controller: OmniaController) => !controller.isAlarm)
+      .map((controller: OmniaController) => controller.coordinates);
+    const isSettledFault = (alert: WazeAlertFeature): boolean =>
+      isWazeTrafficLightFault(alert) &&
+      (removedFaultKeys.has(wazeFaultMarkKey(alert.identifier)) || workingControllerPoints.some((point: LatitudeLongitude) => distanceMeters(point, alert.coordinates) <= SAME_INCIDENT_METERS));
     const mergeAlerts = (alerts: WazeAlertFeature[]): WazeAlertFeature[] => (settings.combineSimilarReports ? mergeTrafficLightFaults(alerts.filter((alert: WazeAlertFeature) => !isCoveredFault(alert))) : alerts);
     return {
       ...snapshot,
@@ -450,6 +460,7 @@ export function App(): ReactElement {
         .filter(areaFilter.isAlertCovered)
         .filter((alert: WazeAlertFeature) => !groupedEvents.hiddenIdentifiers.has(alert.identifier))
         .filter((alert: WazeAlertFeature) => isAlertKindShown(alert, hiddenKinds))
+        .filter((alert: WazeAlertFeature) => !isSettledFault(alert))
         .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert))
         .map((alert: WazeAlertFeature) => {
           const reportCount: number = groupSizeByIdentifier.get(alert.identifier) ?? 1;
@@ -459,7 +470,7 @@ export function App(): ReactElement {
     };
     // `staleSignature` re-checks the age limit as time passes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds, settings.combineSimilarReports, groupedEvents, trafficLights.groups, controllerStatus.controllers]);
+  }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds, settings.combineSimilarReports, groupedEvents, trafficLights.groups, trafficLights.removedWazeFaultKeys, controllerStatus.controllers]);
 
 
   // Streets and corners of every accident and stopped vehicle are looked up as soon as it appears, two at a
@@ -696,6 +707,13 @@ export function App(): ReactElement {
     });
   }, [markReports, notify]);
 
+  // "Quitar del mapa" on a Waze traffic-light fault: kept in the same shared marks as the sheet's reports.
+  const removeWazeFaults = useCallback((identifiers: string[]): void => {
+    setSelection(null);
+    markTrafficLights([...new Set(identifiers)].map(wazeFaultMarkKey), "hidden");
+    notify("Quitado del mapa para todos", true);
+  }, [markTrafficLights, notify]);
+
   // The React content of the single map popup, rendered by MapView through a portal.
   // The sheet, Omnia and Waze sides of the traffic-light problem the open popup is about ("Fuentes").
   const selectionTrafficLightSources: TrafficLightSources | null = useMemo(() => {
@@ -735,6 +753,7 @@ export function App(): ReactElement {
           hasPoliceNearby={hasPoliceNearSelection}
           trafficLightSources={selectionTrafficLightSources}
           onOpenSource={openSource}
+          onRemoveWazeFaults={removeWazeFaults}
         />
       );
     }
@@ -751,7 +770,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment, selectionTrafficLightSources, openSource]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment, selectionTrafficLightSources, openSource, removeWazeFaults]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -948,7 +967,8 @@ export function App(): ReactElement {
         trafficLightReports={trafficLights.recentOpenReports}
         isLookingUpTrafficLightPlaces={trafficLights.isLookingUpPlaces}
         onOpenTrafficLight={openTrafficLight}
-        removedTrafficLightKeys={trafficLights.removedKeys}
+        // "Mostrar quitados" brings back the sheet's reports and the Waze faults removed from the map alike.
+        removedTrafficLightKeys={[...trafficLights.removedKeys, ...trafficLights.removedWazeFaultKeys]}
         onMarkTrafficLights={markTrafficLights}
         downSensors={downSensors}
         onOpenSensor={openSensor}

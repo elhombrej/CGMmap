@@ -353,6 +353,8 @@ interface AlertPopupProps {
   // For a "Semáforo con falla": the sheet report and Omnia controller at the same corner (incidentSources.ts).
   trafficLightSources?: TrafficLightSources | null;
   onOpenSource?: (selection: MapSelection) => void;
+  // For a "Semáforo con falla": removes it, and the other Waze faults of the same corner, from everyone's map.
+  onRemoveWazeFaults?: (identifiers: string[]) => void;
 }
 
 // "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped
@@ -372,7 +374,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -437,6 +439,16 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
             values={{ place: [location.streetName || source.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
             onNotify={onNotify}
           />
+        )}
+        {/* Like the sheet's reports: Waze drivers rarely report a fixed light again, so the pin would stay for
+            hours. Removing takes the corner's Waze faults off every operator's map. */}
+        {alert && onRemoveWazeFaults && trafficLightSources && (
+          <button
+            className="text-link"
+            onClick={() => onRemoveWazeFaults([alert.identifier, ...trafficLightSources.wazeFaults.map((fault: WazeAlertFeature) => fault.identifier)])}
+          >
+            Quitar del mapa
+          </button>
         )}
       </div>
     </div>

@@ -35,6 +35,15 @@ function nearest<Item>(items: Item[], coordinatesOf: (item: Item) => LatitudeLon
   return best;
 }
 
+// The key of a Waze "Semáforo con falla" in the shared traffic-light marks (the same store as the sheet reports'
+// "Quitar del mapa", TrafficLights.gs), so removing one hides it for every operator. The backend takes keys of up to
+// 32 characters of [\w=-]: "wz=" plus the report's uuid without its dashes, cut to fit. Sheet keys are 16
+// characters of web-safe base64, which never hold "=" that early, so the two kinds cannot collide.
+export const WAZE_FAULT_KEY_PREFIX: string = "wz=";
+export function wazeFaultMarkKey(identifier: string): string {
+  return (WAZE_FAULT_KEY_PREFIX + identifier.replace(/[^\w]/g, "")).slice(0, 32);
+}
+
 export function isWazeTrafficLightFault(alert: WazeAlertFeature): boolean {
   return !alert.priorityKind && wazeAlertKind(alert) === "trafficLight";
 }
