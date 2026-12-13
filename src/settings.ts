@@ -40,6 +40,9 @@ export interface UserSettings {
   // "Controladores Omnia": also draw the controllers in "On" (green). The ones out of "On" are always drawn and
   // announced, switch or not, whenever the CGM Conector can read Omnia (src/controllers/useControllerStatus.ts).
   watchControllers: boolean;
+  // "Cámaras Omnia": draws the cameras Omnia reports down. Off: nothing at all. Never announced either way
+  // (src/omniaCameras/useOmniaCameras.ts).
+  showOmniaCameras: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];
   watchAccidents: boolean;
@@ -84,6 +87,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showSensors: false,
   showTrafficLights: true,
   watchControllers: false,
+  showOmniaCameras: false,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
   watchAccidents: true,
   watchStopped: true,

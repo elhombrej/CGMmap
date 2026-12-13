@@ -40,6 +40,9 @@ interface SidebarProps {
   // "Controladores Omnia" (useControllerStatus): status line and how many are not "On".
   controllerStatus: LoadStatus;
   controllerAlarmCount: number;
+  // "Cámaras Omnia" (useOmniaCameras): how many are down, and a load error (shown only with the switch on).
+  omniaCameraDownCount: number;
+  omniaCameraError: string;
   trafficLightStatus: LoadStatus;
   trafficLightOpenCount: number;
   // Reports whose "Ubicación" could not be placed on the map (shown with a link to fix the cell).
@@ -233,6 +236,19 @@ export function Sidebar(props: SidebarProps): ReactElement {
               <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
             </p>
           </SwitchWithOptions>
+          <SwitchWithOptions
+            switchKey="omniaCameras"
+            label="Cámaras Omnia"
+            meta={settings.showOmniaCameras && props.omniaCameraDownCount ? `${props.omniaCameraDownCount} caída${props.omniaCameraDownCount === 1 ? "" : "s"}` : ""}
+            isChecked={settings.showOmniaCameras}
+            onChange={(isChecked) => updateSettings({ showOmniaCameras: isChecked })}
+            {...sectionProps}
+          >
+            <p className="small muted switch-note">
+              Prendido: muestra en el mapa las cámaras que Omnia da caídas. No avisa ni suma a Recientes. Apagado: no se muestran.
+            </p>
+          </SwitchWithOptions>
+          {settings.showOmniaCameras && props.omniaCameraError && <div className="status-line is-error">Cámaras Omnia: {props.omniaCameraError}</div>}
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           {/* Load details only matter when something fails, so only failures are shown. */}
           {props.wazeStatus.isError && <div className="status-line is-error">Waze: {props.wazeStatus.message}</div>}

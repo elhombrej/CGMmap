@@ -70,7 +70,7 @@ interface OmniaFeature {
 }
 
 // Converts Omnia's web-mercator metres to latitude and longitude.
-function mercatorToLatitudeLongitude(x: number, y: number): LatitudeLongitude {
+export function mercatorToLatitudeLongitude(x: number, y: number): LatitudeLongitude {
   const longitude: number = (x / MERCATOR_RADIUS_METERS) * (180 / Math.PI);
   const latitude: number = (2 * Math.atan(Math.exp(y / MERCATOR_RADIUS_METERS)) - Math.PI / 2) * (180 / Math.PI);
   return [latitude, longitude];

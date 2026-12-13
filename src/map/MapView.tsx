@@ -16,10 +16,11 @@ import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature
 import type { CameraFeature } from "./parseKml";
 import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
 import { OverlapFan, type FanPin } from "./overlapFan";
-import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState } from "./mapLayers";
+import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState, createOmniaCameraMarker, OMNIA_CAMERA_DOWN_COLOR } from "./mapLayers";
 import { describeEvent, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
+import type { OmniaCamera } from "../omniaCameras/useOmniaCameras";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
@@ -38,6 +39,8 @@ export type MapSelection =
   | { kind: "sensor"; identifier: string }
   // An Omnia traffic-light controller in alarm; the identifier is Omnia's controller id.
   | { kind: "controller"; identifier: string }
+  // A camera Omnia reports down (src/omniaCameras/useOmniaCameras.ts); the identifier is Omnia's camera id.
+  | { kind: "omniaCamera"; identifier: string }
   // A corner with traffic-light reports (TrafficLightGroup.identifier).
   | { kind: "trafficLight"; identifier: string };
 
@@ -67,6 +70,9 @@ interface MapViewProps {
   // `showAllControllers` (the "Controladores Omnia" switch).
   controllers: OmniaController[];
   showAllControllers: boolean;
+  // Omnia cameras (useOmniaCameras). Only the down ones are drawn, and only with `showOmniaCameras`.
+  omniaCameras: OmniaCamera[];
+  showOmniaCameras: boolean;
   // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
   trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
@@ -119,6 +125,7 @@ export function MapView(props: MapViewProps): ReactElement {
   const sensorGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const trafficLightGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const controllerGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const omniaCameraGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   // Bubble effect for important pins on top of each other (src/map/overlapFan.ts); made with the map.
   const overlapFanReference = useRef<OverlapFan | null>(null);
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
@@ -149,6 +156,7 @@ export function MapView(props: MapViewProps): ReactElement {
     sensorGroupReference.current.addTo(leafletMap);
     trafficLightGroupReference.current.addTo(leafletMap);
     controllerGroupReference.current.addTo(leafletMap);
+    omniaCameraGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
     placeGroupReference.current.addTo(leafletMap);
     overlapFanReference.current = new OverlapFan(leafletMap);
@@ -308,6 +316,25 @@ export function MapView(props: MapViewProps): ReactElement {
     });
     overlapFanReference.current?.registerPins("controllers", fanPins);
   }, [props.controllers, props.showAllControllers]);
+
+  // Omnia cameras that are down (createOmniaCameraMarker in mapLayers.ts), only with the "Cámaras Omnia" switch on.
+  // Clicking opens OmniaCameraPopup (built by App for kind "omniaCamera"). They join the overlap bubbles.
+  useEffect(() => {
+    const layerGroup: L.LayerGroup = omniaCameraGroupReference.current;
+    layerGroup.clearLayers();
+    const fanPins: FanPin[] = [];
+    if (props.showOmniaCameras) {
+      props.omniaCameras.forEach((camera: OmniaCamera) => {
+        if (!camera.isDown) return;
+        const marker: L.Marker = createOmniaCameraMarker(camera.coordinates);
+        marker.bindTooltip(tooltipMarkup(`${camera.name} · ${camera.description}`, `Caída en Omnia · ${camera.status}`), { direction: "top", offset: [0, -16], className: "rich-tooltip" });
+        marker.on("click", () => onSelectReference.current({ kind: "omniaCamera", identifier: camera.identifier }));
+        layerGroup.addLayer(marker);
+        fanPins.push({ marker, color: OMNIA_CAMERA_DOWN_COLOR });
+      });
+    }
+    overlapFanReference.current?.registerPins("omniaCameras", fanPins);
+  }, [props.omniaCameras, props.showOmniaCameras]);
 
   // Traffic-light reports (createTrafficLightMarker in mapLayers.ts): one pin per corner, coloured by the state
   // of its newest report. Hovering shows what was reported; clicking opens TrafficLightPopup (kind "trafficLight").

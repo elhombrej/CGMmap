@@ -27,6 +27,9 @@ Object.assign(ICON_PATHS, {
   "info": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 16v-4\" /> <path d=\"M12 8h.01\" />"
 });
 
+// Omnia cameras that are down (map pin and popups).
+Object.assign(ICON_PATHS, {"video-off": "<path d=\"M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196\" /> <path d=\"M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2\" /> <path d=\"m2 2 20 20\" />"});
+
 // Builds the SVG markup for one icon. Unknown names fall back to a question-mark circle.
 export function iconSvgMarkup(iconName: string, size: number = 18, strokeWidth: number = 1.75): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[iconName] || ICON_PATHS["circle-help"]}</svg>`;
