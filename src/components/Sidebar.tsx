@@ -19,6 +19,9 @@ import { ConnectorSection } from "./ConnectorSection";
 import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
 import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 
+// The "Portal de Trabajo" link at the top of the sidebar.
+const PORTAL_DE_TRABAJO_URL: string = "https://filemanagement.sharepoint.com/:u:/r/sites/OperacinCGM/SitePages/Portal-De-Trabajo.aspx?d=wc082e7c571234f2c9097af0a1d5bd191&csf=1&web=2&share=IQDF54LAI3EsT5CXrwodW9GRAe5Co4BSO-VCy0vWz8hYyoU&e=YwklpC";
+
 export interface LoadStatus {
   message: string;
   isError: boolean;
@@ -170,6 +173,12 @@ export function Sidebar(props: SidebarProps): ReactElement {
       </header>
 
       <div className="panel-scroll">
+        {/* Quick access to the Portal de Trabajo, above the layers; opens in a new window. */}
+        <a className="portal-link" href={PORTAL_DE_TRABAJO_URL} target="_blank" rel="noopener noreferrer">
+          <Icon name="users" size={18} />
+          <span className="grow">Portal de Trabajo</span>
+          <Icon name="external-link" size={16} />
+        </a>
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
           <SwitchWithOptions switchKey="cameras" label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps} />
           <SwitchWithOptions switchKey="waze" label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} {...sectionProps}>

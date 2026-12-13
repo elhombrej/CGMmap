@@ -794,3 +794,9 @@ button.source-line:hover { border-color: var(--adg-fg); }
 .recent-row > .removable-row, .recent-row > .event-row { flex: 1; min-width: 0; }
 .recent-done { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 52px; border: 0; border-left: 1px solid var(--adg-border); background: transparent; color: var(--adg-muted-fg); font: inherit; font-size: 11px; cursor: pointer; }
 .recent-done:hover { background: var(--adg-muted); color: var(--review-confirmed); }
+
+/* "Portal de Trabajo" quick link at the top of the left panel (Sidebar.tsx). */
+.portal-link { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--adg-border); color: inherit; text-decoration: none; font-weight: 500; }
+.portal-link:hover { background: var(--adg-muted); }
+.portal-link .icon:last-child, .portal-link svg:last-child { color: var(--adg-muted-fg); }
+.portal-link .grow { flex: 1; min-width: 0; }
