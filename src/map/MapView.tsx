@@ -297,12 +297,16 @@ export function MapView(props: MapViewProps): ReactElement {
     const fanPins: FanPin[] = [];
     props.controllers.forEach((controller: OmniaController) => {
       if (!controller.isAlarm && !props.showAllControllers) return;
-      const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status, controller.isAlarm);
+      // In "On" (only with the switch on): a small green dot like the cameras, under everything and out of the
+      // bubbles. Out of "On": the big blinking octagon, which joins the bubbles.
+      const marker: L.Marker = controller.isAlarm
+        ? createControllerMarker(controller.coordinates, controller.status, true)
+        : createPinMarker(controller.coordinates, "traffic-light", "#16a34a", "camera");
       const subtext: string = [controller.status, controller.alarmSince ? `desde ${formatTimeAgo(controller.alarmSince)}` : ""].filter(Boolean).join(" · ");
       marker.bindTooltip(tooltipMarkup(`Controlador ${controller.shortNumber} · ${controller.intersection}`, subtext), { direction: "top", offset: [0, -18], className: "rich-tooltip" });
       marker.on("click", () => onSelectReference.current({ kind: "controller", identifier: controller.identifier }));
       layerGroup.addLayer(marker);
-      fanPins.push({ marker, color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a" });
+      if (controller.isAlarm) fanPins.push({ marker, color: controllerStatusColor(controller.status) });
     });
     overlapFanReference.current?.registerPins("controllers", fanPins);
   }, [props.controllers, props.showAllControllers]);
