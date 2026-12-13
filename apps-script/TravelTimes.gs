@@ -1,6 +1,27 @@
 // ---- Acyclica travel times: one value per route per 15 minutes, for one local day -------------------
-// The route names in Acyclica start with "VMS <code> ..."; the 14 codes below become the table columns.
-const TT_ROUTE_CODES = ["2.1a", "2.1b", "2.2a", "2.2b", "4.1a", "4.1b", "4.2a", "4.2b", "5.1", "5.2a", "5.2b", "6.1", "6.2", "6.3"];
+// The routes below become the table columns, each tagged with the shift whose publishing it feeds:
+// - Vespertino (15:45 to 20:30): the 14 evening VMS signs. Their Acyclica names start with "VMS <code> ...",
+//   so they are found by that pattern.
+// - Matutino (6:15 to 10:00; the report covers 7:00 to 10:00): the 7 morning points. Most are "ORET ..."
+//   routes and "VMS 1.2" has no "a", so each is pinned to its Acyclica id (checked against the inventory
+//   on 2026-12-13). The map's "Para publicar" list (src/travelTimes/publishReference.json) uses the same codes.
+// The Script Property ACYCLICA_ROUTE_IDS still overrides any of them (see getAcyclicaRoutes).
+const TT_ROUTES = [
+  { code: "2.1a", shift: "Vespertino" }, { code: "2.1b", shift: "Vespertino" },
+  { code: "2.2a", shift: "Vespertino" }, { code: "2.2b", shift: "Vespertino" },
+  { code: "4.1a", shift: "Vespertino" }, { code: "4.1b", shift: "Vespertino" },
+  { code: "4.2a", shift: "Vespertino" }, { code: "4.2b", shift: "Vespertino" },
+  { code: "5.1", shift: "Vespertino" }, { code: "5.2a", shift: "Vespertino" }, { code: "5.2b", shift: "Vespertino" },
+  { code: "6.1", shift: "Vespertino" }, { code: "6.2", shift: "Vespertino" }, { code: "6.3", shift: "Vespertino" },
+  { code: "1.1", shift: "Matutino", id: 4951 },            // VMS 1.1 H.Yrigoyen - Bvar. España
+  { code: "1.2a", shift: "Matutino", id: 4952 },           // VMS 1.2 H. Yrigoyen - C. Vieja x Rambla
+  { code: "italia-hy", shift: "Matutino", id: 6274 },      // ORET Av. Italia: French > H.Yrigoyen
+  { code: "italia-byo", shift: "Matutino", id: 6276 },     // ORET Av. Italia: French > B. y Ordoñez
+  { code: "italia-total", shift: "Matutino", id: 6277 },   // ORET: Total - Av Italia - Entrada
+  { code: "rambla-espana", shift: "Matutino", id: 6282 },  // ORET Rambla: Barradas > Bvar. España
+  { code: "rambla-total", shift: "Matutino", id: 5401 },   // Total - Rambla - Entrada (not the old "zz" copies)
+];
+const TT_ROUTE_CODES = TT_ROUTES.map((route) => route.code);
 const TT_OFFSET_MINUTES = -180;              // Montevideo: UTC-3, no daylight saving
 const TT_SLOT_MS = 15 * 60000;
 const TT_HOLD_MS = 60 * 60000;               // a reading is carried forward at most one hour
@@ -45,20 +66,21 @@ function getAcyclicaInventory(settings) {
 
 function normalizeRouteName(text) { return String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
 
-// code -> { id, name }. By default each code takes the first route whose name contains "VMS <code>".
-// The optional Script Property ACYCLICA_ROUTE_IDS, a JSON object such as {"4.1a": 1234}, pins a code to a
-// specific route id instead, for signs whose Acyclica name does not follow that pattern or has several matches.
+// code -> { id, name }. A route with an id in TT_ROUTES takes that route; the others take the first route whose
+// name contains "VMS <code>". The optional Script Property ACYCLICA_ROUTE_IDS, a JSON object such as
+// {"4.1a": 1234}, pins a code to a specific route id instead, for signs whose Acyclica name changes.
 function getAcyclicaRoutes(settings) {
   const cache = CacheService.getScriptCache();
   const pinnedText = PropertiesService.getScriptProperties().getProperty("ACYCLICA_ROUTE_IDS") || "{}";
-  const cacheKey = "acy_routes:" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, pinnedText));
+  // The key covers TT_ROUTES too, so a new version of this file never reads a route list cached by an older one.
+  const cacheKey = "acy_routes:" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, pinnedText + JSON.stringify(TT_ROUTES)));
   const cached = cache.get(cacheKey);
   if (cached) return JSON.parse(cached);
   const pinnedIds = JSON.parse(pinnedText);
   const inventory = getAcyclicaInventory(settings);
   const found = {};
-  TT_ROUTE_CODES.forEach((code) => {
-    const pinnedId = pinnedIds[code];
+  TT_ROUTES.forEach(({ code, id }) => {
+    const pinnedId = pinnedIds[code] !== undefined ? pinnedIds[code] : id;
     const pattern = new RegExp("(^|\\s)vms\\s*" + code.replace(".", "\\.") + "(\\s|$)");
     const match = pinnedId !== undefined
       ? inventory.find((route) => String(route.id) === String(pinnedId))
@@ -125,10 +147,10 @@ function buildTravelTimes(day) {
       ? { values: slotAverages(parseStrengthCsv(response.getContentText()), dayStartMs, slotCount) }
       : { error: "HTTP " + response.getResponseCode() };
   });
-  const columns = TT_ROUTE_CODES.map((code) => {
+  const columns = TT_ROUTES.map(({ code, shift }) => {
     const route = routes[code];
-    if (!route) return { code, name: "", values: new Array(slotCount).fill(null), error: "route not found in Acyclica" };
-    return { code, id: route.id, name: route.name, ...byCode[code], values: byCode[code].values || new Array(slotCount).fill(null) };
+    if (!route) return { code, shift, name: "", values: new Array(slotCount).fill(null), error: "route not found in Acyclica" };
+    return { code, shift, id: route.id, name: route.name, ...byCode[code], values: byCode[code].values || new Array(slotCount).fill(null) };
   });
   return { day, generatedAt: Date.now(), slotMinutes: 15, offsetMinutes: TT_OFFSET_MINUTES, columns };
 }
@@ -247,17 +269,20 @@ function handleSensors() {
 
 // ---- Shift timer: today's table is prepared ahead, so "Calcular" in the map answers from the cache -------
 // refreshTravelTimesTrigger runs every 5 minutes (installed once by installTravelTimesTrigger) and, only
-// between 15:30 and 21:15 Montevideo time, rebuilds today's table and stores it under the same "tt:<day>"
-// key that handleTravelTimes reads, kept 15 minutes. Outside that window it returns at once without fetching.
-// Each run is one Acyclica call per route (14), about 950 calls per day, well inside the daily fetch quota.
-const TT_TIMER_FIRST_MINUTE = 15 * 60 + 30;
-const TT_TIMER_LAST_MINUTE = 21 * 60 + 15;
+// during the two shifts (6:00 to 10:45 and 15:30 to 21:15 Montevideo time, each a little wider than the shift),
+// rebuilds today's table and stores it under the same "tt:<day>" key that handleTravelTimes reads, kept
+// 15 minutes. Outside those windows it returns at once without fetching. Each run is one Acyclica call per
+// route (21), so about 126 runs and 2,650 calls per day, well inside the daily fetch quota (20,000).
+const TT_TIMER_WINDOWS = [
+  { firstMinute: 6 * 60, lastMinute: 10 * 60 + 45 },    // morning shift, 6:15 to 10:00
+  { firstMinute: 15 * 60 + 30, lastMinute: 21 * 60 + 15 },   // evening shift, 15:45 to 20:30
+];
 const TT_TIMER_CACHE_SECONDS = 900;
 
 function refreshTravelTimesTrigger() {
   const localNow = new Date(Date.now() + TT_OFFSET_MINUTES * 60000);
   const minuteOfDay = localNow.getUTCHours() * 60 + localNow.getUTCMinutes();
-  if (minuteOfDay < TT_TIMER_FIRST_MINUTE || minuteOfDay > TT_TIMER_LAST_MINUTE) return;
+  if (!TT_TIMER_WINDOWS.some((window) => minuteOfDay >= window.firstMinute && minuteOfDay <= window.lastMinute)) return;
   const day = localToday();
   writeCache("tt:" + day, JSON.stringify(buildTravelTimes(day)), TT_TIMER_CACHE_SECONDS);
 }

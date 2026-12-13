@@ -10,6 +10,11 @@
 //    src/travelTimes/publishReference.json, the trimmed file the app ships,
 //    so the test also proves that trimming kept everything needed.
 //
+// 3. Morning shift. The workbook has no examples for the 7 morning points, so
+//    these checks cover what the app adds for them: the reference has their
+//    limits and a full history for 6:15 to 10:00, a calculation gives a minute
+//    inside the limits, and a morning paste is read in the right order.
+//
 // Run it with `npm test` from the repository root or from travel-times.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -27,6 +32,7 @@ import {
   type VmsLimit,
 } from "../../src/travelTimes/publishCalculator";
 import { comparePastedWithApp, parsePastedAcyclica, parseTravelTimeSeconds, routeCodeFromHeader, slotLabelFromTimeCell } from "../../src/travelTimes/acyclicaPaste";
+import { SHIFTS } from "../../src/travelTimes/shifts";
 
 interface LiveSheetFixture {
   sheet: string;
@@ -212,6 +218,66 @@ function checkPasteParser(): string[] {
   return failures;
 }
 
+// Checks for the morning shift (Matutino), using the reference the app ships.
+function checkMorningShift(reference: PublishReference): string[] {
+  const failures: string[] = [];
+  const expectValue = (description: string, actualValue: unknown, expectedValue: unknown): void => {
+    if (JSON.stringify(actualValue) !== JSON.stringify(expectedValue)) failures.push(`${description}: expected ${JSON.stringify(expectedValue)}, got ${JSON.stringify(actualValue)}`);
+  };
+  const morningRoutes: PublishRoute[] = reference.routes.filter((route: PublishRoute) => route.shift === "Matutino");
+  const morningSlots: string[] = reference.shiftSlots.Matutino ?? [];
+  expectValue("Morning routes, in the paste order", morningRoutes.map((route: PublishRoute) => route.routeCode), SHIFTS.Matutino.pasteRouteOrder);
+  expectValue("Morning slots", [morningSlots[0], morningSlots[morningSlots.length - 1], morningSlots.length], ["6:15", "10:00", 16]);
+  expectValue("Morning report starts inside the shift", morningSlots.includes(SHIFTS.Matutino.firstReportSlot), true);
+  expectValue("Evening routes unchanged", reference.routes.filter((route: PublishRoute) => route.shift === "Vespertino").length, 14);
+
+  const weekdays: string[] = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
+  morningRoutes.forEach((route: PublishRoute) => {
+    if (typeof route.minimumMinutes !== "number" || typeof route.maximumMinutes !== "number") failures.push(`${route.routeCode}: limits are not numbers`);
+    weekdays.forEach((weekday: string) => {
+      const missing: string[] = morningSlots.filter((slot: string, slotIndex: number) => {
+        const statistics = reference.summary[route.vms]?.[weekday]?.[slot];
+        // The first slot only needs an average: its estimate is "Inicio".
+        return typeof statistics?.average !== "number" || (slotIndex > 0 && typeof statistics?.variation !== "number");
+      });
+      if (missing.length) failures.push(`${route.routeCode} ${weekday}: no history for ${missing.join(", ")}`);
+    });
+
+    // With Acyclica equal to the historic averages, every slot from 7:00 gives a minute inside the limits.
+    const actualTimesBySlot: Record<string, number | null> = {};
+    morningSlots.forEach((slot: string) => {
+      actualTimesBySlot[slot] = reference.summary[route.vms]?.Martes?.[slot]?.average ?? null;
+    });
+    const rows: TravelTimeRow[] = calculateTravelTimes({ vms: route.vms, shiftSlots: morningSlots, weekday: "Martes", actualTimesBySlot }, reference.summary, route, reference.errorMessage);
+    const reportRows: TravelTimeRow[] = rows.slice(morningSlots.indexOf(SHIFTS.Matutino.firstReportSlot));
+    const outside: TravelTimeRow[] = reportRows.filter(
+      (row: TravelTimeRow) => typeof row.published !== "number" || row.published < (route.minimumMinutes as number) || row.published > (route.maximumMinutes as number),
+    );
+    if (outside.length) failures.push(`${route.routeCode}: ${outside.map((row: TravelTimeRow) => `${row.slot}=${String(row.published)}`).join(", ")}`);
+  });
+  expectValue("Only Total Rambla has its variation worked out from averages",
+    reference.routes.filter((route: PublishRoute) => route.hasDerivedVariation).map((route: PublishRoute) => route.routeCode), ["rambla-total"]);
+
+  // An estimate over an hour on Total Rambla (maximum 58) must not wrap around to the minimum.
+  const totalRambla: PublishRoute | undefined = morningRoutes.find((route: PublishRoute) => route.routeCode === "rambla-total");
+  if (totalRambla) expectValue("62-minute estimate on Total Rambla", calculatePublishedValue(62 / 1440, totalRambla, reference.errorMessage), reference.errorMessage);
+
+  // Morning paste: a bare paste follows the morning order, a header may use the Acyclica names.
+  const firstSlots: string[] = morningSlots.slice(0, 2);
+  const bare = parsePastedAcyclica("6:15\t6:40\t14:05\t5:10\t8:20\t15:00\t13:30\t21:00\n6:30\t6:50\t14:10\t5:20\t8:30\t15:10\t13:40\t21:30", firstSlots, SHIFTS.Matutino.pasteRouteOrder);
+  expectValue("Morning bare paste has a time column", bare?.hasTimeColumn, true);
+  expectValue("Morning bare paste Total Rambla", bare?.secondsByRoute["rambla-total"], { "6:15": 21 * 60, "6:30": 21 * 60 + 30 });
+  const named = parsePastedAcyclica(
+    "Time\tORET Rambla: Barradas > Bvar. España\tVMS 1.2 H. Yrigoyen - C. Vieja x Rambla\tORET: Total - Av Italia - Entrada (Desde 18/01/17)\n6:15\t13:30\t14:05\t15:00",
+    firstSlots,
+    SHIFTS.Matutino.pasteRouteOrder,
+  );
+  expectValue("Morning header with Acyclica names", named?.routeCodes, ["rambla-espana", "1.2a", "italia-total"]);
+  expectValue('Header "ORET Av. Italia: French > B. y Ordoñez"', routeCodeFromHeader("ORET Av. Italia: French > B. y Ordoñez (Desde 18/01/17)"), "italia-byo");
+  expectValue('Header "Total - Rambla - Entrada"', routeCodeFromHeader("Total - Rambla - Entrada"), "rambla-total");
+  return failures;
+}
+
 function main(): void {
   const tables: ReferenceTablesFixture = readJson(join(travelTimesFolder, "fixtures", "referenceTables.json"));
   const fullSummary: HistoricSummary = readJson(join(travelTimesFolder, "fixtures", "historicSummary.json"));
@@ -228,6 +294,11 @@ function main(): void {
   const pasteFailures: string[] = checkPasteParser();
   console.log(pasteFailures.length === 0 ? "  all passed" : pasteFailures.map((line: string) => `  FAIL ${line}`).join("\n"));
   hasFailure ||= pasteFailures.length > 0;
+
+  console.log("\nMorning shift");
+  const morningFailures: string[] = checkMorningShift(appReference);
+  console.log(morningFailures.length === 0 ? "  all passed" : morningFailures.map((line: string) => `  FAIL ${line}`).join("\n"));
+  hasFailure ||= morningFailures.length > 0;
 
   console.log("\nLive sheets (must match the workbook exactly)");
   examples.liveSheets.forEach((liveSheet: LiveSheetFixture) => {

@@ -1,13 +1,19 @@
 // "Para publicar" tab of the travel-times drawer (TravelTimesDrawer.tsx renders it).
-// It shows, for each of the 14 Acyclica routes, the minutes ready to publish on
-// its VMS sign: the same value the workbook gives in column X of "Presentacion",
-// including "No publicar" when the estimate is above the sign's maximum.
+// It shows, for each Acyclica route of the chosen shift, the minutes ready to
+// publish on its sign: the same value the workbook gives in column X of
+// "Presentacion", including "No publicar" when the estimate is above the sign's
+// maximum. The "Mañana" / "Tarde" switch picks the shift (src/travelTimes/shifts.ts):
+// the 7 morning points, 6:15 to 10:00 and reported from 7:00, or the 14 evening
+// VMS signs, 15:45 to 20:30 and reported from 16:30. It starts on the morning
+// before noon and on the evening after.
 //
 // How it works: "Calcular" loads one day of Acyclica times (one ?src=tt call,
-// the same source as the "Tabla Acyclica" tab), loads the historic summary
-// (src/travelTimes/publishReference.json, built from the workbook), and runs
-// calculateTravelTimes from src/travelTimes/publishCalculator.ts for every route.
-// "Copiar reporte" copies the rows 16:30 to 20:30 in the layout of the
+// the same source as the "Tabla Acyclica" tab, with the routes of both shifts),
+// loads the historic summary (src/travelTimes/publishReference.json, built from
+// the workbook), and runs calculateTravelTimes from
+// src/travelTimes/publishCalculator.ts for every route of the shift. Switching
+// the shift afterwards recalculates from the same loaded day. "Copiar reporte"
+// copies the shift's rows from its report start to its end in the layout of the
 // workbook's "Reporte Final" sheet, ready to paste into Excel.
 //
 // The "Comparar con lo pegado" box takes the same Acyclica copy the operator
@@ -33,6 +39,7 @@ import {
   type TravelTimeRow,
 } from "../travelTimes/publishCalculator";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
+import { currentShiftName, routeLabel, SHIFT_NAMES, SHIFTS, type ShiftName } from "../travelTimes/shifts";
 import { comparePastedWithApp, parsePastedAcyclica, type PastedAcyclica, type RouteComparison } from "../travelTimes/acyclicaPaste";
 
 interface PublishListProps {
@@ -49,6 +56,7 @@ interface RouteResult {
 
 interface PublishResult {
   day: string;
+  shift: ShiftName;
   weekday: string;
   generatedAt: number;
   shiftSlots: string[];
@@ -71,9 +79,6 @@ interface LoadStatus {
 
 // Spanish weekday names exactly as the workbook's pivots use them (index 0 is Sunday).
 const WEEKDAY_NAMES: string[] = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-
-// The workbook's report copies X9:X25, the slots from 16:30 to the end of the shift.
-const FIRST_REPORT_SLOT: string = "16:30";
 
 // The summary is about 100 KB, so it is loaded the first time "Calcular" is pressed instead of with the page.
 let referencePromise: Promise<PublishReference> | null = null;
@@ -158,14 +163,15 @@ function formatSeconds(seconds: number | null | undefined): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-// Runs the calculator for every route of the reference with one day of Acyclica values.
+// Runs the calculator for every route of one shift of the reference with one day of Acyclica values.
 // Slots of today that have not started yet are left empty, so they never use partial future data.
 // When pasted times are given, routes found in the paste use them instead of the app's values,
 // exactly as the workbook would with that paste (slots the paste does not reach stay empty).
-function calculateAllRoutes(reference: PublishReference, table: TravelTimeTable, day: string, pasted: PastedAcyclica | null): PublishResult {
+function calculateAllRoutes(reference: PublishReference, table: TravelTimeTable, day: string, shift: ShiftName, pasted: PastedAcyclica | null): PublishResult {
   const weekday: string = weekdayOfDay(day);
   const lastStartedSlot: number = day === montevideoToday() ? currentMontevideoSlot() : Number.POSITIVE_INFINITY;
-  const routeResults: RouteResult[] = reference.routes.map((route: PublishRoute) => {
+  const shiftRoutes: PublishRoute[] = reference.routes.filter((route: PublishRoute) => route.shift === shift);
+  const routeResults: RouteResult[] = shiftRoutes.map((route: PublishRoute) => {
     const shiftSlots: string[] = reference.shiftSlots[route.shift] ?? [];
     const column: TravelTimeColumn | undefined = table.columns.find((candidate: TravelTimeColumn) => candidate.code.toLowerCase() === route.routeCode);
     const pastedSecondsBySlot: Record<string, number | null> | undefined = pasted?.secondsByRoute[route.routeCode];
@@ -182,29 +188,36 @@ function calculateAllRoutes(reference: PublishReference, table: TravelTimeTable,
     const rows: TravelTimeRow[] = calculateTravelTimes({ vms: route.vms, shiftSlots, weekday, actualTimesBySlot }, reference.summary, route, reference.errorMessage);
     return { route, rows, error: pastedSecondsBySlot ? undefined : column ? column.error : "sin datos de Acyclica" };
   });
-  const shiftSlots: string[] = reference.shiftSlots[reference.routes[0]?.shift] ?? [];
-  return { day, weekday, generatedAt: table.generatedAt, shiftSlots, focusSlotIndex: chooseFocusSlotIndex(day, shiftSlots), routeResults };
+  const shiftSlots: string[] = reference.shiftSlots[shift] ?? [];
+  return { day, shift, weekday, generatedAt: table.generatedAt, shiftSlots, focusSlotIndex: chooseFocusSlotIndex(day, shiftSlots), routeResults };
 }
 
-// The family of a route: "2.1a" -> "2". When one sign of a family cannot be published, the operator holds
-// the whole family, so the list marks every route of it (see `blockedFamilies` below).
-function routeFamily(routeCode: string): string {
-  return routeCode.split(".")[0];
+// The family of a route, from the reference ("Ruta 2", "Av. Italia"). When one sign of a family cannot be
+// published, the operator holds the whole family, so the list marks every route of it (see `blockedFamilies`).
+function routeFamily(route: PublishRoute): string {
+  return route.family;
 }
 
-// The routes in their order, each with its signs: [["2", [2.1a, 2.1b, …]], ["4", […]], …].
+// The routes in their order, each with its signs: [["Ruta 2", [2.1a, 2.1b, …]], ["Ruta 4", […]], …].
 function groupByFamily(routeResults: RouteResult[]): Array<[string, RouteResult[]]> {
   const groups: Map<string, RouteResult[]> = new Map();
   routeResults.forEach((routeResult: RouteResult) => {
-    const family: string = routeFamily(routeResult.route.routeCode);
+    const family: string = routeFamily(routeResult.route);
     groups.set(family, [...(groups.get(family) ?? []), routeResult]);
   });
   return [...groups.entries()];
 }
 
-// Short sign name: "VMS 6.3 Total - Cerro-Palacio Legislativo - Salida" -> "Cerro-Palacio Legislativo - Salida".
+// Short sign name: "VMS 6.3 Total - Cerro-Palacio Legislativo - Salida" -> "Cerro-Palacio Legislativo - Salida",
+// "ORET Av. Italia: French > B. y Ordoñez" -> "French > B. y Ordoñez", "ORET: Total - Av Italia - Entrada" ->
+// "Total - Av Italia - Entrada".
 function shortVmsName(vmsName: string): string {
-  return vmsName.replace(/^VMS\s+\S+\s+(Total|Parcial)\s+-\s+/i, "").replace(/^\d+\.\d+[ab]?\s+/i, "");
+  return vmsName
+    .replace(/^VMS\s+\S+\s+(Total|Parcial)\s+-\s+/i, "")
+    .replace(/^\d+\.\d+[ab]?\s+/i, "")
+    .replace(/^ORET\s+[^:]+:\s*/i, "")
+    .replace(/^ORET:\s*/i, "")
+    .trim();
 }
 
 export function PublishList({ userName, onNotify }: PublishListProps): ReactElement {
@@ -214,25 +227,27 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [pasteText, setPasteText] = useState<string>("");
   const [isUsingPaste, setIsUsingPaste] = useState<boolean>(false);
+  const [shiftName, setShiftName] = useState<ShiftName>(() => currentShiftName());
   // Past days never change, so their Acyclica tables are kept for the session.
   const pastDayTablesReference = useRef<Map<string, TravelTimeTable>>(new Map());
   const today: string = montevideoToday();
 
-  // The pasted Acyclica copy, read with the shift slots of the loaded reference (rows go to slots in order).
+  // The pasted Acyclica copy, read with the chosen shift's slots (rows go to slots in order) and column order.
   const pasted: PastedAcyclica | null = useMemo(() => {
     if (!loaded || !pasteText.trim()) return null;
-    const shiftSlots: string[] = loaded.reference.shiftSlots[loaded.reference.routes[0]?.shift] ?? [];
-    return parsePastedAcyclica(pasteText, shiftSlots);
-  }, [loaded, pasteText]);
+    const shiftSlots: string[] = loaded.reference.shiftSlots[shiftName] ?? [];
+    return parsePastedAcyclica(pasteText, shiftSlots, SHIFTS[shiftName].pasteRouteOrder);
+  }, [loaded, pasteText, shiftName]);
 
   // How each pasted column compares with the app's own Acyclica values for the same day.
   const appSeconds: Record<string, Record<string, number | null>> = useMemo(() => (loaded ? appSecondsByRoute(loaded.table) : {}), [loaded]);
   const comparisons: RouteComparison[] = useMemo(() => (pasted ? comparePastedWithApp(pasted, appSeconds, ALL_DAY_SLOTS) : []), [pasted, appSeconds]);
 
-  // The list and grid below: recalculated when the day is loaded or when the paste is switched on or changed.
+  // The list and grid below: recalculated when the day is loaded, the shift is switched, or the paste is
+  // switched on or changed.
   const result: PublishResult | null = useMemo(
-    () => (loaded ? calculateAllRoutes(loaded.reference, loaded.table, loaded.day, isUsingPaste ? pasted : null) : null),
-    [loaded, pasted, isUsingPaste],
+    () => (loaded ? calculateAllRoutes(loaded.reference, loaded.table, loaded.day, shiftName, isUsingPaste ? pasted : null) : null),
+    [loaded, pasted, isUsingPaste, shiftName],
   );
 
   const calculate = async (): Promise<void> => {
@@ -246,7 +261,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
         table = JSON.parse(await fetchApiText("tt", { day })) as TravelTimeTable;
         if (day < today) pastDayTablesReference.current.set(day, table);
       }
-      const calculated: PublishResult = calculateAllRoutes(reference, table, day, null);
+      const calculated: PublishResult = calculateAllRoutes(reference, table, day, shiftName, null);
       setLoaded({ day, reference, table });
       const blockedCount: number = calculated.routeResults.filter((routeResult: RouteResult) => isBlockedValue(routeResult.rows[calculated.focusSlotIndex]?.published ?? null)).length;
       setStatus({
@@ -260,7 +275,8 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
     }
   };
 
-  // Rows in the layout of the workbook's "Reporte Final": one block per VMS, slots 16:30 to the end of the shift.
+  // Rows in the layout of the workbook's "Reporte Final": one block per VMS, from the shift's report start
+  // (7:00 or 16:30; the workbook's evening report copies X9:X25) to the end of the shift.
   const copyReport = async (): Promise<void> => {
     if (!result) return onNotify("Primero tocá Calcular", false);
     // Day only, as dd/mm/yyyy, sent as text so Excel keeps the Spanish order instead of reading it as a US date.
@@ -269,7 +285,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
     // (Operador, VMS, Turno, Fecha, Dia Semana, Hora, Tiempo Acyclica, Tiempo Estimado, Tiempo Publicado).
     const rows: ExcelCell[][] = [];
     result.routeResults.forEach((routeResult: RouteResult) => {
-      const firstIndex: number = Math.max(0, routeResult.rows.findIndex((row: TravelTimeRow) => row.slot === FIRST_REPORT_SLOT));
+      const firstIndex: number = Math.max(0, routeResult.rows.findIndex((row: TravelTimeRow) => row.slot === SHIFTS[result.shift].firstReportSlot));
       routeResult.rows.slice(firstIndex).forEach((row: TravelTimeRow) => {
         rows.push([
           { text: userName },
@@ -294,7 +310,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
   const blockedFamilies: Set<string> = useMemo(() => {
     const families: Set<string> = new Set();
     result?.routeResults.forEach((routeResult: RouteResult) => {
-      if (isBlockedValue(routeResult.rows[result.focusSlotIndex]?.published ?? null)) families.add(routeFamily(routeResult.route.routeCode));
+      if (isBlockedValue(routeResult.rows[result.focusSlotIndex]?.published ?? null)) families.add(routeFamily(routeResult.route));
     });
     return families;
   }, [result]);
@@ -309,6 +325,16 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
             void calculate();
           }}
         >
+          <div className="control">
+            <span className="field-label">Turno</span>
+            <div className="segmented" role="group" aria-label="Turno a calcular">
+              {SHIFT_NAMES.map((name: ShiftName) => (
+                <button key={name} type="button" className={shiftName === name ? "is-on" : ""} aria-pressed={shiftName === name} onClick={() => setShiftName(name)}>
+                  {SHIFTS[name].label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="control">
             <span className="field-label">Día</span>
             <input className="text-input" type="date" value={day} max={today} onChange={(changeEvent) => setDay(changeEvent.target.value)} aria-label="Día a calcular" />
@@ -328,12 +354,14 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
       <div className="travel-scroll">
         <details className="paste-compare" open={pasteText !== "" || undefined}>
           <summary>Comparar con lo pegado de Acyclica</summary>
-          <p className="paste-help">Pegá acá la misma tabla de Acyclica que pegás en el Excel (con o sin la fila de títulos y la columna Time). La primera fila es el primer cuarto de hora del turno, como en el Excel.</p>
+          <p className="paste-help">
+            Pegá acá la misma tabla de Acyclica que pegás en el Excel (con o sin la fila de títulos y la columna Time). La primera fila es el primer cuarto de hora del turno ({SHIFTS[shiftName].label.toLowerCase()}: {loaded?.reference.shiftSlots[shiftName]?.[0] ?? ""}), como en el Excel.
+          </p>
           <textarea
             className="paste-box"
             value={pasteText}
             onChange={(changeEvent) => setPasteText(changeEvent.target.value)}
-            placeholder={"Time\t2.1 A\t2.1 B\t…\n15:45\t9:55\t8:12\t…"}
+            placeholder={shiftName === "Matutino" ? "Time\t1.1\t1.2 A\t…\n6:15\t6:40\t14:05\t…" : "Time\t2.1 A\t2.1 B\t…\n15:45\t9:55\t8:12\t…"}
             rows={4}
             spellCheck={false}
             aria-label="Tabla de Acyclica pegada"
@@ -368,13 +396,13 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
                     const appValue: number | null | undefined = lastSlot ? appSeconds[comparison.routeCode]?.[lastSlot] : undefined;
                     const isFar: boolean = (comparison.averageDifferenceSeconds ?? 0) > 60;
                     const notes: string[] = [];
-                    if (comparison.betterMatchRouteCode) notes.push(`se parece más a ${comparison.betterMatchRouteCode} (${comparison.betterMatchDifferenceSeconds} s)`);
+                    if (comparison.betterMatchRouteCode) notes.push(`se parece más a ${routeLabel(comparison.betterMatchRouteCode)} (${comparison.betterMatchDifferenceSeconds} s)`);
                     if (comparison.isOneSlotLate) notes.push("coincide con la app un cuarto de hora antes");
                     if (!comparison.comparedSlots) notes.push("sin valores para comparar");
                     return (
                       <tr key={comparison.routeCode} className={notes.length || isFar ? "is-flagged" : ""}>
                         <td>
-                          <b>{comparison.routeCode}</b>
+                          <b>{routeLabel(comparison.routeCode)}</b>
                         </td>
                         <td>{lastSlot ? `${lastSlot} · ${formatSeconds(pastedValues[lastSlot])}` : "—"}</td>
                         <td>{formatSeconds(appValue)}</td>
@@ -395,14 +423,14 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
                 {result.day === today ? "Para publicar a las" : "Último del turno,"} {focusSlot}
                 {isUsingPaste && pasted ? " · con los tiempos pegados" : ""}
               </div>
-              {/* One column per route (2, 4, 5 and 6), each with its signs read top to bottom: the sign number
-                  on the left, the minutes to publish on the right, the name and the Acyclica time small below.
-                  Four columns side by side; one under the other on a phone (theme.css). */}
+              {/* One column per family (evening: Ruta 2, 4, 5 and 6; morning: Ruta 1, Av. Italia and Rambla), each
+                  with its signs read top to bottom: the sign code on the left, the minutes to publish on the right,
+                  the name and the Acyclica time small below. Side by side; one under the other on a phone (theme.css). */}
               <div className="publish-routes">
                 {groupByFamily(result.routeResults).map(([family, familyResults]: [string, RouteResult[]]) => (
                   <section key={family} className={`publish-route ${blockedFamilies.has(family) ? "is-family-blocked" : ""}`}>
                     <h3 className="publish-route-title">
-                      Ruta {family}
+                      {family}
                       {blockedFamilies.has(family) && <span className="publish-route-flag">No publicar</span>}
                     </h3>
                     <table className="publish-list">
@@ -416,11 +444,12 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
                               key={routeResult.route.routeCode}
                               className={`publish-item ${isBlockedValue(published) ? "is-blocked" : ""} ${published === null || published === "" ? "is-missing" : ""}`}>
                               <td className="publish-code">
-                                {routeResult.route.routeCode}
+                                {routeLabel(routeResult.route.routeCode)}
                                 <span className="publish-name">{shortVmsName(routeResult.route.vms)}</span>
                                 <span className="publish-meta">
                                   {previousRow?.actual != null ? `Acyclica ${formatDayFraction(previousRow.actual)}` : "Sin dato de Acyclica"}
                                   {` · ${routeResult.route.minimumMinutes}–${routeResult.route.maximumMinutes} min`}
+                                  {routeResult.route.hasDerivedVariation ? " · variación estimada del promedio" : ""}
                                 </span>
                               </td>
                               <td className="publish-value">
@@ -448,7 +477,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
                   <th>Hora</th>
                   {result.routeResults.map((routeResult: RouteResult) => (
                     <th key={routeResult.route.routeCode} title={routeResult.route.vms}>
-                      <b>{routeResult.route.routeCode}</b>
+                      <b>{routeLabel(routeResult.route.routeCode)}</b>
                       {shortVmsName(routeResult.route.vms)}
                     </th>
                   ))}

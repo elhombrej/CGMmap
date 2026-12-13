@@ -140,6 +140,9 @@ export interface ReviewResponse {
 // The travel-times table returned by the Apps Script backend (one value per route per 15 minutes).
 export interface TravelTimeColumn {
   code: string;
+  // "Matutino" or "Vespertino": the shift whose publishing this route feeds (apps-script/TravelTimes.gs,
+  // TT_ROUTES). Missing in tables built before the morning routes were added; those are all evening routes.
+  shift?: string;
   identifier?: number;
   name: string;
   values: Array<number | null>;

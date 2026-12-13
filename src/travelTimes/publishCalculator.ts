@@ -41,11 +41,16 @@ export interface VmsLimit {
 }
 
 // One Acyclica route as src/travelTimes/publishReference.json stores it. routeCode matches the
-// column codes of the Acyclica table loaded from apps-script/Code.gs ("2.1a"); the limits come
-// from the workbook's VMS table.
+// column codes of the Acyclica table loaded from apps-script/TravelTimes.gs ("2.1a", "italia-hy");
+// shift ("Matutino" or "Vespertino") and the limits come from the workbook's VMS table. family groups
+// the signs in the list ("Ruta 2", "Av. Italia"): when one of them cannot be published the operator
+// holds the whole family. hasDerivedVariation marks a route whose variation the workbook lacks and
+// travel-times/tools/buildPublishReference.ts worked out from the historic averages instead.
 export interface PublishRoute extends VmsLimit {
   routeCode: string;
   shift: string;
+  family: string;
+  hasDerivedVariation?: boolean;
 }
 
 // Shape of src/travelTimes/publishReference.json, written by travel-times/tools/buildPublishReference.ts.
@@ -130,11 +135,17 @@ export function calculateEstimate(slotIndex: number, previousRow: TravelTimeRow 
 // already above the maximum it returns the error message ("No publicar")
 // instead, like the nested IF in the workbook. When a limit is not a number
 // ("N/D") Excel's comparison fails and its IFERROR gives "", so this does too.
+//
+// One deliberate difference from the workbook: it counts whole minutes
+// (estimateMinutes) instead of Excel's MINUTE, which wraps after an hour. In
+// the workbook an estimate of 1:02 reads as 2 minutes, so on "Total - Rambla -
+// Entrada" (maximum 58) it would publish the 20-minute minimum instead of
+// "No publicar". Below an hour, which covers every evening sign, both agree.
 export function calculatePublishedValue(estimate: EstimateValue, vmsLimit: VmsLimit | null, errorMessage: string): PublishedValue {
   if (estimate === START_MARKER) return START_MARKER;
   if (typeof estimate !== "number") return null;
   if (vmsLimit === null || typeof vmsLimit.maximumMinutes !== "number" || typeof vmsLimit.minimumMinutes !== "number") return "";
-  const minutes: number = excelMinute(estimate);
+  const minutes: number = estimateMinutes(estimate);
   if (minutes > vmsLimit.maximumMinutes) return errorMessage;
   if (minutes + 1 > vmsLimit.maximumMinutes) return vmsLimit.maximumMinutes;
   if (minutes + 1 < vmsLimit.minimumMinutes) return vmsLimit.minimumMinutes;
@@ -143,10 +154,17 @@ export function calculatePublishedValue(estimate: EstimateValue, vmsLimit: VmsLi
 
 // Excel's MINUTE for a day fraction: rounded to the nearest second first, then
 // the minutes within the hour. An estimate of an hour or more wraps around,
-// exactly as in the workbook.
+// exactly as in the workbook. Kept for the workbook checks; the published
+// value uses estimateMinutes below.
 export function excelMinute(dayFraction: number): number {
+  return estimateMinutes(dayFraction) % 60;
+}
+
+// Whole minutes of a day fraction, rounded to the nearest second first like
+// Excel: 0:16:09 -> 16, 1:02:30 -> 62.
+export function estimateMinutes(dayFraction: number): number {
   const totalSeconds: number = Math.round(dayFraction * SECONDS_PER_DAY);
-  return Math.floor(totalSeconds / 60) % 60;
+  return Math.floor(totalSeconds / 60);
 }
 
 // Converts an Acyclica value from the drawer's table (milliseconds) into the

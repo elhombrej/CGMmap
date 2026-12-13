@@ -10,13 +10,18 @@
 // - Travel times come as "mm:ss" ("9:55" is 9 minutes 55 seconds). Excel reads
 //   that as hours and minutes and the workbook converts it back; here it is
 //   read as minutes and seconds directly. "0:09:55" also works.
-// - Columns follow the workbook's order (2.1 A, 2.1 B, 2.2 A, 2.2 B, 4.1 A,
-//   4.1 B, 4.2 A, 4.2 B, 5.1, 5.2 A, 5.2 B, 6.1, 6.2, 6.3) unless a header row
-//   names them.
-// - Rows go to the shift's slots in order (first row 15:45, then 16:00, ...),
-//   like the workbook does: it ignores the "Time" column. The time of the first
-//   row is kept so the app can warn when it is not the start of the shift.
+// - Columns follow the shift's order unless a header row names them. Evening:
+//   the workbook's order (2.1 A, 2.1 B, 2.2 A, 2.2 B, 4.1 A, 4.1 B, 4.2 A, 4.2 B,
+//   5.1, 5.2 A, 5.2 B, 6.1, 6.2, 6.3). Morning: 1.1, 1.2 A, French > H. Yrigoyen,
+//   French > B. y Ordoñez, Total Av. Italia, Barradas > Bvar. España, Total
+//   Rambla (SHIFTS in src/travelTimes/shifts.ts gives both orders). A header may
+//   use the workbook codes ("2.1 A") or the Acyclica names ("ORET Rambla: ...").
+// - Rows go to the shift's slots in order (first row 15:45 or 6:15, then the
+//   next quarter hour, ...), like the workbook does: it ignores the "Time"
+//   column. The time of the first row is kept so the app can warn when it is
+//   not the start of the shift.
 
+// The evening order; parsePastedAcyclica uses it when no other order is given.
 export const WORKBOOK_ROUTE_ORDER: string[] = ["2.1a", "2.1b", "2.2a", "2.2b", "4.1a", "4.1b", "4.2a", "4.2b", "5.1", "5.2a", "5.2b", "6.1", "6.2", "6.3"];
 
 export interface PastedAcyclica {
@@ -32,8 +37,28 @@ export interface PastedAcyclica {
 
 const ROUTE_CODE_PATTERN: RegExp = /^\s*(?:vms\s*)?(\d)\s*\.\s*(\d)\s*([ab])?\b/i;
 
-// "2.1 A", "VMS 2.1a ..." -> "2.1a"; anything else -> null.
+// Morning routes recognised by the words of their Acyclica or workbook names, checked before the code
+// pattern because "VMS 1.2 H. Yrigoyen - C. Vieja x Rambla" has no "a" and the ORET routes have no code.
+const MORNING_NAME_RULES: Array<{ routeCode: string; words: string[] }> = [
+  { routeCode: "italia-hy", words: ["french", "yrigoyen"] },
+  { routeCode: "italia-byo", words: ["french", "ordo"] },
+  { routeCode: "italia-total", words: ["total", "italia", "entrada"] },
+  { routeCode: "rambla-espana", words: ["barradas", "espana"] },
+  { routeCode: "rambla-total", words: ["total", "rambla", "entrada"] },
+  { routeCode: "1.2a", words: ["vieja", "rambla"] },
+  { routeCode: "1.2b", words: ["vieja", "sarmiento"] },
+];
+
+// Lower case without accents, so "España" and "Espana" match.
+function plainText(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+// "2.1 A", "VMS 2.1a ..." -> "2.1a"; "ORET Rambla: Barradas > Bvar. España" -> "rambla-espana"; anything else -> null.
 export function routeCodeFromHeader(header: string): string | null {
+  const plainHeader: string = plainText(header);
+  const nameRule = MORNING_NAME_RULES.find((rule) => rule.words.every((word: string) => plainHeader.includes(word)));
+  if (nameRule) return nameRule.routeCode;
   const match: RegExpMatchArray | null = header.match(ROUTE_CODE_PATTERN);
   if (!match) return null;
   return `${match[1]}.${match[2]}${(match[3] ?? "").toLowerCase()}`;
@@ -68,7 +93,8 @@ function splitCells(line: string): string[] {
 }
 
 // Parses the pasted text. Rows are given the shift's slots in order; rows past the end of the shift are dropped.
-export function parsePastedAcyclica(text: string, shiftSlots: string[]): PastedAcyclica | null {
+// routeOrder is the column order of a paste without a header row (the shift's pasteRouteOrder).
+export function parsePastedAcyclica(text: string, shiftSlots: string[], routeOrder: string[] = WORKBOOK_ROUTE_ORDER): PastedAcyclica | null {
   const lines: string[][] = text.split(/\r?\n/).map(splitCells).filter((cells: string[]) => cells.some((cell: string) => cell.trim() !== ""));
   if (!lines.length) return null;
 
@@ -82,13 +108,13 @@ export function parsePastedAcyclica(text: string, shiftSlots: string[]): PastedA
   const widestRow: number = Math.max(...dataLines.map((cells: string[]) => cells.length));
   const hasTimeColumn: boolean = hasHeaderRow
     ? headerCodes[0] === null
-    : widestRow > WORKBOOK_ROUTE_ORDER.length || (dataLines[0].length > 1 && /[/\-]|am|pm|\d:\d{2}:\d{2}/i.test(dataLines[0][0]));
+    : widestRow > routeOrder.length || (dataLines[0].length > 1 && /[/\-]|am|pm|\d:\d{2}:\d{2}/i.test(dataLines[0][0]));
   const firstValueColumn: number = hasTimeColumn ? 1 : 0;
 
   const routeCodes: string[] = [];
   const columnRoutes: Array<string | null> = [];
   for (let columnIndex: number = firstValueColumn; columnIndex < widestRow; columnIndex += 1) {
-    const routeCode: string | null = hasHeaderRow ? headerCodes[columnIndex] ?? null : WORKBOOK_ROUTE_ORDER[columnIndex - firstValueColumn] ?? null;
+    const routeCode: string | null = hasHeaderRow ? headerCodes[columnIndex] ?? null : routeOrder[columnIndex - firstValueColumn] ?? null;
     columnRoutes[columnIndex] = routeCode;
     if (routeCode && !routeCodes.includes(routeCode)) routeCodes.push(routeCode);
   }

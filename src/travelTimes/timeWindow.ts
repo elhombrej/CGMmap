@@ -1,14 +1,11 @@
 // Time helpers for the travel-times drawer (src/components/TravelTimesDrawer.tsx).
-// The table has 96 rows, one per 15-minute slot of a Montevideo day. By default it shows the
-// evening shift, 15:45 to 20:30, but for today it only goes up to the slot that has already
-// started: at 16:10 the last row is 16:00, and at 16:16 it becomes 16:15.
+// The table has 96 rows, one per 15-minute slot of a Montevideo day. By default it shows the chosen
+// shift (src/travelTimes/shifts.ts: morning 6:15 to 10:00, evening 15:45 to 20:30), but for today it
+// only goes up to the slot that has already started: at 16:10 the last row is 16:00, and at 16:16 it
+// becomes 16:15.
 
 export const SLOT_MINUTES: number = 15;
 export const SLOTS_PER_DAY: number = 96;
-
-// Evening shift defaults, as slot numbers (slot = minutes since midnight / 15).
-export const EVENING_START_SLOT: number = (15 * 60 + 45) / SLOT_MINUTES; // 15:45 -> 63
-export const EVENING_END_SLOT: number = (20 * 60 + 30) / SLOT_MINUTES; // 20:30 -> 82
 
 // Uruguay is UTC-3 all year (no daylight saving), so a fixed offset is exact.
 const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
@@ -48,14 +45,14 @@ export interface SlotRange {
   toSlot: number;
 }
 
-// The automatic range when the user has not picked one.
-// Past days: the whole evening shift. Today after 15:45: from 15:45 up to the current slot (never past 20:30).
-// Today before 15:45 the shift has not started, so it shows the day so far instead of an empty table.
-export function defaultSlotRange(day: string, now: number = Date.now()): SlotRange {
-  if (day !== montevideoToday(now)) return { fromSlot: EVENING_START_SLOT, toSlot: EVENING_END_SLOT };
+// The automatic range for a shift (its first and last slot) when the user has not picked one.
+// Past days: the whole shift. Today after the shift started: from its start up to the current slot (never
+// past its end). Today before it starts it shows the day so far instead of an empty table.
+export function defaultSlotRange(day: string, shift: SlotRange, now: number = Date.now()): SlotRange {
+  if (day !== montevideoToday(now)) return { fromSlot: shift.fromSlot, toSlot: shift.toSlot };
   const currentSlot: number = currentMontevideoSlot(now);
-  if (currentSlot < EVENING_START_SLOT) return { fromSlot: 0, toSlot: currentSlot };
-  return { fromSlot: EVENING_START_SLOT, toSlot: Math.min(EVENING_END_SLOT, currentSlot) };
+  if (currentSlot < shift.fromSlot) return { fromSlot: 0, toSlot: currentSlot };
+  return { fromSlot: shift.fromSlot, toSlot: Math.min(shift.toSlot, currentSlot) };
 }
 
 // "25:41" style mm:ss from milliseconds, or an em dash when there is no value.
