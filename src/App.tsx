@@ -40,6 +40,7 @@ import { findTrafficLightSources, isWazeTrafficLightFault, SAME_INCIDENT_METERS,
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { camerasNear, useOmniaCameras, type OmniaCamera } from "./omniaCameras/useOmniaCameras";
+import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor } from "./map/mapLayers";
 import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
@@ -272,6 +273,12 @@ export function App(): ReactElement {
       controllerStatus.controllers.filter((controller: OmniaController) => !controller.isAlarm).map((controller: OmniaController) => recentKeys.controllerPrefix(controller.identifier)),
     );
   }, [controllerStatus.controllers, controllerStatus.loadedAt, forgetRecentPrefixes]);
+  // Every controller out of "On" gets its web checked ahead of time, gently (controllerWebStatus.ts), so its popup
+  // already says whether the controller's page answers.
+  useEffect(() => {
+    if (!controllerStatus.loadedAt) return;
+    scheduleControllerWebChecks(controllerStatus.controllers.filter((controller: OmniaController) => controller.isAlarm).map((controller: OmniaController) => controller.identifier));
+  }, [controllerStatus.controllers, controllerStatus.loadedAt]);
 
   // New traffic-light reports from the intake sheet: a toast per report (clicking it frames the corner, when it
   // could be placed), the sound and a browser notice, like a new event. Only while the "Semáforos" switch is on.

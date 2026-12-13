@@ -38,6 +38,9 @@ export function TopBar(props: TopBarProps): ReactElement {
         >
           <Icon name="layers" size={18} />
         </button>
+        <span className="top-bar-mark" aria-hidden="true">
+          <Icon name="map" size={18} strokeWidth={2.2} />
+        </span>
         <span className="top-bar-title">
           Mapa CGM<span className="top-bar-title-light"> · v{__APP_VERSION__}</span>
           {/* The dev site (https://elhombrej.github.io/CGMmap/dev/, built from the "dev" branch) says so, so nobody works on it by mistake. */}

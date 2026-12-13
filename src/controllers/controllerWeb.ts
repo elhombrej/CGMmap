@@ -58,4 +58,13 @@ export function findWorkingControllerWeb(identifier: string, onProgress?: (index
   });
 }
 
+// The gentle version for background checks (controllerWebStatus.ts): the usual address first, and the cgi page
+// only if that one does not answer, so a controller whose web works costs a single request.
+export async function findWorkingControllerWebOneByOne(identifier: string): Promise<string | null> {
+  for (const address of controllerWebAddresses(identifier)) {
+    if (await answers(address)) return address;
+  }
+  return null;
+}
+
 export { ANSWER_TIMEOUT_MILLISECONDS };

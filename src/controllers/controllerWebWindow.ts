@@ -18,7 +18,7 @@ const STYLE: string = `
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#f5f5f5;color:#121212;font:400 14px/1.5 "Inter","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 header{height:52px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#121212;color:#fafafa;border-bottom:1px solid #2e2e2e;font-size:15px;font-weight:500}
 header .light{font-style:italic;font-weight:300;opacity:.7}
-header svg{color:#38adc2}
+header .mark{width:28px;height:28px;display:grid;place-items:center;border-radius:7px;background:#1f1f1f;color:#38adc2}
 main{flex:1;display:grid;place-items:center;padding:24px}
 .card{width:min(460px,100%);background:#fff;border:1px solid #e6e6e6;box-shadow:0 20px 40px -20px rgba(18,18,18,.18);padding:28px}
 .head{display:flex;align-items:center;gap:14px;margin-bottom:6px}
@@ -67,7 +67,7 @@ export function openControllerWebWindow(controllerNumber: string, intersection: 
   const document: Document = webWindow.document;
   document.open();
   document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Controlador ${escapeHtml(controllerNumber)} · Mapa CGM</title><style>${STYLE}</style></head><body>
-<header>${iconSvgMarkup("traffic-light", 18, 2)}<span>Mapa CGM<span class="light"> · Web del controlador</span></span></header>
+<header><span class="mark">${iconSvgMarkup("map", 16, 2.2)}</span><span>Mapa CGM<span class="light"> · Web del controlador</span></span></header>
 <main><div class="card" id="card" style="--duration:${ANSWER_TIMEOUT_MILLISECONDS}ms">
 <div class="head"><div class="spinner" id="indicator"></div><h1 id="title">Buscando la web del controlador ${escapeHtml(controllerNumber)}</h1></div>
 <p class="sub" id="subtitle">${escapeHtml(intersection)}</p>
