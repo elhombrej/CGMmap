@@ -5,7 +5,7 @@
 // src/App.tsx renders this component and owns all the state it displays.
 
 import { useState, type ReactElement, type ReactNode } from "react";
-import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
+import { TRAFFIC_LIGHT_SHEET_URL, type TrafficLightReport } from "../trafficLights/useTrafficLightReports";
 import type { UpdateSettings, UserSettings } from "../settings";
 import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
@@ -13,11 +13,13 @@ import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
 import { WAZE_KIND_OPTIONS } from "../waze/wazeKinds";
 import { VIA_PUBLICA_KINDS, VIA_PUBLICA_STATES, type ViaPublicaKind, type ViaPublicaState } from "../viaPublica/viaPublica";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
+import { friendlyLoadError } from "../api";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
 import { ConnectorSection } from "./ConnectorSection";
 import { isConnectorInstalled } from "../connector/extensionConnector";
 import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
+import { UTE_LEVEL_COLORS, UTE_LEVEL_LABELS, type UteLevel } from "../ute/useUteOutages";
 import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 
 // The "Portal de Trabajo" link at the top of the sidebar.
@@ -25,6 +27,8 @@ const PORTAL_DE_TRABAJO_URL: string = "https://filemanagement.sharepoint.com/:u:
 
 export interface LoadStatus {
   message: string;
+  // The technical error behind `message` (friendlyLoadError in src/api.ts), shown only on hover.
+  detail?: string;
   isError: boolean;
 }
 
@@ -38,6 +42,10 @@ interface SidebarProps {
   wazeStatus: LoadStatus;
   sensorStatus: LoadStatus;
   sensorDownCount: number;
+  // UTE outages (src/ute/useUteOutages.ts): zones in red, UTE's update time and the last error.
+  uteRedCount: number;
+  uteUpdatedAtText: string;
+  uteError: string;
   // "Controladores Omnia" (useControllerStatus): status line and how many are not "On".
   controllerStatus: LoadStatus;
   controllerAlarmCount: number;
@@ -192,12 +200,17 @@ export function Sidebar(props: SidebarProps): ReactElement {
           </SwitchWithOptions>
           <SwitchWithOptions
             switchKey="trafficLights"
-            label="Semáforos (reportes)"
+            label="Semáforos"
             meta={props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
             isChecked={settings.showTrafficLights}
             onChange={(isChecked) => updateSettings({ showTrafficLights: isChecked })}
             {...sectionProps}
           >
+            <a className="sheet-link" href={TRAFFIC_LIGHT_SHEET_URL} target="_blank" rel="noopener noreferrer">
+              <Icon name="table" size={16} />
+              <span className="grow">Abrir planilla de reportes</span>
+              <Icon name="external-link" size={14} />
+            </a>
             <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />
           </SwitchWithOptions>
           <SwitchWithOptions
@@ -226,6 +239,17 @@ export function Sidebar(props: SidebarProps): ReactElement {
             onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
             {...sectionProps}
           />
+          <SwitchWithOptions
+            switchKey="ute"
+            label="UTE"
+            meta={props.uteRedCount ? `${props.uteRedCount} en rojo` : ""}
+            isChecked={settings.showUte}
+            onChange={(isChecked) => updateSettings({ showUte: isChecked })}
+            {...sectionProps}
+          >
+            <UteOptions settings={settings} updateSettings={updateSettings} updatedAtText={props.uteUpdatedAtText} />
+          </SwitchWithOptions>
+          {(settings.showUte || settings.keepUteRedZones) && props.uteError && <div className="status-line is-error" title={props.uteError}>UTE: {friendlyLoadError(props.uteError)}</div>}
           {/* Omnia is read only through the CGM Conector extension: without it these switches could never work, so
               they are not shown at all (the "CGM Conector" section below offers the download). */}
           {hasConnector && (
@@ -255,19 +279,19 @@ export function Sidebar(props: SidebarProps): ReactElement {
                   Prendido: muestra en el mapa las cámaras que Omnia da caídas. Apagado: no se muestran. Con el switch prendido o apagado, avisa cuando una cámara se cae o vuelve (no suma a Recientes).
                 </p>
               </SwitchWithOptions>
-              {settings.showOmniaCameras && props.omniaCameraError && <div className="status-line is-error">Cámaras Omnia: {props.omniaCameraError}</div>}
+              {settings.showOmniaCameras && props.omniaCameraError && <div className="status-line is-error" title={props.omniaCameraError}>Cámaras Omnia: {friendlyLoadError(props.omniaCameraError)}</div>}
             </>
           )}
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           {/* Load details only matter when something fails, so only failures are shown. */}
-          {props.wazeStatus.isError && <div className="status-line is-error">Waze: {props.wazeStatus.message}</div>}
-          {props.cameraStatus.isError && <div className="status-line is-error">Cámaras: {props.cameraStatus.message}</div>}
-          {props.sensorStatus.isError && <div className="status-line is-error">Sensores: {props.sensorStatus.message}</div>}
-          {props.trafficLightStatus.isError && <div className="status-line is-error">Semáforos: {props.trafficLightStatus.message}</div>}
+          {props.wazeStatus.isError && <div className="status-line is-error" title={props.wazeStatus.detail}>Waze: {props.wazeStatus.message}</div>}
+          {props.cameraStatus.isError && <div className="status-line is-error" title={props.cameraStatus.detail}>Cámaras: {props.cameraStatus.message}</div>}
+          {props.sensorStatus.isError && <div className="status-line is-error" title={props.sensorStatus.detail}>Sensores: {props.sensorStatus.message}</div>}
+          {props.trafficLightStatus.isError && <div className="status-line is-error" title={props.trafficLightStatus.detail}>Semáforos: {props.trafficLightStatus.message}</div>}
           {/* Without the extension the error only shows with the switch on; any other Omnia error (no session…)
               always shows, because alarms are read even with the switch off. */}
           {props.controllerStatus.isError && (settings.watchControllers || !/falta la extensión/.test(props.controllerStatus.message)) && (
-            <div className="status-line is-error">
+            <div className="status-line is-error" title={props.controllerStatus.detail}>
               Omnia: {props.controllerStatus.message}
               {props.omniaNeedsLogin && (
                 <>
@@ -346,6 +370,28 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
 
 // The Waze switch's options: which area counts, national routes, when accidents stop notifying, and which
 // kinds of report are drawn ("Qué mostrar", src/waze/wazeKinds.ts).
+// Options of the "UTE" switch: UTE's colour key and "Mantener zonas rojas".
+function UteOptions({ settings, updateSettings, updatedAtText }: { settings: UserSettings; updateSettings: UpdateSettings; updatedAtText: string }): ReactElement {
+  return (
+    <>
+      <p className="small muted switch-note">Zonas urbanas de UTE pintadas por el porcentaje de clientes sin luz por cortes no programados, como en el mapa de UTE.</p>
+      <div className="ute-legend">
+        {([2, 3, 4, 5] as UteLevel[]).map((level: UteLevel) => (
+          <span key={level} className="ute-legend-item">
+            <span className="ute-legend-swatch" style={{ background: UTE_LEVEL_COLORS[level] }} />
+            {UTE_LEVEL_LABELS[level]}
+          </span>
+        ))}
+      </div>
+      <div style={{ marginTop: 10 }}>
+        <ToggleRow label="Mantener zonas rojas" isChecked={settings.keepUteRedZones} onChange={(isChecked) => updateSettings({ keepUteRedZones: isChecked })} />
+      </div>
+      <p className="small muted switch-note">Con el switch de UTE apagado, siguen mostrándose las zonas en rojo (10 % o más sin luz). Avisa cuando una zona pasa a rojo, con el switch prendido o con esta opción.</p>
+      {updatedAtText && <p className="small muted" style={{ margin: "6px 0 0" }}>Datos de UTE: {updatedAtText}</p>}
+    </>
+  );
+}
+
 function WazeOptions({ settings, updateSettings }: { settings: UserSettings; updateSettings: UpdateSettings }): ReactElement {
   const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
   const toggleKind = (kind: string): void =>

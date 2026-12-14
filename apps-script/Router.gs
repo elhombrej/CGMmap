@@ -20,6 +20,7 @@
 //                     <web app url>?src=ttreport   Reporte de comunicacion (6 routes, last 10 minutes)
 //                     <web app url>?src=semaforos  traffic-light reports of the last 7 days
 //                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
+//                     <web app url>?src=ute        UTE power outages per urban zone (Feeds.gs)
 //                     <web app url>?src=state&user=Name   shared accidents / stopped vehicles with reviews (24 h)
 //                     <web app url>?src=storage   Script Properties usage (sizes only, limit 500 KB)
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}

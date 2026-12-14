@@ -99,6 +99,18 @@ function sendJson(response: ServerResponse, value: unknown): void {
   sendBody(response, 200, JSON.stringify(value), "application/json");
 }
 
+// UTE's live outage numbers per urban zone, kept 30 seconds so several local tabs cause one request.
+const UTE_URBAN_AFFECTATIONS_URL: string = "https://apps2.ute.com.uy/SioServEcse/api/Ecse/ObtenerAfectacionesUrbanas";
+let uteCopy: { body: Buffer; fetchedAt: number } | null = null;
+async function fetchUteWithCache(): Promise<Buffer> {
+  if (uteCopy && Date.now() - uteCopy.fetchedAt < 30000) return uteCopy.body;
+  const upstream: Response = await fetch(UTE_URBAN_AFFECTATIONS_URL);
+  if (!upstream.ok) throw new Error(`UTE HTTP ${upstream.status}`);
+  const body: Buffer = Buffer.from(await upstream.arrayBuffer());
+  uteCopy = { body, fetchedAt: Date.now() };
+  return body;
+}
+
 // Montevideo is UTC-3 all year; used to pick the cache lifetime for today's travel times.
 function montevideoToday(): string {
   return new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
@@ -144,6 +156,12 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
       const forwardedQuery: string = requestUrl.searchParams.toString();
       return sendBody(response, 200, await fetchWithSharedCache(`feed:${forwardedQuery}`, forwardedQuery, 10 * 60000), "application/json");
     }
+    // Traffic-light reports (handleTrafficLights in TrafficLights.gs), read-only from the real Apps Script. Marking a
+    // report solved (POST "trafficLightMark") is not forwarded, so local testing never changes the shared marks.
+    if (source === "semaforos") return sendBody(response, 200, await fetchWithSharedCache("feed:semaforos", "src=semaforos", 60000), "application/json");
+    // UTE power outages per urban zone (src/ute/useUteOutages.ts). Read straight from UTE here, so it works locally
+    // before the Apps Script version with ?src=ute is published.
+    if (source === "ute") return sendBody(response, 200, await fetchUteWithCache(), "application/json");
     sendBody(response, 200, "unknown source", "text/plain");
   } catch (error) {
     sendBody(response, 200, "ERROR: " + (error instanceof Error ? error.message : String(error)), "text/plain; charset=utf-8");

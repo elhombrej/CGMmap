@@ -43,6 +43,11 @@ export interface UserSettings {
   // "Cámaras Omnia": draws the cameras Omnia reports down. Off: nothing at all. Never announced either way
   // (src/omniaCameras/useOmniaCameras.ts).
   showOmniaCameras: boolean;
+  // "UTE": urban zones coloured by UTE's outage level (src/ute/useUteOutages.ts).
+  showUte: boolean;
+  // "Mantener zonas rojas" (on by default): with the UTE switch off, the red zones (10 % or more without power)
+  // still show and are still announced.
+  keepUteRedZones: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];
   watchAccidents: boolean;
@@ -88,6 +93,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   showTrafficLights: true,
   watchControllers: false,
   showOmniaCameras: false,
+  showUte: false,
+  keepUteRedZones: true,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
   watchAccidents: true,
   watchStopped: true,

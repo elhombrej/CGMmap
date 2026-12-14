@@ -51,3 +51,15 @@ export async function postApiJson<ResponseBody>(body: unknown): Promise<Response
   if (!response.ok) throw new Error(text.slice(0, 160) || `HTTP ${response.status}`);
   return JSON.parse(text) as ResponseBody;
 }
+
+// Turns a technical load error ("HTTP 502", "Failed to fetch", "el Apps Script no conoce …") into a short phrase an
+// operator can read. Messages that are already written for operators (the CGM Conector or an Omnia session) pass
+// through unchanged. The technical text still goes to the browser console, and the sidebar shows it on hover.
+export function friendlyLoadError(rawMessage: string): string {
+  if (/extensión|sesión/i.test(rawMessage)) return rawMessage;
+  console.warn("[Mapa CGM] error de carga:", rawMessage);
+  if (/no respondió en|timeout|abort/i.test(rawMessage)) return "el servicio tardó demasiado en responder; se reintenta solo";
+  if (/no conoce|unknown source|falta publicar/i.test(rawMessage)) return "todavía no está disponible";
+  if (/failed to fetch|networkerror|load failed|network/i.test(rawMessage)) return "sin conexión; se reintenta solo";
+  return "no se pudo actualizar; se reintenta solo";
+}

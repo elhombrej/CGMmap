@@ -14,6 +14,10 @@ import { normalizePlaceText, placeTrafficLightLocations, type ValidatedPlace } f
 import { WAZE_FAULT_KEY_PREFIX } from "./incidentSources";
 import { classifyStatus, mergeMarks, parseFixTime, type TrafficLightMarks, type TrafficLightMarkState, type TrafficLightStatusKind } from "./resolution";
 
+// The Google Sheet the reports are typed into (TL_SHEET_ID in apps-script/TrafficLights.gs). The sidebar's
+// "Semáforos" options open it in a new tab.
+export const TRAFFIC_LIGHT_SHEET_URL: string = "https://docs.google.com/spreadsheets/d/1xi3EnM3cn1gVgeW-dErr05r7ayNTgDb7l-jRSnp49-Q/edit#gid=0";
+
 export type { TrafficLightStatusKind } from "./resolution";
 
 // One row of the sheet as Apps Script sends it (the phone number is never sent).

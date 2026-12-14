@@ -5,7 +5,7 @@
 
 import { useState, type ReactElement } from "react";
 import { Icon } from "../icons";
-import { fetchApiText } from "../api";
+import { fetchApiText, friendlyLoadError } from "../api";
 import { formatTravelTime } from "../travelTimes/timeWindow";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
 
@@ -73,7 +73,7 @@ export function CommunicationReport({ onNotify }: CommunicationReportProps): Rea
         isError: failedColumns.length === loadedReport.columns.length,
       });
     } catch (error) {
-      setStatus({ message: "No se pudo cargar: " + (error instanceof Error ? error.message : String(error)), isError: true });
+      setStatus({ message: "No se pudo cargar: " + friendlyLoadError(error instanceof Error ? error.message : String(error)).replace(/^no se pudo actualizar; /, ""), isError: true });
     } finally {
       setIsLoading(false);
     }

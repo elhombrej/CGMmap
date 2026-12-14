@@ -2,7 +2,7 @@
 // doGet in Router.gs serves them; SharedEvents.gs reads the Waze feed through readFeed.
 
 const CHUNK_SIZE = 90000;   // CacheService limits a value to 100 KB, so long feeds are split.
-const CACHE_SECONDS = { waze: 55, kml: 55, bus: 8 };   // shorter than the 10 s page polling, so every poll sees fresh data
+const CACHE_SECONDS = { waze: 55, kml: 55, bus: 8, ute: 55 };   // shorter than the 10 s page polling, so every poll sees fresh data
 const DEFAULT_MVD_TOKEN_URL = "https://mvdapi-auth.montevideo.gub.uy/token";
 const DEFAULT_BUS_API_URL = "https://api.montevideo.gub.uy/api/transportepublico/buses";
 
@@ -16,7 +16,7 @@ const DEFAULT_BUS_API_URL = "https://api.montevideo.gub.uy/api/transportepublico
 // `allowStale` false (the shared-events refresh) returns null instead of an old copy, so events are only
 // ever compared against a fresh feed. `skipFreshCopy` (the map's camera load on every page open, ?src=kml&refresh=1)
 // downloads again even when a cached copy exists, so a change made in My Maps shows on the next reload.
-const STALE_COPY_SECONDS = { waze: 1800, kml: 21600, bus: 60 };
+const STALE_COPY_SECONDS = { waze: 1800, kml: 21600, bus: 60, ute: 600 };
 const FETCH_MARKER_SECONDS = 120;
 
 function readFeed(sourceName, allowStale, skipFreshCopy) {
@@ -44,7 +44,16 @@ function readFeed(sourceName, allowStale, skipFreshCopy) {
   return body;
 }
 // ---- Waze and My Maps ------------------------------------------------------
+// UTE's live outage numbers per urban zone (public, no key). The page cannot read it directly: UTE's service
+// does not allow other sites, so it comes through here like the other feeds (src/ute/useUteOutages.ts).
+const UTE_URBAN_AFFECTATIONS_URL = "https://apps2.ute.com.uy/SioServEcse/api/Ecse/ObtenerAfectacionesUrbanas";
+
 function fetchPlainFeed(sourceName) {
+  if (sourceName === "ute") {
+    const uteAnswer = UrlFetchApp.fetch(UTE_URBAN_AFFECTATIONS_URL, { muteHttpExceptions: true, followRedirects: true });
+    if (uteAnswer.getResponseCode() !== 200) throw new Error("UTE HTTP " + uteAnswer.getResponseCode());
+    return uteAnswer.getContentText();
+  }
   const targetUrl = PropertiesService.getScriptProperties().getProperty(sourceName === "waze" ? "WAZE_URL" : "KML_URL");
   if (!targetUrl) throw new Error("script property not set for " + sourceName);
   // My Maps: a changing extra parameter so no cache between here and Google returns an older export.

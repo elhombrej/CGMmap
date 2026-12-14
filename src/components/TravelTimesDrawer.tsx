@@ -23,7 +23,7 @@ import { formatClockTime } from "../format";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
 import { PublishList } from "./PublishList";
 import { CommunicationReport } from "./CommunicationReport";
-import { fetchApiText } from "../api";
+import { fetchApiText, friendlyLoadError } from "../api";
 import {
   SLOT_LABELS,
   currentMontevideoSlot,
@@ -172,7 +172,7 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
       }
     } catch (error) {
       setIsSearching(false);
-      return setStatus({ message: "No se pudo cargar: " + (error instanceof Error ? error.message : String(error)), isError: true });
+      return setStatus({ message: "No se pudo cargar: " + friendlyLoadError(error instanceof Error ? error.message : String(error)).replace(/^no se pudo actualizar; /, ""), isError: true });
     }
     setIsSearching(false);
 

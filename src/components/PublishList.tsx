@@ -21,7 +21,7 @@ import { useMemo, useRef, useState, type ReactElement } from "react";
 import type { TravelTimeColumn, TravelTimeTable } from "../../shared/types";
 import { Icon } from "../icons";
 import { formatClockTime } from "../format";
-import { fetchApiText } from "../api";
+import { fetchApiText, friendlyLoadError } from "../api";
 import { currentMontevideoSlot, montevideoToday, SLOT_MINUTES } from "../travelTimes/timeWindow";
 import {
   calculateTravelTimes,
@@ -212,7 +212,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
         isError: false,
       });
     } catch (error) {
-      setStatus({ message: "No se pudo calcular: " + (error instanceof Error ? error.message : String(error)), isError: true });
+      setStatus({ message: "No se pudo calcular: " + friendlyLoadError(error instanceof Error ? error.message : String(error)).replace(/^no se pudo actualizar; /, ""), isError: true });
     } finally {
       setIsLoading(false);
     }

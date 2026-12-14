@@ -25,6 +25,7 @@ import { AlertPopup, CameraPopup, ControllerPopup, OmniaCameraPopup, LinePopup, 
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
+import { friendlyLoadError } from "./api";
 import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
@@ -39,6 +40,7 @@ import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
+import { useUteOutages, type UteZoneChange } from "./ute/useUteOutages";
 import { useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
 import { OMNIA_CAMERA_DOWN_COLOR } from "./map/mapLayers";
 import type { SearchServiceItem } from "./components/GlobalSearch";
@@ -223,6 +225,42 @@ export function App(): ReactElement {
   }, [showToast]);
   const sensorStatus = useSensorStatus(handleSensorChanges);
 
+  // UTE zone that turned red (10 % or more of its customers without power) or stopped being red: a toast per zone
+  // (clicking it frames the zone), the sound and a browser notice. A red toast stays until "Descartar" or until
+  // the zone is no longer red. Only while the "UTE" switch or its "Mantener zonas rojas" option is on.
+  const handleUteChanges = useCallback((changes: UteZoneChange[]): void => {
+    const currentSettings = settingsReference.current;
+    const describe = ({ zone, hasTurnedRed }: UteZoneChange): string =>
+      hasTurnedRed ? `Corte de luz UTE · ${zone.name} · ${zone.affectedPercent.toFixed(0)} % sin luz` : `UTE · ${zone.name} ya no está en rojo`;
+    changes.forEach((change: UteZoneChange) => {
+      const topicKey: string = `ute:${change.zone.identifier}`;
+      if (!change.hasTurnedRed) dismissToastsOfTopic(topicKey);
+    });
+    if (changes.length <= 4) {
+      changes.forEach((change: UteZoneChange) => {
+        showToast(
+          {
+            text: describe(change), iconName: "zap", color: change.hasTurnedRed ? "#db2424" : "#16a34a", eventIdentifier: null, coordinates: change.zone.center,
+            isPersistent: change.hasTurnedRed, topicKey: change.hasTurnedRed ? `ute:${change.zone.identifier}` : undefined,
+          },
+          9000,
+        );
+      });
+    } else {
+      const redCount: number = changes.filter((change: UteZoneChange) => change.hasTurnedRed).length;
+      showToast({ text: `UTE: ${changes.length} zonas cambiaron · ${redCount} en rojo`, iconName: "zap", color: "#db2424", eventIdentifier: null, isPersistent: redCount > 0 }, 15000);
+    }
+    if (currentSettings.playSound && changes.some((change: UteZoneChange) => change.hasTurnedRed)) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
+      try {
+        new Notification(changes.length === 1 ? describe(changes[0]) : `UTE: ${changes.length} zonas cambiaron`, { body: "Mapa CGM · UTE" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast, dismissToastsOfTopic]);
+  const uteStatus = useUteOutages(settings.showUte || settings.keepUteRedZones, handleUteChanges);
+
   // Omnia controller out of "On" / back to "On" (always, with or without the "Controladores Omnia" switch): a toast per controller
   // (clicking it frames the corner), the sound and a browser notice. Many at once (the first poll, or a power
   // cut in a zone) become one summary toast. Controllers matter most, so an alarm toast stays until "Descartar"
@@ -382,7 +420,7 @@ export function App(): ReactElement {
       .catch((error: unknown) => {
         // With a saved copy on screen the failure is only a note; the cameras stay usable.
         const reason: string = error instanceof Error ? error.message : String(error);
-        setCameraStatus(savedCameras ? { message: `${savedCameras.value.length} cámaras guardadas · no se pudo actualizar (${reason})`, isError: true } : { message: "No se pudo cargar: " + reason, isError: true });
+        setCameraStatus(savedCameras ? { message: `${savedCameras.value.length} cámaras guardadas · ${friendlyLoadError(reason)}`, detail: reason, isError: true } : { message: friendlyLoadError(reason), detail: reason, isError: true });
       });
     // Only the first open loads the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -944,26 +982,26 @@ export function App(): ReactElement {
   };
 
   const sensorLoadStatus: LoadStatus = sensorStatus.errorMessage
-    ? { message: `error (${sensorStatus.errorMessage})`, isError: true }
+    ? { message: friendlyLoadError(sensorStatus.errorMessage), detail: sensorStatus.errorMessage, isError: true }
     : sensorStatus.loadedAt
       ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: sensorStatus.downCount > 0 }
       : { message: "Cargando…", isError: false };
 
   const controllerLoadStatus: LoadStatus = controllerStatus.errorMessage
-    ? { message: `error (${controllerStatus.errorMessage})`, isError: true }
+    ? { message: friendlyLoadError(controllerStatus.errorMessage), detail: controllerStatus.errorMessage, isError: true }
     : controllerStatus.loadedAt
       ? { message: `${controllerStatus.controllers.length} controladores · ${controllerStatus.alarmCount ? `${controllerStatus.alarmCount} fuera de On` : "todos en On"} · ${formatClockTime(controllerStatus.loadedAt)}`, isError: false }
       : { message: "Cargando…", isError: false };
   const trafficLightOpenCount: number = trafficLights.groups.filter((group: TrafficLightGroup) => group.statusKind !== "resolved").length;
   const trafficLightLoadStatus: LoadStatus = trafficLights.errorMessage
-    ? { message: `error (${trafficLights.errorMessage})`, isError: true }
+    ? { message: friendlyLoadError(trafficLights.errorMessage), detail: trafficLights.errorMessage, isError: true }
     : trafficLights.loadedAt
       ? { message: `${trafficLightOpenCount} esquina${trafficLightOpenCount === 1 ? "" : "s"} con reportes abiertos · ${formatClockTime(trafficLights.loadedAt)}`, isError: false }
       : { message: "Cargando…", isError: false };
 
   const wazeStatus: LoadStatus = wazeSnapshot
     ? wazeSnapshot.errorMessage
-      ? { message: `error (${wazeSnapshot.errorMessage})`, isError: true }
+      ? { message: friendlyLoadError(wazeSnapshot.errorMessage), detail: wazeSnapshot.errorMessage, isError: true }
       : { message: `${wazeSnapshot.alerts.length} alertas · ${formatClockTime(wazeSnapshot.fetchedAt)}`, isError: false }
     : { message: isOnline ? "Cargando…" : "esperando al servidor", isError: sharedState.connectionState === "offline" };
 
@@ -1011,6 +1049,8 @@ export function App(): ReactElement {
         showAllControllers={settings.watchControllers}
         omniaCameras={omniaCameraStatus.cameras}
         showOmniaCameras={settings.showOmniaCameras}
+        uteZones={uteStatus.zones}
+        showUte={settings.showUte}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}
@@ -1050,6 +1090,9 @@ export function App(): ReactElement {
         wazeStatus={wazeStatus}
         sensorStatus={sensorLoadStatus}
         sensorDownCount={sensorStatus.downCount}
+        uteRedCount={uteStatus.redCount}
+        uteUpdatedAtText={uteStatus.updatedAtText}
+        uteError={uteStatus.errorMessage}
         controllerStatus={controllerLoadStatus}
         controllerAlarmCount={controllerStatus.alarmCount}
         omniaCameraDownCount={omniaCameraStatus.downCount}

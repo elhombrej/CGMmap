@@ -25,6 +25,7 @@ import type { OmniaController } from "../controllers/useControllerStatus";
 import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import { summarizeDescription, type ViaPublicaWork } from "../viaPublica/viaPublica";
+import { UTE_LEVEL_COLORS, UTE_LEVEL_LABELS, type UteZone } from "../ute/useUteOutages";
 
 // What the user clicked. `event` is a tracked event opened from the drawer history (it may no longer be in the feed).
 export type MapSelection =
@@ -73,6 +74,10 @@ interface MapViewProps {
   // Omnia cameras (useOmniaCameras). Only the down ones are drawn, and only with `showOmniaCameras`.
   omniaCameras: OmniaCamera[];
   showOmniaCameras: boolean;
+  // UTE outage zones (useUteOutages; empty while neither UTE switch is on). Every zone in UTE's colours with
+  // `showUte`; otherwise only the red ones (the "Mantener zonas rojas" option).
+  uteZones: UteZone[];
+  showUte: boolean;
   // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
   trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
@@ -126,6 +131,7 @@ export function MapView(props: MapViewProps): ReactElement {
   const trafficLightGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const controllerGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const omniaCameraGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const uteGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   // Bubble effect for important pins on top of each other (src/map/overlapFan.ts); made with the map.
   const overlapFanReference = useRef<OverlapFan | null>(null);
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
@@ -150,6 +156,8 @@ export function MapView(props: MapViewProps): ReactElement {
     }).setView([latitude, longitude], zoom);
     lockToMontevideo(leafletMap);
     L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
+    // UTE zones go first of all: large areas under every line and pin.
+    uteGroupReference.current.addTo(leafletMap);
     // Works go first so cameras and Waze pins stay clickable above the lines.
     viaPublicaGroupReference.current.addTo(leafletMap);
     cameraGroupReference.current.addTo(leafletMap);
@@ -273,6 +281,37 @@ export function MapView(props: MapViewProps): ReactElement {
       });
     });
   }, [props.viaPublicaWorks]);
+
+  // UTE outage zones, drawn like UTE's own map: a thin grey outline and the level colour at 40 % (white at 10 %
+  // for zones without cuts). Red zones get a stronger red outline so they stand out under the pins. Hovering
+  // shows UTE's numbers for the zone.
+  useEffect(() => {
+    const uteGroup: L.LayerGroup = uteGroupReference.current;
+    uteGroup.clearLayers();
+    props.uteZones.forEach((zone: UteZone) => {
+      if (!props.showUte && zone.level !== 5) return;
+      const isRed: boolean = zone.level === 5;
+      const polygon: L.Polygon = L.polygon(zone.rings, {
+        color: isRed ? "#b91c1c" : "#505050",
+        weight: isRed ? 2 : 1,
+        opacity: isRed ? 0.9 : 0.6,
+        fillColor: UTE_LEVEL_COLORS[zone.level],
+        fillOpacity: zone.level === 1 ? 0.1 : 0.4,
+        className: isRed ? "ute-zone is-red" : "ute-zone",
+      });
+      const rows: string = [
+        ["Sin luz (no programado)", `${zone.unplannedAffected.toLocaleString("es-UY")} de ${zone.totalCustomers.toLocaleString("es-UY")} (${zone.affectedPercent.toFixed(2)} %)`],
+        ["Cortes programados", zone.plannedAffected.toLocaleString("es-UY")],
+        ["Incidencias en la zona", String(zone.incidents)],
+        ["Avisos pendientes", String(zone.pendingNotices)],
+      ].map(([label, value]) => `<tr><td>${label}</td><td>${value}</td></tr>`).join("");
+      polygon.bindTooltip(
+        `<span class="tooltip-eyebrow">UTE · zona urbana</span>${tooltipMarkup(zone.name, UTE_LEVEL_LABELS[zone.level])}<table class="tooltip-table">${rows}</table>`,
+        { sticky: true, direction: "top", offset: [0, -10], className: "rich-tooltip" },
+      );
+      uteGroup.addLayer(polygon);
+    });
+  }, [props.uteZones, props.showUte]);
 
   // Acyclica sensors (createSensorMarker in mapLayers.ts): green diamonds while working, red blinking diamonds
   // when down (always drawn, even with the switch off), grey for the ones known to be out of service for good.
