@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CGM Conector: política de privacidad</title>
+  <style>
+    body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 42rem; margin: 2.5rem auto; padding: 0 1.25rem; color: #1d1d1f; }
+    h1 { font-size: 1.5rem; }
+    h2 { font-size: 1.1rem; margin-top: 2rem; }
+    code { background: #f2f2f2; padding: 0 0.25rem; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <!-- Linked from the CGM Conector store listings (store-listing/README.md). Keep it in step with extension/manifest.json. -->
+  <h1>CGM Conector: política de privacidad</h1>
+  <p>CGM Conector es una extensión de uso interno para los operadores del Mapa CGM. Esta página explica qué datos toca y qué hace con ellos.</p>
+
+  <h2>Qué hace</h2>
+  <p>El Mapa CGM necesita leer herramientas de la intranet de la Intendencia (por ejemplo Vía pública y los controladores Omnia) que una página web no puede leer por sí sola. La extensión hace esas lecturas por el mapa y le devuelve la respuesta.</p>
+
+  <h2>Dónde funciona</h2>
+  <ul>
+    <li>Solo se activa en las páginas del Mapa CGM (<code>elhombrej.github.io/CGMmap</code>).</li>
+    <li>Solo puede leer las direcciones de la intranet que figuran en su manifiesto (<code>intranet.imm.gub.uy</code> y los servidores internos de controladores). Cualquier otra dirección la rechaza.</li>
+  </ul>
+
+  <h2>Qué datos recoge</h2>
+  <p>Ninguno. La extensión no guarda nada, no lleva estadísticas de uso y no envía información a ningún servidor propio ni de terceros. Lo que lee de la intranet va directo a la página del mapa abierta en ese mismo navegador y no sale de ahí.</p>
+  <p>Para leer la intranet usa la sesión que el operador ya tiene abierta en el navegador. La extensión no ve ni guarda contraseñas.</p>
+
+  <h2>Contacto</h2>
+  <p>Por dudas sobre esta extensión, consultá al equipo del Centro de Gestión de la Movilidad (CGM).</p>
+</body>
+</html>

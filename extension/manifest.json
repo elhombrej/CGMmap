@@ -5,14 +5,37 @@
   "version": "1.2.0",
   "description": "Conecta el Mapa CGM con herramientas de la intranet de la Intendencia que el mapa no puede leer por sí solo.",
   "minimum_chrome_version": "110",
-  "background": { "service_worker": "background.js" },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://elhombrej.github.io/CGMmap/*", "http://localhost:5173/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://elhombrej.github.io/CGMmap/*",
+        "http://localhost:5173/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_start"
     }
   ],
-  "host_permissions": ["https://intranet.imm.gub.uy/*", "http://10.210.0.107/*", "http://10.210.0.106/*"],
-  "action": { "default_title": "CGM Conector: activo en el Mapa CGM" }
+  "host_permissions": [
+    "https://intranet.imm.gub.uy/*",
+    "http://10.210.0.107/*",
+    "http://10.210.0.106/*"
+  ],
+  "action": {
+    "default_title": "CGM Conector: activo en el Mapa CGM",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  }
 }

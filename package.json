@@ -1,7 +1,7 @@
 {
   "name": "cgm-map",
   "private": true,
-  "version": "2.27.2",
+  "version": "2.28.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "npm --prefix travel-times test",
     "preview": "vite preview",
-    "package:extension": "rm -rf build-extension && mkdir -p build-extension/cgm-conector dist && cp extension/* build-extension/cgm-conector/ && cd build-extension && rm -f ../dist/cgm-conector.zip && zip -qr ../dist/cgm-conector.zip cgm-conector && cd .. && rm -rf build-extension"
+    "package:extension": "rm -rf build-extension && mkdir -p build-extension/cgm-conector dist && cp -R extension/ build-extension/cgm-conector/ && cd build-extension && rm -f ../dist/cgm-conector.zip && zip -qr ../dist/cgm-conector.zip cgm-conector && cd .. && rm -rf build-extension",
+    "package:extension-store": "mkdir -p dist && rm -f dist/cgm-conector-store.zip && cd extension && zip -qr -X ../dist/cgm-conector-store.zip . -x '.*'"
   },
   "dependencies": {
     "jszip": "^3.10.1",
