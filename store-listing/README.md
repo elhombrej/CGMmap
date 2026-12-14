@@ -47,19 +47,19 @@ If the IMM manages Edge with group policy, IT can force-install the extension on
 **Name:** CGM Conector
 
 **Short description (up to 132 characters):**
-Deja al Mapa CGM leer la intranet de la Intendencia: Vía pública y controladores Omnia.
+Deja al Mapa CGM leer la intranet: Vía pública y controladores Omnia.
 
 **Description:**
 
 > CGM Conector es la extensión de uso interno del Mapa CGM, la herramienta de los operadores del Centro de Gestión de la Movilidad.
 >
-> Algunas herramientas de la intranet de la Intendencia (Vía pública, controladores Omnia) no se pueden leer desde una página web. Con esta extensión instalada, el Mapa CGM las lee y las muestra en el mapa.
+> Algunas herramientas de la intranet (Vía pública, controladores Omnia) no se pueden leer desde una página web. Con esta extensión instalada, el Mapa CGM las lee y las muestra en el mapa.
 >
 > - Solo funciona en las páginas del Mapa CGM.
 > - Solo puede leer las direcciones de la intranet que tiene permitidas.
 > - No guarda datos, no lleva estadísticas y no envía nada a terceros.
 >
-> Hace falta estar en la red de la Intendencia (o en la VPN) y tener la sesión abierta en las herramientas que se consultan.
+> Hace falta estar en la red interna (o en la VPN) y tener la sesión abierta en las herramientas que se consultan.
 
 ## Permission justifications
 
@@ -71,7 +71,7 @@ fetches only these addresses, and only when the Mapa CGM page asks for them; any
 Runs only on the Mapa CGM page (and its local development server) to pass the map's requests to the extension and
 return the answers. It does not read or change any other site.
 
-**Single purpose:** Let the Mapa CGM web page read the Intendencia de Montevideo intranet tools it displays.
+**Single purpose:** Let the Mapa CGM web page read the intranet tools it displays.
 
 **Remote code:** None. All code ships in the package.
 
@@ -79,8 +79,8 @@ return the answers. It does not read or change any other site.
 
 ## Notes for the reviewers
 
-> This is an internal tool for traffic operators of the Intendencia de Montevideo (Uruguay). It only does something on
-> https://elhombrej.github.io/CGMmap/ and only reaches hosts on the Intendencia's internal network
+> This is an internal tool for traffic operators in Montevideo (Uruguay). It only does something on
+> https://elhombrej.github.io/CGMmap/ and only reaches hosts on an internal network
 > (intranet.imm.gub.uy and 10.210.0.x), which are not reachable from outside it, so its data cannot be shown from a
 > test machine. On the map page you can confirm it is detected: the left panel, section "CGM Conector", shows
 > "CGM Conector 1.2.0 conectado". The extension stores nothing and sends nothing to any other server.
