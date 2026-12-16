@@ -16,9 +16,11 @@ server, never in the page: `POST {"action":"login"}` answers a signed token (12 
 request carries it as `token`; without a valid one Apps Script (`apps-script/Auth.gs`) and the local
 stand-in (`server/index.ts`) refuse to serve anything.
 
-- **Deployed site:** in the Apps Script project, Project Settings > Script Properties, add `AUTH_USER`,
-  `AUTH_PASSWORD` (the Omnia credentials) and `AUTH_SECRET` (a long random string that signs tokens;
-  changing it signs everybody out). Until all three exist nobody can sign in. Set them **before** the
+- **Deployed site:** `AUTH_USER`, `AUTH_PASSWORD` (the Omnia credentials) and `AUTH_SECRET` (signs tokens;
+  changing it signs everybody out) are Script Properties. The Script Properties screen is read-only once the
+  project has more than 50 properties (the shared events), so set them with `setupAuth` in `apps-script/Auth.gs`:
+  type the real values in the Apps Script editor, run it once, put the placeholders back, and check with
+  `checkAuthSetup`. Until all three exist nobody can sign in. Set them **before** the
   deploy of this version reaches the live deployment. `public/legacy/` has no sign-in and stops working.
 - **Local:** put the same three names in `.env` (see `.env.example`).
 

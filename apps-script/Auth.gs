@@ -72,3 +72,32 @@ function handleLogin(request) {
   const token = payloadPart + "." + signTokenPayload(payloadPart, properties.getProperty("AUTH_SECRET"));
   return { token: token, expiresAt: expiresAt };
 }
+
+// One-time setup, because the Script Properties screen is read-only once the project has more than 50 properties
+// (the shared events live there). To use it:
+//   1. In the Apps Script editor (not in this repository), type the real user and password below.
+//   2. Pick `setupAuth` in the function list and press Run (accept the permissions prompt the first time).
+//   3. Put the placeholders back or delete what you typed, and never commit it. The values now live in Script Properties.
+// AUTH_SECRET is generated here, so there is nothing to invent. Running it again with the same user and password keeps the
+// secret (people stay signed in); pass true to the last line's rotate flag below to sign everybody out.
+function setupAuth() {
+  const userName = "PUT_USER_HERE";
+  const password = "PUT_PASSWORD_HERE";
+  const rotateSecret = false;
+  if (userName === "PUT_USER_HERE" || password === "PUT_PASSWORD_HERE") {
+    throw new Error("Escribí el usuario y la contraseña reales en setupAuth antes de ejecutarla (y no los subas al repositorio).");
+  }
+  const properties = PropertiesService.getScriptProperties();
+  properties.setProperty("AUTH_USER", userName);
+  properties.setProperty("AUTH_PASSWORD", password);
+  if (rotateSecret || !properties.getProperty("AUTH_SECRET")) {
+    properties.setProperty("AUTH_SECRET", Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid());
+  }
+  Logger.log("Ingreso configurado para el usuario " + userName + ".");
+}
+
+// Shows which of the three properties exist (never their values), to check the setup without the properties screen.
+function checkAuthSetup() {
+  const properties = PropertiesService.getScriptProperties();
+  Logger.log(["AUTH_USER", "AUTH_PASSWORD", "AUTH_SECRET"].map(function (name) { return name + ": " + (properties.getProperty(name) ? "OK" : "FALTA"); }).join("\n"));
+}
