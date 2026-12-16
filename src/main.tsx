@@ -2,6 +2,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { LoginGate } from "./components/LoginGate";
 import "./styles/theme.css";
 
 // The dev site (VITE_SITE_LABEL, see .github/workflows/deploy-pages.yml) marks its browser tab too.
@@ -9,6 +10,8 @@ if (import.meta.env.VITE_SITE_LABEL) document.title = `[${import.meta.env.VITE_S
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
-    <App />
+    <LoginGate>
+      <App />
+    </LoginGate>
   </StrictMode>,
 );
