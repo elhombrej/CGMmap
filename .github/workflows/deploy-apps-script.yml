@@ -94,10 +94,12 @@ jobs:
         run: clasp update-deployment "$TARGET_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
 
       - name: Check the web app answers
+        # Every request needs a sign-in token now (apps-script/Auth.gs), so an anonymous request must be refused with
+        # "no autorizado": that proves the new version is live and gating. Reading data would need the password.
         run: |
           response="$(curl --silent --location --max-time 60 "https://script.google.com/macros/s/${TARGET_DEPLOYMENT_ID}/exec?src=storage")"
           echo "$response" | cut -c1-200
-          echo "$response" | grep -q '"totalBytes"' || { echo "::error::The web app did not answer ?src=storage as expected."; exit 1; }
+          echo "$response" | grep -q 'no autorizado' || { echo "::error::The web app did not refuse an anonymous ?src=storage as expected."; exit 1; }
 
       - name: Remove clasp login
         if: always()
