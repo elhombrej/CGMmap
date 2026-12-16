@@ -9,6 +9,19 @@ The search box in the top bar finds streets, street numbers, corners ("Rivera y 
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
+## Sign-in
+
+The map opens on a login page (`src/components/LoginGate.tsx`). The user and password are checked by the
+server, never in the page: `POST {"action":"login"}` answers a signed token (12 hours), and every other
+request carries it as `token`; without a valid one Apps Script (`apps-script/Auth.gs`) and the local
+stand-in (`server/index.ts`) refuse to serve anything.
+
+- **Deployed site:** in the Apps Script project, Project Settings > Script Properties, add `AUTH_USER`,
+  `AUTH_PASSWORD` (the Omnia credentials) and `AUTH_SECRET` (a long random string that signs tokens;
+  changing it signs everybody out). Until all three exist nobody can sign in. Set them **before** the
+  deploy of this version reaches the live deployment. `public/legacy/` has no sign-in and stops working.
+- **Local:** put the same three names in `.env` (see `.env.example`).
+
 ## Run locally
 
 ```bash

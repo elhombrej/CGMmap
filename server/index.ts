@@ -14,6 +14,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ReviewRequest, ReviewResponse, CommentRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
@@ -35,6 +36,77 @@ const PORT: number = Number(process.env.API_PORT) || 8787;
 const WAZE_POLL_MILLISECONDS: number = (Number(process.env.WAZE_POLL_SECONDS) || 60) * 1000;
 const PRESENCE_WINDOW_MILLISECONDS: number = 35000; // same as Apps Script: online if polled in the last 35 s
 
+// Sign-in, mirroring apps-script/Auth.gs. The user, the password and the key that signs the tokens come from .env
+// (AUTH_USER, AUTH_PASSWORD, AUTH_SECRET); without a user and password nobody can sign in. Without AUTH_SECRET a
+// random one is made at every start, which only means tokens stop working after a restart.
+const AUTH_USER: string = process.env.AUTH_USER || "";
+const AUTH_PASSWORD: string = process.env.AUTH_PASSWORD || "";
+const AUTH_SECRET: string = process.env.AUTH_SECRET || randomBytes(32).toString("hex");
+const AUTH_TOKEN_LIFETIME_MILLISECONDS: number = 12 * 3600 * 1000;
+const AUTH_ERROR_TEXT: string = "no autorizado";
+const AUTH_MAXIMUM_FAILURES: number = 30;
+const AUTH_FAILURE_WINDOW_MILLISECONDS: number = 10 * 60000;
+let authFailureTimes: number[] = [];
+if (!AUTH_USER || !AUTH_PASSWORD) console.warn("[auth] AUTH_USER and AUTH_PASSWORD are not set in .env: nobody can sign in.");
+
+// Equal-length digests compared in constant time, so the answer cannot be guessed character by character.
+function safeEquals(first: string, second: string): boolean {
+  const firstDigest: Buffer = createHmac("sha256", AUTH_SECRET).update(first).digest();
+  const secondDigest: Buffer = createHmac("sha256", AUTH_SECRET).update(second).digest();
+  return timingSafeEqual(firstDigest, secondDigest);
+}
+
+function signTokenPayload(payloadPart: string): string {
+  return createHmac("sha256", AUTH_SECRET).update(payloadPart).digest("base64url");
+}
+
+// True for a token made by handleLogin that is not expired.
+function isTokenValid(token: string | null | undefined): boolean {
+  const parts: string[] = String(token || "").split(".");
+  if (parts.length !== 2 || !safeEquals(parts[1], signTokenPayload(parts[0]))) return false;
+  try {
+    return Number(JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")).expiresAt) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+// POST {"action":"login", userName, password}: answers {token, expiresAt} or {error}.
+async function handleLogin(request: { userName?: unknown; password?: unknown }): Promise<{ token?: string; expiresAt?: number; error?: string }> {
+  if (!AUTH_USER || !AUTH_PASSWORD) return { error: "El ingreso todavía no está configurado en el servidor." };
+  const now: number = Date.now();
+  authFailureTimes = authFailureTimes.filter((failureTime: number) => now - failureTime < AUTH_FAILURE_WINDOW_MILLISECONDS);
+  if (authFailureTimes.length >= AUTH_MAXIMUM_FAILURES) return { error: "Demasiados intentos fallidos. Esperá unos minutos." };
+  // Both are always compared, so a wrong user name takes as long as a wrong password.
+  const isUserCorrect: boolean = safeEquals(String(request.userName || "").trim(), AUTH_USER);
+  const isPasswordCorrect: boolean = safeEquals(String(request.password || ""), AUTH_PASSWORD);
+  if (!(isUserCorrect && isPasswordCorrect)) {
+    authFailureTimes.push(now);
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 700));   // slows down guessing
+    return { error: "Usuario o contraseña incorrectos." };
+  }
+  const expiresAt: number = now + AUTH_TOKEN_LIFETIME_MILLISECONDS;
+  const payloadPart: string = Buffer.from(JSON.stringify({ expiresAt })).toString("base64url");
+  return { token: `${payloadPart}.${signTokenPayload(payloadPart)}`, expiresAt };
+}
+
+// This stand-in forwards feeds to the real Apps Script, which also needs a token. It signs in there with the same
+// user and password and keeps the token until the script refuses it. If the real script has no sign-in yet (an
+// older deployment), the requests simply go without a token.
+let upstreamToken: string = "";
+async function signInToAppsScript(): Promise<void> {
+  upstreamToken = "";
+  if (!AUTH_USER || !AUTH_PASSWORD) return;
+  try {
+    const answer: Response = await fetch(APPS_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "login", userName: AUTH_USER, password: AUTH_PASSWORD }), redirect: "follow" });
+    const parsed: { token?: string; error?: string } = JSON.parse(await answer.text());
+    if (parsed.token) upstreamToken = parsed.token;
+    else console.warn("[auth] real Apps Script sign-in:", parsed.error);
+  } catch (error) {
+    console.warn("[auth] real Apps Script sign-in failed:", error instanceof Error ? error.message : error);
+  }
+}
+
 // Tracked events are written to disk; feed copies ("feed:") stay in memory only.
 const sharedCache: SharedCache = new SharedCache(resolve(".cache/shared-state.json"), [EVENT_KEY_PREFIX]);
 const eventTracker: EventTracker = new EventTracker(sharedCache);
@@ -42,10 +114,16 @@ const lastPollByUserName: Map<string, number> = new Map();
 let latestWazeBody: Buffer | null = null;
 
 // Fetches one source from the real Apps Script. It answers errors as plain text starting with "ERROR:".
-async function fetchFromAppsScript(sourceQuery: string): Promise<Buffer> {
-  const response: Response = await fetch(`${APPS_SCRIPT_URL}?${sourceQuery}`, { redirect: "follow" });
+async function fetchFromAppsScript(sourceQuery: string, hasRetried: boolean = false): Promise<Buffer> {
+  if (!upstreamToken && !hasRetried) await signInToAppsScript();
+  const tokenSuffix: string = upstreamToken ? `&token=${encodeURIComponent(upstreamToken)}` : "";
+  const response: Response = await fetch(`${APPS_SCRIPT_URL}?${sourceQuery}${tokenSuffix}`, { redirect: "follow" });
   if (!response.ok) throw new Error(`Apps Script HTTP ${response.status}`);
   const body: Buffer = Buffer.from(await response.arrayBuffer());
+  if (!hasRetried && body.subarray(0, 6).toString("utf8") === "ERROR:" && body.toString("utf8").slice(6, 80).trim() === AUTH_ERROR_TEXT) {
+    await signInToAppsScript();   // the token expired: sign in again once
+    return fetchFromAppsScript(sourceQuery, true);
+  }
   if (body.subarray(0, 6).toString("utf8") === "ERROR:") throw new Error(body.toString("utf8").slice(6, 200).trim());
   if (body.length === 0) throw new Error("respuesta vacía");
   return body;
@@ -119,6 +197,7 @@ function montevideoToday(): string {
 // GET requests, mirroring doGet in Code.gs. Errors are answered as "ERROR: …" text like Apps Script does.
 async function handleGet(requestUrl: URL, response: ServerResponse): Promise<void> {
   const source: string = requestUrl.searchParams.get("src") || "";
+  if (!isTokenValid(requestUrl.searchParams.get("token"))) return sendBody(response, 200, `ERROR: ${AUTH_ERROR_TEXT}`, "text/plain; charset=utf-8");
   try {
     if (source === "state") {
       const userName: string = (requestUrl.searchParams.get("user") || "").trim().slice(0, 40);
@@ -153,7 +232,9 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
     }
     // Acyclica route diagnostics (see listAcyclicaRoutes and probeAcyclicaRoutes in Code.gs): passed straight through.
     if (source === "ttroutes" || source === "ttprobe") {
-      const forwardedQuery: string = requestUrl.searchParams.toString();
+      const forwardedParameters: URLSearchParams = new URLSearchParams(requestUrl.searchParams);
+      forwardedParameters.delete("token");   // the client's token is for this server; fetchFromAppsScript adds its own
+      const forwardedQuery: string = forwardedParameters.toString();
       return sendBody(response, 200, await fetchWithSharedCache(`feed:${forwardedQuery}`, forwardedQuery, 10 * 60000), "application/json");
     }
     // Traffic-light reports (handleTrafficLights in TrafficLights.gs), read-only from the real Apps Script. Marking a
@@ -174,7 +255,11 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
   for await (const chunk of request) rawBody += chunk;
   let reviewRequest: ReviewRequest | ViewRequest | CommentRequest;
   try {
-    reviewRequest = JSON.parse(rawBody) as ReviewRequest | ViewRequest | CommentRequest;
+    const parsedBody: { action?: string; token?: string; userName?: unknown; password?: unknown } = JSON.parse(rawBody);
+    // The one call that needs no token: it is how the page gets one.
+    if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
+    if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
+    reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);
   }

@@ -51,6 +51,8 @@ const MAXIMUM_COMMENTS_PER_EVENT = 15;
 function doPost(event) {
   try {
     const request = JSON.parse((event.postData && event.postData.contents) || "{}");
+    if (request.action === "login") return jsonOutput(handleLogin(request));   // the only call that needs no token (Auth.gs)
+    if (!isTokenValid(request.token)) return jsonOutput({ error: AUTH_ERROR_TEXT });
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
     if (request.action !== "review" && request.action !== "view" && request.action !== "comment") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);

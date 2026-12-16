@@ -1,6 +1,7 @@
 // Entry points of the web app: doGet routes each ?src= request to its feature file, doPost (in
 // SharedEvents.gs) takes the review and "opened" clicks. The files of this project share one global scope:
 //   Router.gs        - doGet and the two output helpers
+//   Auth.gs          - sign-in: login check and signed tokens; every request needs a valid `token`
 //   Feeds.gs         - Waze, My Maps and live buses, one download at a time
 //   Cache.gs         - chunked CacheService helpers used by every feature
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
@@ -12,8 +13,10 @@
 //   WAZE_URL, KML_URL                      - the two feed URLs
 //   MVD_CLIENT_ID, MVD_CLIENT_SECRET       - Intendencia de Montevideo API credentials (live buses)
 //   MVD_TOKEN_URL, BUS_API_URL             - optional overrides of the two Montevideo endpoints
+//   AUTH_USER, AUTH_PASSWORD, AUTH_SECRET  - the sign-in of the page and the key that signs its tokens (Auth.gs)
 //   ACYCLICA_API_KEY                       - Acyclica API token (travel times); ACYCLICA_BASE optional (default https://go.acyclica.com)
 //   ACYCLICA_ROUTE_IDS                     - optional JSON {"4.1a": 1234, ...} pinning a sign code to an Acyclica route id
+// Every request below also carries &token=… (POST: a "token" field), obtained with POST {"action":"login","userName","password"}.
 // Usage from the page: <web app url>?src=waze | kml | bus | tt&day=YYYY-MM-DD[&refresh=1]
 //                     (kml&refresh=1 downloads My Maps again instead of using the cached copy)
 //                     <web app url>?src=sensors    Acyclica sensors in Montevideo (last report of each)
@@ -28,6 +31,7 @@
 // Each feed is cached for a few seconds so any number of viewers causes few upstream calls.
 
 function doGet(event) {
+  if (!isTokenValid(event.parameter.token)) return textOutput("ERROR: " + AUTH_ERROR_TEXT);   // see Auth.gs
   const sourceName = event.parameter.src;
   if (sourceName === "tt") {   // travel-time table: own cache rules, own parameters
     try { return textOutput(handleTravelTimes(event)); } catch (error) { return textOutput("ERROR: " + error.message); }
