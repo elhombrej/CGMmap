@@ -661,7 +661,7 @@ interface ControllerPopupProps {
   now: number;
   onCopied: (message: string, isSuccess: boolean) => void;
   // Antel / UTE service numbers (serviceNumbers.ts); null while loading or when unavailable.
-  serviceDirectory?: ServiceDirectory | null;
+  serviceDirectory?: ServiceDirectory | "error" | null;
 }
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
@@ -705,40 +705,48 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
 
 // The "Antel" and "UTE" sections of a controller popup: the controller's service numbers (click to copy) and the
 // contact an operator gives when the company asks for one (Gustavo Fleitas, operador 1, operadores' e-mail).
-// Matched by the code in Omnia's title (serviceNumbers.ts); a company with no number for
-// this controller is left out, and the whole block is left out when the directory has not loaded.
-function ServiceNumbersBlock({ controller, directory, onCopied }: { controller: OmniaController; directory: ServiceDirectory | null; onCopied: (message: string, isSuccess: boolean) => void }): ReactElement | null {
-  const numbers = directory?.byControllerCode.get(controller.codeNumber);
-  if (!directory || !numbers || (!numbers.antel.length && !numbers.ute.length)) return null;
-  const { gustavoFleitasPhone, operatorsPhone, operatorsEmail } = directory.contacts;
+// Matched by the code in Omnia's title (serviceNumbers.ts). Each company always shows: its numbers, or a message
+// saying none was found (or that the list is loading / could not be loaded).
+function ServiceNumbersBlock({ controller, directory, onCopied }: { controller: OmniaController; directory: ServiceDirectory | "error" | null; onCopied: (message: string, isSuccess: boolean) => void }): ReactElement {
+  const loadedDirectory: ServiceDirectory | null = directory && directory !== "error" ? directory : null;
+  const numbers = loadedDirectory?.byControllerCode.get(controller.codeNumber);
   const copyValue = async (value: string): Promise<void> => {
     const isCopied: boolean = await copyPlainText(value);
     onCopied(isCopied ? `Copiado: ${value}` : "No se pudo copiar", isCopied);
   };
-  const renderCompany = (title: string, serviceNumbers: string[]): ReactElement | null =>
-    serviceNumbers.length === 0 ? null : (
+  const renderCompany = (title: string, serviceNumbers: string[], notes: string[] = []): ReactElement => {
+    const emptyMessage: string = directory === "error" ? "No se pudo cargar la lista de números" : !loadedDirectory ? "Cargando números…" : notes[0] ?? `No se encontró número ${title === "Antel" ? "de Antel" : "de UTE"} para este controlador`;
+    return (
       <div className="service-company">
-        <div className="service-company-title">{title}</div>
-        <div className="service-values">
-          {serviceNumbers.map((serviceNumber: string) => (
-            <button key={serviceNumber} type="button" className="service-value" title="Copiar" onClick={() => void copyValue(serviceNumber)}>
-              {serviceNumber}
-            </button>
-          ))}
-        </div>
+        <div className="service-company-title">{title} · N.º de servicio</div>
+        {serviceNumbers.length ? (
+          <div className="service-values">
+            {serviceNumbers.map((serviceNumber: string) => (
+              <button key={serviceNumber} type="button" className="service-value" title="Copiar" onClick={() => void copyValue(serviceNumber)}>
+                {serviceNumber}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="small muted">{emptyMessage}</div>
+        )}
+        {serviceNumbers.length > 0 && notes.map((note: string) => <div key={note} className="small muted">{note}</div>)}
       </div>
     );
+  };
   return (
     <div className="service-block">
-      {renderCompany("Antel · N.º de servicio", numbers.antel)}
-      {renderCompany("UTE · N.º de servicio", numbers.ute)}
-      <DetailTable
-        rows={[
-          ["Dar número de Gustavo Fleitas", gustavoFleitasPhone],
-          ["Otro número: cel operadores 1", operatorsPhone],
-          ["Correo de operadores", operatorsEmail],
-        ]}
-      />
+      {renderCompany("Antel", numbers?.antel ?? [], numbers?.antelNotes ?? [])}
+      {renderCompany("UTE", numbers?.ute ?? [])}
+      {loadedDirectory && (
+        <DetailTable
+          rows={[
+            ["Dar número de Gustavo Fleitas", loadedDirectory.contacts.gustavoFleitasPhone],
+            ["Otro número: cel operadores 1", loadedDirectory.contacts.operatorsPhone],
+            ["Correo de operadores", loadedDirectory.contacts.operatorsEmail],
+          ]}
+        />
+      )}
     </div>
   );
 }

@@ -21,8 +21,11 @@ export interface ServiceContacts {
 }
 
 export interface ControllerServiceNumbers {
-  // Antel service numbers ("P42635", or "Fibra IM" when the controller uses the Intendencia's fibre).
+  // Antel service numbers ("P42635").
   antel: string[];
+  // What the Antel column says when it holds no number: "Fibra IM" (the controller uses the Intendencia's own
+  // fibre, so there is no Antel service) or "Solicitado" (requested, no number yet). Shown instead of a number.
+  antelNotes: string[];
   // UTE service numbers (10 digits); a controller can have more than one.
   ute: string[];
 }
@@ -46,10 +49,16 @@ export function buildServiceDirectory(raw: RawServiceNumbers): ServiceDirectory 
   const byControllerCode: Map<string, ControllerServiceNumbers> = new Map();
   const entryFor = (code: string): ControllerServiceNumbers => {
     let entry: ControllerServiceNumbers | undefined = byControllerCode.get(code);
-    if (!entry) byControllerCode.set(code, (entry = { antel: [], ute: [] }));
+    if (!entry) byControllerCode.set(code, (entry = { antel: [], antelNotes: [], ute: [] }));
     return entry;
   };
-  for (const [code, , service] of raw.antel ?? []) addUnique(entryFor(code).antel, (service ?? "").trim());
+  for (const [code, , service] of raw.antel ?? []) {
+    const value: string = (service ?? "").trim();
+    const entry: ControllerServiceNumbers = entryFor(code);
+    if (/fibra/i.test(value)) addUnique(entry.antelNotes, "Fibra de la IM (sin servicio Antel)");
+    else if (/solicitad/i.test(value)) addUnique(entry.antelNotes, "Servicio solicitado, todavía sin número");
+    else addUnique(entry.antel, value);
+  }
   for (const [code, , service] of raw.ute ?? []) addUnique(entryFor(code).ute, normalizeUteNumber((service ?? "").trim()));
   return {
     contacts: {
@@ -61,16 +70,19 @@ export function buildServiceDirectory(raw: RawServiceNumbers): ServiceDirectory 
   };
 }
 
-// Loads the directory once. `null` while loading or when it could not be read (the popup then just omits the section).
-export function useServiceDirectory(): ServiceDirectory | null {
-  const [directory, setDirectory] = useState<ServiceDirectory | null>(null);
+// Loads the directory once. `null` while loading; "error" when it could not be read (the popup says so).
+export function useServiceDirectory(): ServiceDirectory | "error" | null {
+  const [directory, setDirectory] = useState<ServiceDirectory | "error" | null>(null);
   useEffect(() => {
     let isCancelled: boolean = false;
     fetchApiText("servicenumbers")
       .then((text: string) => {
         if (!isCancelled) setDirectory(buildServiceDirectory(JSON.parse(text) as RawServiceNumbers));
       })
-      .catch((error: unknown) => console.warn("[Mapa CGM] números de servicio:", error));
+      .catch((error: unknown) => {
+        console.warn("[Mapa CGM] números de servicio:", error);
+        if (!isCancelled) setDirectory("error");
+      });
     return () => {
       isCancelled = true;
     };
