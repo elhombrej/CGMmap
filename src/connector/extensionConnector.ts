@@ -11,8 +11,9 @@ import extensionManifest from "../../extension/manifest.json";
 
 const REQUEST_TIMEOUT_MILLISECONDS: number = 35000;
 
-// The packed extension, published next to the site by the GitHub Action (see .github/workflows/deploy-pages.yml).
-export const CONNECTOR_DOWNLOAD_URL: string = `${import.meta.env.BASE_URL}cgm-conector.zip`;
+// The extension's page in Microsoft Edge Add-ons (hidden listing: only reachable by this link). Installed from
+// there, Edge keeps it up to date by itself.
+export const CONNECTOR_STORE_URL: string = "https://microsoftedge.microsoft.com/addons/detail/cgm-conector/eanhfmcoicaffbnldiblapaaelmfdked";
 
 // What the extension answers for one request.
 interface ConnectorAnswer {
@@ -37,8 +38,22 @@ export function isConnectorInstalled(): boolean {
   return connectorVersion() !== null;
 }
 
-// The version of the extension in this repository, which is the one the download link serves.
+// "store": installed from Edge Add-ons, updates by itself. "manual": loaded by hand from the old zip, never
+// updates. "unknown": a copy older than 1.3.0, which did not say (could be either).
+export type ConnectorSource = "store" | "manual" | "unknown";
+
+export function connectorSource(): ConnectorSource {
+  const source: string | undefined = document.documentElement.dataset.cgmConnectorSource;
+  return source === "store" || source === "manual" ? source : "unknown";
+}
+
+// The version of the extension in this repository (the one sent to the store).
 export const LATEST_CONNECTOR_VERSION: string = extensionManifest.version;
+
+// The oldest copy the map still works with. Below it the map asks for an update. Raise it only when the map starts
+// needing something a newer extension adds: the store takes days to approve a version, and until then nobody
+// could update, so it must never pass the version published in the store.
+export const MINIMUM_CONNECTOR_VERSION: string = "1.2.0";
 
 // "1.1.0" < "1.2.0" compared part by part.
 function isOlderVersion(version: string, reference: string): boolean {
@@ -51,13 +66,13 @@ function isOlderVersion(version: string, reference: string): boolean {
   return false;
 }
 
-// "missing": not installed; "outdated": installed but older than the package the site serves; "current".
+// "missing": not installed; "outdated": installed but older than MINIMUM_CONNECTOR_VERSION; "current".
 export type ConnectorState = "missing" | "outdated" | "current";
 
 export function connectorState(): ConnectorState {
   const installedVersion: string | null = connectorVersion();
   if (!installedVersion) return "missing";
-  return isOlderVersion(installedVersion, LATEST_CONNECTOR_VERSION) ? "outdated" : "current";
+  return isOlderVersion(installedVersion, MINIMUM_CONNECTOR_VERSION) ? "outdated" : "current";
 }
 
 // Fetches an intranet address through the extension and returns the body text.

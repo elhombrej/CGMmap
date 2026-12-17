@@ -43,3 +43,12 @@ export async function copyPlainText(text: string): Promise<boolean> {
     return isCopied;
   }
 }
+
+// The name to show for a person on the page ("Abierto por Joaquín", comments, reviews, who is online). Operators
+// sign in with "Nombre" and "Apellido" (NameDialog.tsx), but the shared data only keeps them joined in one string,
+// "Joaquín Padrón", so the first name has to be worked out from it. The full name stays in each spot's tooltip.
+export function firstNameOf(fullName: string): string {
+  // The first word. A two-word first name ("María José") shows only its first word; the tooltip has the rest.
+  const firstWord: string = fullName.trim().split(/\s+/)[0];
+  return firstWord || fullName;
+}

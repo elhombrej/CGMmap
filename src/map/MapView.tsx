@@ -64,9 +64,11 @@ interface MapViewProps {
   pickedPlace: ResolvedPlace | null;
   // "Actividad en vía pública" works (empty while the layer is off), from useViaPublica.
   viaPublicaWorks: ViaPublicaWork[];
-  // Acyclica sensors (useSensorStatus). Down sensors are drawn even when `showSensors` is off.
+  // Acyclica sensors (useSensorStatus). Down sensors are drawn with `showSensors` off when `keepDownSensors` is on.
   sensors: AcyclicaSensor[];
   showSensors: boolean;
+  // "Mantener sensores en rojo": with `showSensors` off, still draw the down ones.
+  keepDownSensors: boolean;
   // Omnia controllers (useControllerStatus). The ones out of "On" are always drawn; the ones in "On" only with
   // `showAllControllers` (the "Controladores Omnia" switch).
   controllers: OmniaController[];
@@ -314,7 +316,7 @@ export function MapView(props: MapViewProps): ReactElement {
   }, [props.uteZones, props.showUte]);
 
   // Acyclica sensors (createSensorMarker in mapLayers.ts): green diamonds while working, red blinking diamonds
-  // when down (always drawn, even with the switch off), grey for the ones known to be out of service for good.
+  // when down (drawn even with the switch off while "Mantener sensores en rojo" is on), grey for the ones known to be out of service for good.
   // Hovering shows the status; clicking opens the sensor popup (SensorPopup, built by App for kind "sensor").
   useEffect(() => {
     const sensorGroup: L.LayerGroup = sensorGroupReference.current;
@@ -323,7 +325,7 @@ export function MapView(props: MapViewProps): ReactElement {
     const fanPins: FanPin[] = [];
     props.sensors.forEach((sensor: AcyclicaSensor) => {
       const isAlarm: boolean = sensor.isDown && !sensor.isIgnored;
-      if (!isAlarm && !props.showSensors) return;
+      if (!props.showSensors && !(isAlarm && props.keepDownSensors)) return;
       const marker: L.Marker = createSensorMarker(sensor.coordinates, isAlarm ? "down" : sensor.isDown ? "ignored" : "working");
       const statusText: string = sensor.isDown
         ? `${sensor.isIgnored ? "Fuera de servicio" : "Sensor caído"} · último dato ${sensor.lastReport ? formatTimeAgo(sensor.lastReport) : "nunca"}`
@@ -334,7 +336,7 @@ export function MapView(props: MapViewProps): ReactElement {
       if (isAlarm) fanPins.push({ marker, color: SENSOR_COLORS.down });
     });
     overlapFanReference.current?.registerPins("sensors", fanPins);
-  }, [props.sensors, props.showSensors]);
+  }, [props.sensors, props.showSensors, props.keepDownSensors]);
 
   // Omnia controllers in alarm (createControllerMarker in mapLayers.ts): an octagon coloured by the kind of
   // failure. Hovering shows the status; clicking opens ControllerPopup (built by App for kind "controller").

@@ -28,7 +28,7 @@ import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor } from "../map/mapLayers";
 import { Icon } from "../icons";
-import { describeEvent, formatClockTime, formatTimeAgo } from "../format";
+import { describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import type { LatitudeLongitude } from "../../shared/types";
 import type { MapSelection } from "../map/MapView";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
@@ -202,7 +202,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
           <div className="online-strip" title={props.onlineUserNames.join(", ")}>
             <span className={`online-dot ${isOnline ? "" : "is-offline"}`} />
             {isOnline
-              ? `${props.onlineUserNames.length} en línea${props.onlineUserNames.length ? ": " + props.onlineUserNames.join(", ") : ""}`
+              ? `${props.onlineUserNames.length} en línea${props.onlineUserNames.length ? ": " + props.onlineUserNames.map(firstNameOf).join(", ") : ""}`
               : props.connectionState === "connecting" ? "Conectando…" : "Sin conexión, reintentando…"}
           </div>
         </div>
@@ -483,7 +483,7 @@ function EventRow({ trackedEvent, isUnread, isLastOpened, now, onOpen }: EventRo
           {review ? (
             <span className={`tag ${review.status === "confirmed" ? "is-confirmed" : "is-not-found"}`}>
               <Icon name={review.status === "confirmed" ? "eye" : "eye-off"} size={12} />
-              {review.status === "confirmed" ? "Visto" : "No ubicable"} · {review.reviewerName} · {formatClockTime(review.reviewedAt)}
+              {review.status === "confirmed" ? "Visto" : "No ubicable"} · {firstNameOf(review.reviewerName)} · {formatClockTime(review.reviewedAt)}
             </span>
           ) : (
             <span className="tag is-pending">Pendiente</span>
@@ -491,7 +491,7 @@ function EventRow({ trackedEvent, isUnread, isLastOpened, now, onOpen }: EventRo
           {!review && viewers.length > 0 && (
             <span className="tag is-viewed">
               <Icon name="eye" size={12} />
-              Abierto · {viewers.map((viewer: EventViewer) => viewer.userName).join(", ")}
+              Abierto · {viewers.map((viewer: EventViewer) => firstNameOf(viewer.userName)).join(", ")}
             </span>
           )}
         </div>

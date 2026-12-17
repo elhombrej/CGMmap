@@ -37,7 +37,7 @@ export function NameDialog({ initialFirstName, initialLastName, canCancel, onSav
         <h2 id="name-dialog-title" className="split-title">
           ¿Quién está mirando? <em>Tu nombre.</em>
         </h2>
-        <p>Se muestra a los demás cuando marcás un evento como visto o no ubicable. El nombre va en "Recibe" y "Registra" al copiar una fila.</p>
+        <p>¡Hola! Ingresá tu nombre para entrar al Mapa CGM.</p>
         <label className="field-label" htmlFor="first-name-input">
           Nombre <span style={{ color: "var(--adg-teal-ink)" }}>*</span>
         </label>

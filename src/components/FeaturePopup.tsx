@@ -20,7 +20,7 @@ import { controllerStatusColor } from "../map/mapLayers";
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
-import { copyPlainText, describeEvent, formatClockTime, formatTimeAgo } from "../format";
+import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
@@ -32,7 +32,7 @@ import type { MapSelection } from "../map/MapView";
 import { controllerWebAddresses, findWorkingControllerWeb } from "../controllers/controllerWeb";
 import { openControllerWebWindow, type ControllerWebWindow } from "../controllers/controllerWebWindow";
 import { recordControllerWebResult, useControllerWebState, type ControllerWebState } from "../controllers/controllerWebStatus";
-import { LATEST_CONNECTOR_VERSION, connectorState } from "../connector/extensionConnector";
+import { MINIMUM_CONNECTOR_VERSION, connectorState } from "../connector/extensionConnector";
 
 // The street and its two cross streets for a point on the map (src/geocoding/streetLookup.ts). It is the same
 // shared lookup "Copiar fila", "Copiar información" and the preload of new events use, so a preloaded event shows
@@ -220,7 +220,7 @@ function ViewersLine({ viewers }: { viewers: EventViewer[] }): ReactElement | nu
         {viewers.map((viewer: EventViewer, viewerIndex: number) => (
           <span key={viewer.userName}>
             {viewerIndex > 0 && ", "}
-            <strong>{viewer.userName}</strong> <span className="muted">{formatClockTime(viewer.viewedAt)}</span>
+            <strong title={viewer.userName}>{firstNameOf(viewer.userName)}</strong> <span className="muted">{formatClockTime(viewer.viewedAt)}</span>
           </span>
         ))}
       </span>
@@ -247,7 +247,7 @@ function ReviewSection({ trackedEvent, isOnline, onReview }: ReviewSectionProps)
           <Icon name={isConfirmed ? "eye" : "eye-off"} size={18} />
           <div>
             <div>
-              <strong>{isConfirmed ? "Visto" : "No ubicable"}</strong> por {review.reviewerName}
+              <strong>{isConfirmed ? "Visto" : "No ubicable"}</strong> por <span title={review.reviewerName}>{firstNameOf(review.reviewerName)}</span>
             </div>
             <div className="small muted">
               {formatClockTime(review.reviewedAt)} · {formatTimeAgo(review.reviewedAt)}
@@ -314,7 +314,7 @@ function CommentsSection({ trackedEvent, isOnline, onComment }: CommentsSectionP
       {(trackedEvent.comments ?? []).map((comment: EventComment) => (
         <div key={`${comment.createdAt}-${comment.userName}`} className="comment">
           <span className="small muted">
-            <strong>{comment.userName}</strong> · {formatClockTime(comment.createdAt)}
+            <strong title={comment.userName}>{firstNameOf(comment.userName)}</strong> · {formatClockTime(comment.createdAt)}
           </span>
           <span>{comment.text}</span>
         </div>
@@ -771,7 +771,7 @@ function ControllerWebButton({ controller }: { controller: OmniaController }): R
           <a className="text-link" href={cgiAddress} target="_blank" rel="noopener noreferrer">
             Probar la otra página
           </a>
-          . Con CGM Conector {LATEST_CONNECTOR_VERSION} el mapa prueba solo cuál abre y avisa si el servicio está caído.
+          . Con CGM Conector {MINIMUM_CONNECTOR_VERSION} o más nuevo el mapa prueba solo cuál abre y avisa si el servicio está caído.
         </p>
       )}
     </>

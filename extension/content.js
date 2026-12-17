@@ -10,6 +10,9 @@ const CONNECTOR_VERSION = chrome.runtime.getManifest().version;
 
 // The map reads this attribute on load to show "conectado" instead of the install hint.
 document.documentElement.dataset.cgmConnector = CONNECTOR_VERSION;
+// Where this copy came from: the store adds "update_url" to the manifest of what it installs (and then updates
+// it by itself); a copy loaded by hand in developer mode has none. Versions before 1.3.0 did not say.
+document.documentElement.dataset.cgmConnectorSource = "update_url" in chrome.runtime.getManifest() ? "store" : "manual";
 
 /**
  * Relays one request from the map to the background worker and posts the answer back to the page.

@@ -221,16 +221,19 @@ export function Sidebar(props: SidebarProps): ReactElement {
             onChange={busSession.setShowAllBuses}
             {...sectionProps}
           />
-          <SwitchWithOptions
-            switchKey="viaPublica"
-            label="Vía pública"
-            meta={settings.showViaPublica && props.viaPublicaCount ? String(props.viaPublicaCount) : ""}
-            isChecked={settings.showViaPublica}
-            onChange={props.onSetViaPublicaLayer}
-            {...sectionProps}
-          >
-            <ViaPublicaOptions settings={settings} updateSettings={updateSettings} isListOpen={props.isViaPublicaOpen} onToggleList={props.onToggleViaPublica} />
-          </SwitchWithOptions>
+          {/* Like Omnia below, Vía pública is read only through the CGM Conector, so without it the switch is hidden. */}
+          {hasConnector && (
+            <SwitchWithOptions
+              switchKey="viaPublica"
+              label="Vía pública"
+              meta={settings.showViaPublica && props.viaPublicaCount ? String(props.viaPublicaCount) : ""}
+              isChecked={settings.showViaPublica}
+              onChange={props.onSetViaPublicaLayer}
+              {...sectionProps}
+            >
+              <ViaPublicaOptions settings={settings} updateSettings={updateSettings} isListOpen={props.isViaPublicaOpen} onToggleList={props.onToggleViaPublica} />
+            </SwitchWithOptions>
+          )}
           <SwitchWithOptions
             switchKey="sensors"
             label="Sensores Acyclica"
@@ -238,7 +241,10 @@ export function Sidebar(props: SidebarProps): ReactElement {
             isChecked={settings.showSensors}
             onChange={(isChecked) => updateSettings({ showSensors: isChecked })}
             {...sectionProps}
-          />
+          >
+            <ToggleRow label="Mantener sensores en rojo" isChecked={settings.keepDownSensors} onChange={(isChecked) => updateSettings({ keepDownSensors: isChecked })} />
+            <p className="small muted switch-note">Con el switch de Acyclica apagado, siguen mostrándose los sensores caídos (en rojo). Avisa cuando un sensor se cae o vuelve, con el switch prendido o con esta opción.</p>
+          </SwitchWithOptions>
           <SwitchWithOptions
             switchKey="ute"
             label="UTE"

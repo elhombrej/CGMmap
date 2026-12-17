@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CGM Conector",
   "short_name": "CGM Conector",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Conecta el Mapa CGM con herramientas de la intranet que el mapa no puede leer por sí solo.",
   "minimum_chrome_version": "110",
   "icons": {

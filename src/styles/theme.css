@@ -68,8 +68,10 @@ button, input, select { font: inherit; color: inherit; }
 .app-body { position: relative; flex: 1; min-height: 0; overflow: hidden; overflow: clip; }
 
 /* ---------- Top bar (SharePoint-style suite bar, src/components/TopBar.tsx) ---------- */
+/* Both sides keep at least their content's width and the search shrinks between them; with the left side at
+   minmax(0, 1fr) a long user name on the right squeezed it to nothing and the search covered the title. */
 .top-bar {
-  position: relative; z-index: 1100; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
+  position: relative; z-index: 1100; flex: none; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
   align-items: center; gap: 16px; height: 52px; padding: 0 12px; background: #121212; color: #fafafa;
   border-bottom: 1px solid #2e2e2e;
 }
@@ -566,6 +568,15 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .dialog { position: relative; width: 100%; max-width: 420px; padding: 32px; background: var(--adg-card); border: 1px solid var(--adg-border); box-shadow: var(--adg-shadow-float); }
 .dialog p { margin: 12px 0 20px; color: var(--adg-muted-fg); }
 .dialog .button { margin-top: 24px; }
+
+/* "CGM Conector, oficial" announcement (ConnectorStoreDialog.tsx): fixed to the window so it is centred however the
+   page scrolls, with the extension's icon on top and confetti falling behind the card. */
+.store-dialog-backdrop { position: fixed; }
+.store-dialog { text-align: center; animation: store-dialog-in .35s ease-out; }
+.store-dialog-icon { display: block; width: 88px; height: 88px; margin: 0 auto 14px; border-radius: 20px; box-shadow: var(--adg-shadow-float); }
+.store-dialog .button-row { justify-content: center; }
+.store-dialog-confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+@keyframes store-dialog-in { from { opacity: 0; transform: scale(.92); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

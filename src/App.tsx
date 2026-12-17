@@ -33,8 +33,9 @@ import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
+import { ConnectorStoreDialog } from "./components/ConnectorStoreDialog";
 import { Icon } from "./icons";
-import { copyPlainText, describeEvent, formatClockTime } from "./format";
+import { copyPlainText, describeEvent, firstNameOf, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
@@ -51,7 +52,7 @@ import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "./trafficLights/resolution";
 import { TRAFFIC_LIGHT_COLORS } from "./map/mapLayers";
-import { LATEST_CONNECTOR_VERSION, connectorState, isConnectorInstalled } from "./connector/extensionConnector";
+import { MINIMUM_CONNECTOR_VERSION, connectorSource, connectorState, isConnectorInstalled } from "./connector/extensionConnector";
 import type { WazeSnapshot } from "../shared/types";
 
 // A toast is either a new event (clickable, opens it) or a short confirmation message.
@@ -206,6 +207,8 @@ export function App(): ReactElement {
   // Sensor down / back up: a toast (clicking it frames the sensor), a sound and a browser notice, like a new event.
   const handleSensorChanges = useCallback((changes: SensorChange[]): void => {
     const currentSettings = settingsReference.current;
+    // Like UTE: only announced with the switch on or with "Mantener sensores en rojo".
+    if (!currentSettings.showSensors && !currentSettings.keepDownSensors) return;
     changes.slice(0, 4).forEach(({ sensor, hasGoneDown }: SensorChange) => {
       showToast(
         { text: `${hasGoneDown ? "Sensor caído" : "Sensor de nuevo en línea"} · ${sensor.name}`, iconName: hasGoneDown ? "wifi-off" : "radio", color: hasGoneDown ? "#db2424" : "#16a34a", eventIdentifier: null, coordinates: sensor.coordinates },
@@ -400,8 +403,10 @@ export function App(): ReactElement {
   const busSession = useBusSession(map);
   // With the CGM Conector installed the works load even while the layer is off, so stopped vehicles can be
   // checked against them ("Posible evento previsto"); the map only draws them while the layer is on.
-  const viaPublica = useViaPublica(settings.showViaPublica || isConnectorInstalled(), settings.viaPublicaStates, settings.viaPublicaKind);
-  const mapWorks: ViaPublicaWork[] = settings.showViaPublica ? viaPublica.works : [];
+  // Vía pública is read only through the CGM Conector: without it the layer is hidden and nothing is fetched.
+  const hasConnector: boolean = isConnectorInstalled();
+  const viaPublica = useViaPublica(hasConnector, settings.viaPublicaStates, settings.viaPublicaKind);
+  const mapWorks: ViaPublicaWork[] = hasConnector && settings.showViaPublica ? viaPublica.works : [];
 
   // Server-side errors (for example a review on an expired event) appear as toasts.
   useEffect(() => {
@@ -1031,7 +1036,7 @@ export function App(): ReactElement {
         isAlertsDrawerOpen={isAlertsDrawerOpen}
         unreadCount={unreadIdentifiers.size}
         onToggleAlerts={() => toggleRightPanel("alerts")}
-        userName={settings.userName}
+        userName={settings.firstName || firstNameOf(settings.userName)}
         onEditName={() => setIsNameDialogOpen(true)}
       />
 
@@ -1045,6 +1050,7 @@ export function App(): ReactElement {
         viaPublicaWorks={mapWorks}
         sensors={sensorStatus.sensors}
         showSensors={settings.showSensors}
+        keepDownSensors={settings.keepDownSensors}
         controllers={controllerStatus.controllers}
         showAllControllers={settings.watchControllers}
         omniaCameras={omniaCameraStatus.cameras}
@@ -1142,7 +1148,7 @@ export function App(): ReactElement {
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
 
       <ViaPublicaDrawer
-        isOpen={isViaPublicaOpen}
+        isOpen={hasConnector && isViaPublicaOpen}
         settings={settings}
         updateSettings={updateSettings}
         data={viaPublica}
@@ -1151,14 +1157,16 @@ export function App(): ReactElement {
       />
 
       <div className="toast-stack" aria-live="polite">
-        {/* Stays until clicked: the installed CGM Conector is older than the package the site serves. Clicking opens
-            the sidebar's "CGM Conector" section, which has the download and the steps to replace it. */}
+        {/* Stays until clicked: the installed CGM Conector is older than the map needs. Clicking opens the sidebar's
+            "CGM Conector" section, which says whether it updates by itself (store) or has to be replaced (by hand). */}
         {isConnectorOutdated && (
           <button className="toast update-toast" onClick={openConnectorSection}>
             <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
               <Icon name="download" size={15} strokeWidth={2} />
             </span>
-            Nueva versión del CGM Conector ({LATEST_CONNECTOR_VERSION}): hay que descargarla de nuevo
+            {connectorSource() === "store"
+              ? `El mapa necesita CGM Conector ${MINIMUM_CONNECTOR_VERSION}: actualizalo desde edge://extensions`
+              : `Hay que actualizar el CGM Conector a ${MINIMUM_CONNECTOR_VERSION}: instalalo desde la tienda`}
             <span className="update-toast-action">Ver cómo</span>
           </button>
         )}
@@ -1210,6 +1218,11 @@ export function App(): ReactElement {
           onSave={saveOperatorName}
           onCancel={() => setIsNameDialogOpen(false)}
         />
+      )}
+      {/* Once per browser, after the name is in: CGM Conector is now in the Edge store. Not shown when this copy
+          already came from the store. */}
+      {!isNameDialogOpen && !settings.hasSeenStoreAnnouncement && connectorSource() !== "store" && (
+        <ConnectorStoreDialog hasOtherCopy={isConnectorInstalled()} onClose={() => updateSettings({ hasSeenStoreAnnouncement: true })} />
       )}
     </div>
   );

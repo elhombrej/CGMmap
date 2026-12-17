@@ -48,6 +48,9 @@ export interface UserSettings {
   // "Mantener zonas rojas" (on by default): with the UTE switch off, the red zones (10 % or more without power)
   // still show and are still announced.
   keepUteRedZones: boolean;
+  // "Mantener sensores en rojo" (on by default): with the "Sensores Acyclica" switch off, the down sensors still
+  // show and are still announced. Off: nothing from Acyclica shows or announces while the switch is off.
+  keepDownSensors: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];
   watchAccidents: boolean;
@@ -61,6 +64,8 @@ export interface UserSettings {
   hasSeenTrafficLightLayer: boolean;
   // Where the details of a clicked map item show: the side drawer (default) or a floating popup on the map.
   detailStyle: "drawer" | "popup";
+  // Set once the "CGM Conector is in the Edge store" announcement was closed in this browser (ConnectorStoreDialog).
+  hasSeenStoreAnnouncement: boolean;
   // Set once this browser's sidebar sections were folded to the default of only "Capas" open.
   hasFoldedSections: boolean;
 }
@@ -95,6 +100,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showOmniaCameras: false,
   showUte: false,
   keepUteRedZones: true,
+  keepDownSensors: true,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
   watchAccidents: true,
   watchStopped: true,
@@ -105,6 +111,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   hasSeenTrafficLightLayer: true,
   detailStyle: "drawer",
   hasFoldedSections: true,
+  hasSeenStoreAnnouncement: false,
 };
 
 // Reads the saved settings, falling back to defaults when storage is empty, blocked or corrupt.
