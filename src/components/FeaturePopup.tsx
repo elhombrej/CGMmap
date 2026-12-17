@@ -29,6 +29,7 @@ import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } fr
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import type { MapSelection } from "../map/MapView";
+import type { ServiceDirectory } from "../controllers/serviceNumbers";
 import { controllerWebAddresses, findWorkingControllerWeb } from "../controllers/controllerWeb";
 import { openControllerWebWindow, type ControllerWebWindow } from "../controllers/controllerWebWindow";
 import { recordControllerWebResult, useControllerWebState, type ControllerWebState } from "../controllers/controllerWebStatus";
@@ -659,11 +660,13 @@ interface ControllerPopupProps {
   controller: OmniaController | undefined;
   now: number;
   onCopied: (message: string, isSuccess: boolean) => void;
+  // Antel / UTE service numbers (serviceNumbers.ts); null while loading or when unavailable.
+  serviceDirectory?: ServiceDirectory | null;
 }
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
   // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
@@ -682,6 +685,7 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
           ["Equipo", [controller.identifier, controller.controllerType].filter(Boolean).join(" · ")],
         ]}
       />
+      <ServiceNumbersBlock controller={controller} directory={serviceDirectory} onCopied={onCopied} />
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
       <div className="popup-actions">
         <button
@@ -695,6 +699,46 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
         </button>
         <ControllerWebButton controller={controller} />
       </div>
+    </div>
+  );
+}
+
+// The "Antel" and "UTE" sections of a controller popup: the controller's service numbers (click to copy) and the
+// contact an operator gives when the company asks for one (Gustavo Fleitas, operador 1, operadores' e-mail).
+// Matched by the code in Omnia's title (serviceNumbers.ts); a company with no number for
+// this controller is left out, and the whole block is left out when the directory has not loaded.
+function ServiceNumbersBlock({ controller, directory, onCopied }: { controller: OmniaController; directory: ServiceDirectory | null; onCopied: (message: string, isSuccess: boolean) => void }): ReactElement | null {
+  const numbers = directory?.byControllerCode.get(controller.codeNumber);
+  if (!directory || !numbers || (!numbers.antel.length && !numbers.ute.length)) return null;
+  const { gustavoFleitasPhone, operatorsPhone, operatorsEmail } = directory.contacts;
+  const copyValue = async (value: string): Promise<void> => {
+    const isCopied: boolean = await copyPlainText(value);
+    onCopied(isCopied ? `Copiado: ${value}` : "No se pudo copiar", isCopied);
+  };
+  const renderCompany = (title: string, serviceNumbers: string[]): ReactElement | null =>
+    serviceNumbers.length === 0 ? null : (
+      <div className="service-company">
+        <div className="service-company-title">{title}</div>
+        <div className="service-values">
+          {serviceNumbers.map((serviceNumber: string) => (
+            <button key={serviceNumber} type="button" className="service-value" title="Copiar" onClick={() => void copyValue(serviceNumber)}>
+              {serviceNumber}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  return (
+    <div className="service-block">
+      {renderCompany("Antel · N.º de servicio", numbers.antel)}
+      {renderCompany("UTE · N.º de servicio", numbers.ute)}
+      <DetailTable
+        rows={[
+          ["Dar número de Gustavo Fleitas", gustavoFleitasPhone],
+          ["Otro número: cel operadores 1", operatorsPhone],
+          ["Correo de operadores", operatorsEmail],
+        ]}
+      />
     </div>
   );
 }

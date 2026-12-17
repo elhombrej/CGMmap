@@ -6,6 +6,7 @@
 //   Cache.gs         - chunked CacheService helpers used by every feature
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
+//   ServiceNumbers.gs - Antel / UTE service numbers per controller, read from a private sheet
 //   TrafficLights.gs - traffic-light reports from the public intake sheet (the browser places them on the map)
 //
 // Google Apps Script web app: free backend for the map.
@@ -23,6 +24,7 @@
 //                     <web app url>?src=ttreport   Reporte de comunicacion (6 routes, last 10 minutes)
 //                     <web app url>?src=semaforos  traffic-light reports of the last 7 days
 //                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
+//                     <web app url>?src=servicenumbers  Antel / UTE service numbers of each controller (private sheet)
 //                     <web app url>?src=ute        UTE power outages per urban zone (Feeds.gs)
 //                     <web app url>?src=state&user=Name   shared accidents / stopped vehicles with reviews (24 h)
 //                     <web app url>?src=storage   Script Properties usage (sizes only, limit 500 KB)
@@ -44,6 +46,9 @@ function doGet(event) {
   }
   if (sourceName === "semaforos") {   // traffic-light reports from the public intake sheet
     try { return textOutput(handleTrafficLights()); } catch (error) { return textOutput("ERROR: " + error.message); }
+  }
+  if (sourceName === "servicenumbers") {   // Antel / UTE service numbers of the controllers (ServiceNumbers.gs)
+    try { return textOutput(handleServiceNumbers()); } catch (error) { return textOutput("ERROR: " + error.message); }
   }
   if (sourceName === "ttroutes" || sourceName === "ttprobe") {   // read-only diagnostics for choosing Acyclica routes
     try { return textOutput(JSON.stringify(sourceName === "ttroutes" ? listAcyclicaRoutes(event) : probeAcyclicaRoutes(event))); }

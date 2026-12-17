@@ -25,6 +25,9 @@ const MERCATOR_RADIUS_METERS: number = 6378137;
 export interface OmniaController {
   // Omnia's controller id ("14003"), unique in the layer.
   identifier: string;
+  // The number before "-1" in the title ("6022-1 (ITC-2) 6.22" → "6022"): the code the CGM sheets use (serviceNumbers.ts).
+  // Not always the controller id, which Omnia sometimes numbers differently ("6023").
+  codeNumber: string;
   // The number operators use, from the title "14003-1 (ITC-2) 14.3" → "14.3" (falls back to the id).
   shortNumber: string;
   // The corner, "Garzon y San Quintin".
@@ -86,8 +89,10 @@ export function parseOmniaControllers(text: string): Array<Omit<OmniaController,
     if (!properties?.controllerid || !point || point.length < 2) return [];
     const status: string = (properties.controllerstatus ?? "").trim() || "Sin estado";
     const titleNumber: string | undefined = /\)\s*([\d.]+)\s*$/.exec(properties.title ?? "")?.[1];
+    const codeNumber: string = /^\s*(\d+)-/.exec(properties.title ?? "")?.[1] ?? properties.controllerid;
     return [{
       identifier: properties.controllerid,
+      codeNumber,
       shortNumber: titleNumber ?? properties.controllerid,
       intersection: (properties.description ?? "").trim() || `Controlador ${properties.controllerid}`,
       controllerType: properties.controllertype ?? "",

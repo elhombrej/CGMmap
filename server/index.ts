@@ -240,6 +240,8 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
     // Traffic-light reports (handleTrafficLights in TrafficLights.gs), read-only from the real Apps Script. Marking a
     // report solved (POST "trafficLightMark") is not forwarded, so local testing never changes the shared marks.
     if (source === "semaforos") return sendBody(response, 200, await fetchWithSharedCache("feed:semaforos", "src=semaforos", 60000), "application/json");
+    // Antel / UTE service numbers of the controllers (handleServiceNumbers in ServiceNumbers.gs), read from the real Apps Script.
+    if (source === "servicenumbers") return sendBody(response, 200, await fetchWithSharedCache("feed:servicenumbers", "src=servicenumbers", 10 * 60000), "application/json");
     // UTE power outages per urban zone (src/ute/useUteOutages.ts). Read straight from UTE here, so it works locally
     // before the Apps Script version with ?src=ute is published.
     if (source === "ute") return sendBody(response, 200, await fetchUteWithCache(), "application/json");

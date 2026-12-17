@@ -21,6 +21,7 @@ import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { readCached, writeCached } from "./browserCache";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { isWorkInForce } from "./viaPublica/workSchedule";
+import { useServiceDirectory } from "./controllers/serviceNumbers";
 import { AlertPopup, CameraPopup, ControllerPopup, OmniaCameraPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
@@ -302,6 +303,8 @@ export function App(): ReactElement {
   // Omnia is always read (through the CGM Conector): controllers out of "On" show and announce whatever the
   // "Controladores Omnia" switch says; the switch only adds the ones in "On".
   const controllerStatus = useControllerStatus(true, handleControllerChanges);
+  // Antel / UTE service numbers shown in the controller popup (private, fetched behind the sign-in).
+  const serviceDirectory = useServiceDirectory();
   // Omnia camera down / back (always, with or without the "Cámaras Omnia" switch): a toast per camera (clicking
   // it frames the camera), the sound and a browser notice; many at once (the first read) become one summary. Unlike
   // controllers, camera toasts close by themselves and add nothing to Recientes. The map draws the down cameras only
@@ -807,7 +810,7 @@ export function App(): ReactElement {
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
-      return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
+      return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
     }
     if (selection.kind === "omniaCamera") return <OmniaCameraPopup camera={omniaCamerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
