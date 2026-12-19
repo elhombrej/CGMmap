@@ -173,11 +173,13 @@ interface PopupHeaderProps {
   badgeClass?: string;
   // The name the small copy button next to the title copies. Without it (and without `onCopied`) there is no button.
   copyText?: string;
+  // What the copy button says it copies ("nombre" by default, "URL" for cameras with a web address).
+  copyLabel?: string;
   onCopied?: (message: string, isOk: boolean) => void;
 }
 
 // Round badge plus eyebrow and title, shared by every popup variant. With `copyText` a small copy button sits next to the title.
-function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "", copyText, onCopied }: PopupHeaderProps): ReactElement {
+function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "", copyText, copyLabel = "nombre", onCopied }: PopupHeaderProps): ReactElement {
   const ringClass: string =
     ringState === "confirmed" ? "is-confirmed" : ringState === "not_found" ? "is-not-found" : ringState === "viewed" ? "is-viewed" : "";
   return (
@@ -193,8 +195,8 @@ function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeC
             <button
               type="button"
               className="popup-copy-name"
-              title={`Copiar nombre: ${copyText}`}
-              aria-label="Copiar nombre"
+              title={`Copiar ${copyLabel}: ${copyText}`}
+              aria-label={`Copiar ${copyLabel}`}
               onClick={async () => {
                 const isCopied: boolean = await copyPlainText(copyText);
                 onCopied(isCopied ? `Copiado: ${copyText}` : "No se pudo copiar", isCopied);
@@ -556,13 +558,13 @@ function cameraLink(camera: CameraFeature): string {
 }
 
 // A CCTV camera from My Maps, with a button to copy what the video system needs: its web address for the
-// cameras watched in a browser (Antel TV), otherwise its name.
+// cameras watched in a browser (Antel TV), otherwise its name. The copy button in the header does the same.
 export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | undefined; onCopied: (message: string, isOk: boolean) => void }): ReactElement | null {
   if (!camera) return null;
   const link: string = cameraLink(camera);
   return (
     <div className="popup">
-      <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} copyText={camera.name} onCopied={onCopied} />
+      <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} copyText={link || camera.name} copyLabel={link ? "URL" : "nombre"} onCopied={onCopied} />
       <DetailTable rows={camera.extraFields} />
       {/* The description is sanitised in parseKml.ts before it gets here. */}
       {camera.descriptionHtml && <div className="popup-html" dangerouslySetInnerHTML={{ __html: camera.descriptionHtml }} />}
