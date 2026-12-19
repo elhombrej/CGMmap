@@ -42,6 +42,9 @@ export interface UserSettings {
   // "Controladores Omnia": also draw the controllers in "On" (green). The ones out of "On" are always drawn and
   // announced, switch or not, whenever the CGM Conector can read Omnia (src/controllers/useControllerStatus.ts).
   watchControllers: boolean;
+  // "Mantener controladores fuera de On" (on by default): with the Omnia switch off, the controllers out of "On" are still
+  // drawn and announced. Off, they are hidden and silent until the switch is on.
+  keepDownControllers: boolean;
   // "UTE": urban zones coloured by UTE's outage level (src/ute/useUteOutages.ts).
   showUte: boolean;
   // "Líneas de transporte" layer: the IMM's bus routes drawn over the map (WMS from the intranet GeoServer).
@@ -99,6 +102,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showSensors: false,
   showTrafficLights: true,
   watchControllers: false,
+  keepDownControllers: true,
   showUte: false,
   showTransportLines: false,
   keepUteRedZones: true,

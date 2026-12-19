@@ -311,8 +311,9 @@ export function Sidebar(props: SidebarProps): ReactElement {
                 onChange={(isChecked) => updateSettings({ watchControllers: isChecked })}
                 {...sectionProps}
               >
+                <ToggleRow label="Mantener controladores fuera de On" isChecked={settings.keepDownControllers} onChange={(isChecked) => updateSettings({ keepDownControllers: isChecked })} />
                 <p className="small muted switch-note">
-                  Prendido: muestra también los controladores en On (verde). Los que no están en On se muestran y avisan siempre. Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
+                  Prendido: muestra también los controladores en On (verde). Con esta opción, los que no están en On se muestran y avisan aunque el switch esté apagado; sin ella, quedan ocultos y en silencio. Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
                   <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
                 </p>
               </SwitchWithOptions>

@@ -73,6 +73,8 @@ interface MapViewProps {
   // `showAllControllers` (the "Controladores Omnia" switch).
   controllers: OmniaController[];
   showAllControllers: boolean;
+  // "Mantener controladores fuera de On": with `showAllControllers` off, still draw the ones out of "On".
+  keepDownControllers: boolean;
   // UTE outage zones (useUteOutages; empty while neither UTE switch is on). Every zone in UTE's colours with
   // `showUte`; otherwise only the red ones (the "Mantener zonas rojas" option).
   uteZones: UteZone[];
@@ -380,7 +382,7 @@ export function MapView(props: MapViewProps): ReactElement {
     layerGroup.clearLayers();
     const fanPins: FanPin[] = [];
     props.controllers.forEach((controller: OmniaController) => {
-      if (!controller.isAlarm && !props.showAllControllers) return;
+      if (!props.showAllControllers && !(controller.isAlarm && props.keepDownControllers)) return;
       // In "On" (only with the switch on): the small steady green octagon, which never joins a bubble (too many
       // of them; they just overlap like the camera dots). Out of "On": the big blinking octagon, which does.
       const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status, controller.isAlarm);
@@ -391,7 +393,7 @@ export function MapView(props: MapViewProps): ReactElement {
       if (controller.isAlarm) fanPins.push({ marker, color: controllerStatusColor(controller.status) });
     });
     overlapFanReference.current?.registerPins("controllers", fanPins);
-  }, [props.controllers, props.showAllControllers]);
+  }, [props.controllers, props.showAllControllers, props.keepDownControllers]);
 
   // Traffic-light reports (createTrafficLightMarker in mapLayers.ts): one pin per corner, coloured by the state
   // of its newest report. Hovering shows what was reported; clicking opens TrafficLightPopup (kind "trafficLight").

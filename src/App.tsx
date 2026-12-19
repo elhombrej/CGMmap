@@ -331,6 +331,8 @@ export function App(): ReactElement {
   // is clicked; it also goes away by itself when that controller is back in "On".
   const handleControllerChanges = useCallback((changes: ControllerChange[]): void => {
     const currentSettings = settingsReference.current;
+    // Like sensors: only announced with the switch on or with "Mantener controladores fuera de On".
+    if (!currentSettings.watchControllers && !currentSettings.keepDownControllers) return;
     const describe = ({ controller }: ControllerChange): string =>
       controller.isAlarm ? `Controlador ${controller.shortNumber} en ${controller.status} · ${controller.intersection}` : `Controlador ${controller.shortNumber} de nuevo en ${NORMAL_CONTROLLER_STATUS} · ${controller.intersection}`;
     if (changes.length <= 4) {
@@ -1113,6 +1115,7 @@ export function App(): ReactElement {
         keepDownSensors={settings.keepDownSensors}
         controllers={controllerStatus.controllers}
         showAllControllers={settings.watchControllers}
+        keepDownControllers={settings.keepDownControllers}
         uteZones={coveredUteZones}
         showUte={settings.showUte}
         showTransportLines={settings.showTransportLines && canUseTransportLines}
