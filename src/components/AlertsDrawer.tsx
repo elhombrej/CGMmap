@@ -433,7 +433,7 @@ interface ControllerRowProps {
   onOpen: () => void;
 }
 
-function ControllerRow({ controller, isNew, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
+export function ControllerRow({ controller, isNew, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
   return (
     <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
       <span className="event-badge is-controller" style={{ ["--pin-color" as string]: controllerStatusColor(controller.status) }}>

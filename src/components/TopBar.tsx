@@ -1,6 +1,6 @@
 // The bar across the top of the app, in the style of the SharePoint suite bar: the panel toggle and the
 // app name on the left, the one search box in the middle (src/components/GlobalSearch.tsx), and the
-// alerts bell and the operator's name on the right. src/App.tsx renders it above the map and owns the
+// Omnia button, the alerts bell and the operator's name on the right. src/App.tsx renders it above the map and owns the
 // state it shows; the sidebar and the alerts drawer open and close from here.
 
 import type { ReactElement } from "react";
@@ -24,6 +24,11 @@ interface TopBarProps {
   isAlertsDrawerOpen: boolean;
   unreadCount: number;
   onToggleAlerts: () => void;
+  // Omnia controllers out of "On" right now; null until Omnia was read (the button is hidden then).
+  omniaAlarmCount: number | null;
+  // The Omnia drawer is its own panel, open or closed independently of the notification drawer.
+  isOmniaDrawerOpen: boolean;
+  onToggleOmnia: () => void;
   userName: string;
   onEditName: () => void;
 }
@@ -59,6 +64,12 @@ export function TopBar(props: TopBarProps): ReactElement {
       />
 
       <div className="top-bar-end">
+        {props.omniaAlarmCount !== null && (
+          <button className={`top-bar-button ${props.isOmniaDrawerOpen ? "is-active" : ""}`} onClick={props.onToggleOmnia} aria-pressed={props.isOmniaDrawerOpen} title="Controladores Omnia" aria-label={`Controladores Omnia, ${props.omniaAlarmCount} fuera de On`}>
+            <Icon name="traffic-light" size={18} />
+            {props.omniaAlarmCount > 0 && <span className="badge-count">{props.omniaAlarmCount}</span>}
+          </button>
+        )}
         <button
           className={`top-bar-button ${props.isAlertsDrawerOpen ? "is-active" : ""}`}
           onClick={props.onToggleAlerts}

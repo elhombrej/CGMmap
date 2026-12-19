@@ -34,6 +34,7 @@ import { friendlyLoadError } from "./api";
 import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
 import { MarqueeText } from "./components/MarqueeText";
+import { OmniaDrawer } from "./components/OmniaDrawer";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
@@ -125,6 +126,9 @@ export function App(): ReactElement {
   const toggleRightPanel = useCallback((panel: RightPanel): void => {
     setRightPanel((previous: RightPanel | null) => (previous === panel ? null : panel));
   }, []);
+  // The Omnia drawer is separate from the right drawers above, so it can be open together with any of them
+  // (notifications, travel times…); it sits to the left of that one. The top bar's Omnia button toggles it.
+  const [isOmniaDrawerOpen, setIsOmniaDrawerOpen] = useState<boolean>(false);
   const closeRightPanel = useCallback((panel: RightPanel): void => {
     setRightPanel((previous: RightPanel | null) => (previous === panel ? null : previous));
   }, []);
@@ -1056,7 +1060,7 @@ export function App(): ReactElement {
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
   const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   const isDetailOpen: boolean = isDetailDrawerStyle && Boolean(selection && selectionCoordinates);
-  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isTravelTimesOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", isTravelTimesOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
 
   return (
     <div className={shellClasses}>
@@ -1079,6 +1083,9 @@ export function App(): ReactElement {
         isAlertsDrawerOpen={isAlertsDrawerOpen}
         unreadCount={unreadIdentifiers.size}
         onToggleAlerts={() => toggleRightPanel("alerts")}
+        omniaAlarmCount={controllerStatus.loadedAt ? alarmedControllers.length : null}
+        isOmniaDrawerOpen={isOmniaDrawerOpen}
+        onToggleOmnia={() => setIsOmniaDrawerOpen((previous: boolean) => !previous)}
         userName={settings.firstName || firstNameOf(settings.userName)}
         onEditName={() => setIsNameDialogOpen(true)}
       />
@@ -1183,6 +1190,19 @@ export function App(): ReactElement {
         trafficLightSourcesAt={trafficLightSourcesAt}
         lastOpened={lastOpenedSelection}
         clearedRecents={clearedRecents}
+      />
+
+      <OmniaDrawer
+        isOpen={isOmniaDrawerOpen && controllerStatus.loadedAt !== null}
+        controllers={alarmedControllers}
+        now={now}
+        lastOpened={lastOpenedSelection}
+        trafficLightSourcesAt={trafficLightSourcesAt}
+        onOpenController={(controller: OmniaController) => {
+          openController(controller);
+          if (isNarrowScreen()) setIsOmniaDrawerOpen(false);
+        }}
+        onClose={() => setIsOmniaDrawerOpen(false)}
       />
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
