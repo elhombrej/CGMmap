@@ -3,7 +3,8 @@
 // How it works: every build writes dist/version.json ({"version": "x.y.z"}, see the plugin in vite.config.ts).
 // This hook reads that file every 2 minutes, and again whenever the tab comes back to the front, and compares
 // it with the version this tab was built with (__APP_VERSION__). When they differ, App.tsx shows a persistent
-// toast at the top centre; it stays until the operator clicks it, which loads the new version.
+// toast at the top centre and the new version loads by itself a few seconds later (or at once when the tab is in
+// the background), so nobody has to ask for it; the toast can also be clicked to load it right away.
 // In development (npm run dev) there is no version.json, so the hook does nothing.
 
 import { useCallback, useEffect, useState } from "react";
@@ -15,6 +16,12 @@ const VERSION_QUERY_NAME: string = "v";
 interface PublishedVersionFile {
   version?: string;
 }
+
+// How long the "Actualizando…" toast shows before the page reloads on its own.
+const AUTOMATIC_RELOAD_DELAY_MILLISECONDS: number = 3000;
+// Remembers which version was already loaded automatically, so a stale cached page cannot cause a reload loop:
+// each version is applied by itself once per tab; after that only the toast click applies it.
+const AUTOMATIC_RELOAD_STORAGE_KEY: string = "cgm-map-auto-updated-version";
 
 export interface AppUpdate {
   // The newer published version, or null while this tab is current.
@@ -67,6 +74,21 @@ export function useAppUpdate(): AppUpdate {
     address.searchParams.set(VERSION_QUERY_NAME, availableVersion ?? String(Date.now()));
     window.location.replace(address.toString());
   }, [availableVersion]);
+
+  // The automatic part: once a newer version is known, load it without waiting for a click.
+  useEffect(() => {
+    if (!availableVersion) return;
+    try {
+      if (sessionStorage.getItem(AUTOMATIC_RELOAD_STORAGE_KEY) === availableVersion) return;
+      sessionStorage.setItem(AUTOMATIC_RELOAD_STORAGE_KEY, availableVersion);
+    } catch {
+      // Storage blocked: skip the automatic reload and leave the click.
+      return;
+    }
+    const delay: number = document.visibilityState === "visible" ? AUTOMATIC_RELOAD_DELAY_MILLISECONDS : 0;
+    const timer: number = window.setTimeout(applyUpdate, delay);
+    return () => window.clearTimeout(timer);
+  }, [availableVersion, applyUpdate]);
 
   return { availableVersion, applyUpdate };
 }

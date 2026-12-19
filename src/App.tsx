@@ -1193,8 +1193,8 @@ export function App(): ReactElement {
             <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
               <Icon name="refresh-cw" size={15} strokeWidth={2} />
             </span>
-            Nueva versión {appUpdate.availableVersion} disponible
-            <span className="update-toast-action">Actualizar</span>
+            Actualizando a la versión {appUpdate.availableVersion}…
+            <span className="update-toast-action">Ahora</span>
           </button>
         )}
         {toasts.map((toast: Toast) => {
