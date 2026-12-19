@@ -11,7 +11,6 @@ import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
 import { WAZE_KIND_OPTIONS } from "../waze/wazeKinds";
-import { VIA_PUBLICA_KINDS, VIA_PUBLICA_STATES, type ViaPublicaKind, type ViaPublicaState } from "../viaPublica/viaPublica";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { friendlyLoadError } from "../api";
 import { Icon } from "../icons";
@@ -264,7 +263,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
               onChange={props.onSetViaPublicaLayer}
               {...sectionProps}
             >
-              <ViaPublicaOptions settings={settings} updateSettings={updateSettings} isListOpen={props.isViaPublicaOpen} onToggleList={props.onToggleViaPublica} />
+              <ViaPublicaOptions isListOpen={props.isViaPublicaOpen} onToggleList={props.onToggleViaPublica} />
             </SwitchWithOptions>
           )}
           <SwitchWithOptions
@@ -477,45 +476,22 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
 }
 
 interface ViaPublicaOptionsProps {
-  settings: UserSettings;
-  updateSettings: UpdateSettings;
   isListOpen: boolean;
   onToggleList: () => void;
 }
 
-// The "Vía pública" switch's options: which states and kind of work are loaded, and the button that opens the
-// list of works (src/components/ViaPublicaDrawer.tsx).
-function ViaPublicaOptions({ settings, updateSettings, isListOpen, onToggleList }: ViaPublicaOptionsProps): ReactElement {
-  const toggleState = (state: ViaPublicaState): void => {
-    const states: ViaPublicaState[] = settings.viaPublicaStates.includes(state)
-      ? settings.viaPublicaStates.filter((candidate: ViaPublicaState) => candidate !== state)
-      : [...settings.viaPublicaStates, state];
-    updateSettings({ viaPublicaStates: states });
-  };
+// The "Vía pública" switch's options: what the layer is, and the button that opens the right drawer with the
+// configuration and the list of works (src/components/ViaPublicaDrawer.tsx).
+function ViaPublicaOptions({ isListOpen, onToggleList }: ViaPublicaOptionsProps): ReactElement {
+  // The state and kind filters live only in the right drawer (src/components/ViaPublicaDrawer.tsx), so the same
+  // choices are not shown twice; here there is just the explanation and the way to open the drawer.
   return (
     <>
-      <div className="field-label">Estado</div>
-      <div className="filter-chips">
-        {VIA_PUBLICA_STATES.map((state) => (
-          <button
-            key={state.value}
-            type="button"
-            className={`filter-chip ${settings.viaPublicaStates.includes(state.value) ? "is-on" : ""}`}
-            aria-pressed={settings.viaPublicaStates.includes(state.value)}
-            onClick={() => toggleState(state.value)}
-          >
-            {state.label}
-          </button>
-        ))}
-      </div>
-      <label className="field-label" htmlFor="via-publica-kind" style={{ marginTop: 12 }}>Tipo de afectación</label>
-      <select id="via-publica-kind" className="select-input" value={settings.viaPublicaKind} onChange={(changeEvent) => updateSettings({ viaPublicaKind: changeEvent.target.value })}>
-        {VIA_PUBLICA_KINDS.map((kind: ViaPublicaKind) => (
-          <option key={kind.value} value={kind.value}>{kind.label}</option>
-        ))}
-      </select>
-      <button type="button" className="text-link" style={{ marginTop: 10 }} onClick={onToggleList}>
-        {isListOpen ? "Cerrar la lista de afectaciones" : "Ver la lista de afectaciones"}
+      <p className="small muted switch-note">
+        Cortes de calle y obras en la vía pública que informa la Intendencia, con sus fechas, motivo y empresa. El estado y el tipo de afectación se eligen en el panel de la derecha.
+      </p>
+      <button type="button" className="text-link" onClick={onToggleList}>
+        {isListOpen ? "Cerrar la lista y la configuración" : "Abrir la lista y la configuración"}
       </button>
     </>
   );
