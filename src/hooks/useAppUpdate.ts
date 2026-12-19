@@ -3,7 +3,7 @@
 // How it works: every build writes dist/version.json ({"version": "x.y.z"}, see the plugin in vite.config.ts).
 // This hook reads that file every 2 minutes, and again whenever the tab comes back to the front, and compares
 // it with the version this tab was built with (__APP_VERSION__). When they differ, App.tsx shows a persistent
-// toast at the top centre and the new version loads by itself a few seconds later (or at once when the tab is in
+// toast at the top right and the new version loads by itself 60 seconds later (or at once when the tab is in
 // the background), so nobody has to ask for it; the toast can also be clicked to load it right away.
 // In development (npm run dev) there is no version.json, so the hook does nothing.
 
@@ -18,7 +18,7 @@ interface PublishedVersionFile {
 }
 
 // How long the "Actualizando…" toast shows before the page reloads on its own.
-const AUTOMATIC_RELOAD_DELAY_MILLISECONDS: number = 3000;
+const AUTOMATIC_RELOAD_DELAY_MILLISECONDS: number = 60 * 1000;
 // Remembers which version was already loaded automatically, so a stale cached page cannot cause a reload loop:
 // each version is applied by itself once per tab; after that only the toast click applies it.
 const AUTOMATIC_RELOAD_STORAGE_KEY: string = "cgm-map-auto-updated-version";
