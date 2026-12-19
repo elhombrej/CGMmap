@@ -1187,7 +1187,7 @@ export function App(): ReactElement {
             <span className="update-toast-action">Ver cómo</span>
           </button>
         )}
-        {/* Stays until clicked: a newer version was published (src/hooks/useAppUpdate.ts). */}
+        {/* A newer version was published: the page reloads by itself after a few seconds, or on click (src/hooks/useAppUpdate.ts). */}
         {appUpdate.availableVersion && (
           <button className="toast update-toast" onClick={appUpdate.applyUpdate}>
             <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
