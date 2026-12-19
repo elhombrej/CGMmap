@@ -829,7 +829,8 @@ button.source-line:hover { border-color: var(--adg-fg); }
 .mode-switch-option:hover { background: var(--adg-muted); }
 .mode-switch-option.is-selected { background: var(--adg-fg); color: var(--adg-bg); }
 /* Festive icon variants are hidden unless Modo navidad is on (src/icons.tsx draws both). */
-.icon-festive { display: none; }
+/* Specific enough to beat ".icon svg { display: block }", otherwise both icons would show at once. */
+svg.icon-festive, .icon svg.icon-festive { display: none; }
 
 /* Bubble for important pins on top of each other (src/map/overlapFan.ts): a dark disc with the count, ringed
    by the pins' colours. While open (fanned) it fades back; the hidden pins wait behind it. */
