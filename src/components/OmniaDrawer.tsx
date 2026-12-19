@@ -10,7 +10,10 @@ import type { OmniaController } from "../controllers/useControllerStatus";
 import type { MapSelection } from "../map/MapView";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import { Icon } from "../icons";
-import { ControllerRow } from "./AlertsDrawer";
+import { controllerStatusColor } from "../map/mapLayers";
+import { formatClockTime, formatTimeAgo } from "../format";
+import { SourceTags } from "./AlertsDrawer";
+
 
 interface OmniaDrawerProps {
   isOpen: boolean;
@@ -56,3 +59,39 @@ export function OmniaDrawer(props: OmniaDrawerProps): ReactElement {
     </aside>
   );
 }
+
+// One controller: badge in the status colour, intersection, since when, status tag and the tags of the other sources.
+interface ControllerRowProps {
+  controller: OmniaController;
+  isNew: boolean;
+  sources: TrafficLightSources | null;
+  isLastOpened: boolean;
+  now: number;
+  onOpen: () => void;
+}
+
+export function ControllerRow({ controller, isNew, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
+  return (
+    <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
+      <span className="event-badge is-controller" style={{ ["--pin-color" as string]: controllerStatusColor(controller.status) }}>
+        <Icon name="traffic-light" size={16} strokeWidth={2} />
+      </span>
+      <div className="grow">
+        <div className="event-title">{controller.intersection}</div>
+        <div className="event-meta">
+          Controlador {controller.codeNumber}
+          {controller.alarmSince
+            ? ` · desde ${formatClockTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}`
+            : controller.lastReportedAt
+              ? ` · último reporte ${formatClockTime(controller.lastReportedAt)} · ${formatTimeAgo(controller.lastReportedAt, now)}`
+              : ""}
+        </div>
+        <div className="event-tags">
+          <span className="tag is-not-found">{controller.status}</span>
+          <SourceTags sources={sources} current="controller" />
+        </div>
+      </div>
+    </button>
+  );
+}
+

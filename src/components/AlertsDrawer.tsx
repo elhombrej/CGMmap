@@ -1,7 +1,7 @@
 // Right drawer: every notification of the map in one place, shared by all operators. The chips at the top
-// pick the tab: "Recientes" (a tab of its own), then "Todo" and one per source (Waze / Semáforos / Sensores / Omnia).
+// pick the tab: "Recientes" (a tab of its own), then "Todo" and one per source (Waze / Semáforos / Sensores; Omnia has its own drawer, src/components/OmniaDrawer.tsx).
 // "Recientes" is this operator's own inbox: every current notification of every source (Waze events, open traffic-light reports, down sensors,
-// controllers out of On), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
+// ...), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
 // is personal, kept in this browser only (src/hooks/useClearedRecents.ts), and changes nothing for others. "Todo"
 // holds one folding section per source (all open at first), with the same filters as each source's own tab. The row
 // of whatever was opened last is highlighted. Traffic-light rows carry tags for the other sources of the same
@@ -25,8 +25,7 @@ import type { UpdateSettings, UserSettings } from "../settings";
 import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
-import type { OmniaController } from "../controllers/useControllerStatus";
-import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor } from "../map/mapLayers";
+import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import type { LatitudeLongitude } from "../../shared/types";
@@ -36,7 +35,7 @@ import { trafficLightGroupIdentifier } from "../trafficLights/useTrafficLightRep
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { recentKeys, type ClearedRecentsState } from "../hooks/useClearedRecents";
 
-type NotificationSource = "recent" | "all" | "waze" | "trafficLights" | "sensors" | "controllers";
+type NotificationSource = "recent" | "all" | "waze" | "trafficLights" | "sensors";
 type ReviewFilter = "all" | "pending" | "confirmed" | "not_found";
 
 interface AlertsDrawerProps {
@@ -60,9 +59,6 @@ interface AlertsDrawerProps {
   // Sensors without data right now (the ignored ones are left out).
   downSensors: AcyclicaSensor[];
   onOpenSensor: (sensor: AcyclicaSensor) => void;
-  // Omnia controllers not "On" right now; null until Omnia was read once (the tab is hidden then).
-  alarmedControllers: OmniaController[] | null;
-  onOpenController: (controller: OmniaController) => void;
   // The other sources of a traffic-light problem at a point (src/trafficLights/incidentSources.ts), for the row tags.
   trafficLightSourcesAt: (coordinates: LatitudeLongitude) => TrafficLightSources;
   // What was opened last anywhere in the app; its row is highlighted.
@@ -85,8 +81,7 @@ const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string; color: string 
 
 export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const [chosenSource, setSource] = useState<NotificationSource>("recent");
-  // The "Omnia" tab disappears when its monitoring is switched off; fall back to "Todo" then.
-  const source: NotificationSource = chosenSource === "controllers" && !props.alarmedControllers ? "all" : chosenSource;
+  const source: NotificationSource = chosenSource;
   // Opens on "Pendientes": what still needs someone to look at it on the cameras.
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("pending");
   const { settings, updateSettings } = props;
@@ -112,18 +107,15 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const isOnline: boolean = props.connectionState === "online";
   // Traffic-light notices arrive even with the map layer off, so they are always counted and listed here.
   const trafficLightCount: number = props.trafficLightReports.length;
-  const controllerCount: number = props.alarmedControllers?.length ?? 0;
   // "Recientes" counts what is left in this operator's inbox (filled in below, once it is built); "Todo" adds up
   // what each source's tab counts.
   const sourceOptions: Array<{ value: NotificationSource; label: string; count: number }> = [
     { value: "recent", label: "Recientes", count: 0 },
-    { value: "all", label: "Todo", count: countsByFilter.pending + trafficLightCount + props.downSensors.length + controllerCount },
+    { value: "all", label: "Todo", count: countsByFilter.pending + trafficLightCount + props.downSensors.length },
     { value: "waze", label: "Waze", count: countsByFilter.pending },
     { value: "trafficLights", label: "Semáforos", count: trafficLightCount },
     { value: "sensors", label: "Sensores", count: props.downSensors.length },
-    ...(props.alarmedControllers ? [{ value: "controllers" as const, label: "Omnia", count: controllerCount }] : []),
   ];
-  const showsControllers: boolean = props.alarmedControllers !== null && (source === "all" || source === "controllers");
   const showsWaze: boolean = source === "all" || source === "waze";
   const showsTrafficLights: boolean = source === "all" || source === "trafficLights";
   const showsSensors: boolean = source === "all" || source === "sensors";
@@ -138,9 +130,8 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const isReportLastOpened = (report: TrafficLightReport): boolean =>
     Boolean(lastOpened?.kind === "trafficLight" && report.place?.coordinates && trafficLightGroupIdentifier(report.place.coordinates) === lastOpened.identifier);
   const isSensorLastOpened = (sensor: AcyclicaSensor): boolean => lastOpened?.kind === "sensor" && lastOpened.identifier === String(sensor.identifier);
-  const isControllerLastOpened = (controller: OmniaController): boolean => lastOpened?.kind === "controller" && lastOpened.identifier === controller.identifier;
 
-  // Sensors, controllers and traffic-light reports have no read state of their own: a row counts as new when it
+  // Sensors and traffic-light reports have no read state of their own: a row counts as new when it
   // was not in the inbox the last time the drawer closed (the first opening only sets the baseline). New rows get
   // the same teal edge as unread events, including those that arrive while the drawer is open.
   const knownKeysReference = useRef<Set<string> | null>(null);
@@ -174,18 +165,6 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const renderSensor = (sensor: AcyclicaSensor): ReactElement => (
     <SensorRow key={`sensor:${sensor.identifier}`} sensor={sensor} isNew={isNewKey(recentKeys.sensor(sensor.identifier, sensor.lastReport))} isLastOpened={isSensorLastOpened(sensor)} now={props.now} onOpen={() => props.onOpenSensor(sensor)} />
   );
-  const renderController = (controller: OmniaController): ReactElement => (
-    <ControllerRow
-      key={`controller:${controller.identifier}`}
-      controller={controller}
-      sources={props.trafficLightSourcesAt(controller.coordinates)}
-      isLastOpened={isControllerLastOpened(controller)}
-      isNew={isNewKey(recentKeys.controller(controller.identifier, controller.status))}
-      now={props.now}
-      onOpen={() => props.onOpenController(controller)}
-    />
-  );
-
   // "Recientes": this operator's inbox, every current notification of every source not cleared yet, newest first.
   const { isCleared, clear: clearRecents } = props.clearedRecents;
   const recentItems: Array<{ key: string; time: number; element: ReactElement }> = [
@@ -196,7 +175,6 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       .map((trackedEvent: TrackedEvent) => ({ key: recentKeys.waze(trackedEvent.identifier), time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
     ...props.trafficLightReports.map((report: TrafficLightReport) => ({ key: recentKeys.trafficLight(report.key), time: report.reportedAt, element: renderReport(report, true) })),
     ...props.downSensors.map((sensor: AcyclicaSensor) => ({ key: recentKeys.sensor(sensor.identifier, sensor.lastReport), time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
-    ...(props.alarmedControllers ?? []).map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? props.now, element: renderController(controller) })),
   ]
     .filter((item) => !isCleared(item.key))
     .sort((first, second) => second.time - first.time);
@@ -296,11 +274,6 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
           </DrawerSection>
         )}
 
-        {showsControllers && props.alarmedControllers && (
-          <DrawerSection sectionKey="controllers" title="Omnia · controladores fuera de On" count={controllerCount} {...sectionProps}>
-            {controllerCount === 0 ? <div className="small muted drawer-empty">Todos los controladores en On.</div> : props.alarmedControllers.map(renderController)}
-          </DrawerSection>
-        )}
       </div>
     </aside>
   );
@@ -346,7 +319,7 @@ function DrawerSection({ sectionKey, title, count, isFoldable, settings, updateS
 }
 
 // Short tags for the other sources of a traffic-light problem ("Omnia: Oscuro", "Planilla", "Waze 2").
-function SourceTags({ sources, current }: { sources: TrafficLightSources | null; current: "sheet" | "controller" }): ReactElement | null {
+export function SourceTags({ sources, current }: { sources: TrafficLightSources | null; current: "sheet" | "controller" }): ReactElement | null {
   if (!sources) return null;
   return (
     <>
@@ -418,40 +391,6 @@ function SensorRow({ sensor, isNew, isLastOpened, now, onOpen }: { sensor: Acycl
         <div className="event-meta">{sensor.lastReport ? `Último dato ${formatClockTime(sensor.lastReport)} · ${formatTimeAgo(sensor.lastReport, now)}` : "Nunca reportó"}</div>
         <div className="event-tags">
           <span className="tag is-not-found">Caído</span>
-        </div>
-      </div>
-    </button>
-  );
-}
-
-interface ControllerRowProps {
-  controller: OmniaController;
-  isNew: boolean;
-  sources: TrafficLightSources | null;
-  isLastOpened: boolean;
-  now: number;
-  onOpen: () => void;
-}
-
-export function ControllerRow({ controller, isNew, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
-  return (
-    <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
-      <span className="event-badge is-controller" style={{ ["--pin-color" as string]: controllerStatusColor(controller.status) }}>
-        <Icon name="traffic-light" size={16} strokeWidth={2} />
-      </span>
-      <div className="grow">
-        <div className="event-title">{controller.intersection}</div>
-        <div className="event-meta">
-          Controlador {controller.codeNumber}
-          {controller.alarmSince
-            ? ` · desde ${formatClockTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}`
-            : controller.lastReportedAt
-              ? ` · último reporte ${formatClockTime(controller.lastReportedAt)} · ${formatTimeAgo(controller.lastReportedAt, now)}`
-              : ""}
-        </div>
-        <div className="event-tags">
-          <span className="tag is-not-found">{controller.status}</span>
-          <SourceTags sources={sources} current="controller" />
         </div>
       </div>
     </button>

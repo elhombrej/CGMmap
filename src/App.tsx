@@ -1195,8 +1195,6 @@ export function App(): ReactElement {
         onMarkTrafficLights={markTrafficLights}
         downSensors={downSensors}
         onOpenSensor={openSensor}
-        alarmedControllers={controllerStatus.loadedAt ? alarmedControllers : null}
-        onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
         lastOpened={lastOpenedSelection}
         clearedRecents={clearedRecents}
