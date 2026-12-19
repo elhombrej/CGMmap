@@ -18,7 +18,7 @@
 // the open traffic-light reports of today and last night (the intake sheet, useTrafficLightReports) and the
 // Acyclica sensors that are down right now (useSensorStatus). They are the same things that raise notices.
 
-import { useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { TrackedEvent, EventViewer } from "../../shared/types";
 import type { ConnectionState } from "../hooks/useSharedState";
 import type { UpdateSettings, UserSettings } from "../settings";
@@ -140,6 +140,13 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const isSensorLastOpened = (sensor: AcyclicaSensor): boolean => lastOpened?.kind === "sensor" && lastOpened.identifier === String(sensor.identifier);
   const isControllerLastOpened = (controller: OmniaController): boolean => lastOpened?.kind === "controller" && lastOpened.identifier === controller.identifier;
 
+  // Sensors, controllers and traffic-light reports have no read state of their own: a row counts as new when it
+  // was not in the inbox the last time the drawer closed (the first opening only sets the baseline). New rows get
+  // the same teal edge as unread events, including those that arrive while the drawer is open.
+  const knownKeysReference = useRef<Set<string> | null>(null);
+  const wasOpenReference = useRef<boolean>(false);
+  const isNewKey = (key: string): boolean => knownKeysReference.current !== null && !knownKeysReference.current.has(key);
+
   const renderEvent = (trackedEvent: TrackedEvent): ReactElement => (
     <EventRow
       key={`waze:${trackedEvent.identifier}`}
@@ -158,13 +165,14 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       sources={report.place?.coordinates ? props.trafficLightSourcesAt(report.place.coordinates) : null}
       isLookingUpPlaces={props.isLookingUpTrafficLightPlaces}
       isLastOpened={isReportLastOpened(report)}
+      isNew={isNewKey(recentKeys.trafficLight(report.key))}
       now={props.now}
       onOpen={() => props.onOpenTrafficLight(report)}
       onRemove={isInInbox ? undefined : () => props.onMarkTrafficLights([report.key], "hidden")}
     />
   );
   const renderSensor = (sensor: AcyclicaSensor): ReactElement => (
-    <SensorRow key={`sensor:${sensor.identifier}`} sensor={sensor} isLastOpened={isSensorLastOpened(sensor)} now={props.now} onOpen={() => props.onOpenSensor(sensor)} />
+    <SensorRow key={`sensor:${sensor.identifier}`} sensor={sensor} isNew={isNewKey(recentKeys.sensor(sensor.identifier, sensor.lastReport))} isLastOpened={isSensorLastOpened(sensor)} now={props.now} onOpen={() => props.onOpenSensor(sensor)} />
   );
   const renderController = (controller: OmniaController): ReactElement => (
     <ControllerRow
@@ -172,6 +180,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       controller={controller}
       sources={props.trafficLightSourcesAt(controller.coordinates)}
       isLastOpened={isControllerLastOpened(controller)}
+      isNew={isNewKey(recentKeys.controller(controller.identifier, controller.status))}
       now={props.now}
       onOpen={() => props.onOpenController(controller)}
     />
@@ -192,6 +201,15 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     .filter((item) => !isCleared(item.key))
     .sort((first, second) => second.time - first.time);
   sourceOptions[0].count = recentItems.length;
+
+  // Baseline on the first opening, then a snapshot every time the drawer closes (see isNewKey above).
+  const recentKeysSignature: string = recentItems.map((item) => item.key).join("|");
+  useEffect(() => {
+    const currentKeys: Set<string> = new Set(recentKeysSignature ? recentKeysSignature.split("|") : []);
+    if (props.isOpen && !wasOpenReference.current && knownKeysReference.current === null) knownKeysReference.current = currentKeys;
+    if (!props.isOpen && wasOpenReference.current) knownKeysReference.current = currentKeys;
+    wasOpenReference.current = props.isOpen;
+  }, [props.isOpen, recentKeysSignature]);
 
   return (
     <aside className={`side-panel right ${props.isOpen ? "" : "is-hidden"}`} aria-label="Alertas" aria-hidden={!props.isOpen}>
@@ -343,6 +361,7 @@ const TRAFFIC_LIGHT_STATUS_TEXT: Record<TrafficLightReport["statusKind"], string
 
 interface TrafficLightRowProps {
   report: TrafficLightReport;
+  isNew: boolean;
   sources: TrafficLightSources | null;
   isLookingUpPlaces: boolean;
   isLastOpened: boolean;
@@ -352,10 +371,10 @@ interface TrafficLightRowProps {
   onRemove?: () => void;
 }
 
-function TrafficLightRow({ report, sources, isLookingUpPlaces, isLastOpened, now, onOpen, onRemove }: TrafficLightRowProps): ReactElement {
+function TrafficLightRow({ report, isNew, sources, isLookingUpPlaces, isLastOpened, now, onOpen, onRemove }: TrafficLightRowProps): ReactElement {
   return (
     <div className="removable-row">
-      <button className={`event-row ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} disabled={!report.place?.coordinates} title={report.place?.coordinates ? "Ver en el mapa" : "Todavía sin ubicar en el mapa"}>
+      <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} disabled={!report.place?.coordinates} title={report.place?.coordinates ? "Ver en el mapa" : "Todavía sin ubicar en el mapa"}>
         <span className="event-badge" style={{ ["--pin-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
           <Icon name="traffic-light" size={16} strokeWidth={2} />
         </span>
@@ -388,9 +407,9 @@ function TrafficLightRow({ report, sources, isLookingUpPlaces, isLastOpened, now
   );
 }
 
-function SensorRow({ sensor, isLastOpened, now, onOpen }: { sensor: AcyclicaSensor; isLastOpened: boolean; now: number; onOpen: () => void }): ReactElement {
+function SensorRow({ sensor, isNew, isLastOpened, now, onOpen }: { sensor: AcyclicaSensor; isNew: boolean; isLastOpened: boolean; now: number; onOpen: () => void }): ReactElement {
   return (
-    <button className={`event-row ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
+    <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
       <span className="event-badge is-sensor" style={{ ["--pin-color" as string]: SENSOR_COLORS.down }}>
         <Icon name="wifi-off" size={16} strokeWidth={2} />
       </span>
@@ -407,15 +426,16 @@ function SensorRow({ sensor, isLastOpened, now, onOpen }: { sensor: AcyclicaSens
 
 interface ControllerRowProps {
   controller: OmniaController;
+  isNew: boolean;
   sources: TrafficLightSources | null;
   isLastOpened: boolean;
   now: number;
   onOpen: () => void;
 }
 
-function ControllerRow({ controller, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
+function ControllerRow({ controller, isNew, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
   return (
-    <button className={`event-row ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
+    <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
       <span className="event-badge is-controller" style={{ ["--pin-color" as string]: controllerStatusColor(controller.status) }}>
         <Icon name="traffic-light" size={16} strokeWidth={2} />
       </span>

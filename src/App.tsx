@@ -157,6 +157,9 @@ export function App(): ReactElement {
   // Re-renders "hace X min" texts twice a minute.
   const [now, setNow] = useState<number>(Date.now());
   const toastCounterReference = useRef<number>(0);
+  // Read by showToast (created once) to know whether the notification drawer is open right now.
+  const isAlertsDrawerOpenReference = useRef<boolean>(false);
+  isAlertsDrawerOpenReference.current = isAlertsDrawerOpen;
   const settingsReference = useRef(settings);
   settingsReference.current = settings;
   // The current Waze area filter, for the new-event handler (which is created before the cameras load).
@@ -197,6 +200,8 @@ export function App(): ReactElement {
       heldStartupAlertCount += 1;
       return;
     }
+    // With the notification drawer open the news go straight to its list (highlighted there), so no toast on top.
+    if (!toast.isFeedback && isAlertsDrawerOpenReference.current) return;
     const toastIdentifier: number = ++toastCounterReference.current;
     setToasts((previous: Toast[]) => [...previous.filter((item: Toast) => !toast.topicKey || item.topicKey !== toast.topicKey), { ...toast, toastIdentifier }]);
     if (toast.isPersistent) return;
@@ -981,11 +986,23 @@ export function App(): ReactElement {
     [trackedEvents, seenIdentifiers, settings.watchAccidents, settings.watchStopped],
   );
 
-  // While the drawer is open, everything in it counts as read. Only identifiers still in the 24-hour list are kept.
+  // Whatever was in the drawer counts as read when it closes, not while it is open, so the events that arrive while
+  // the operator is looking at it stay highlighted. Only identifiers still in the 24-hour list are kept.
+  const wasAlertsDrawerOpenReference = useRef<boolean>(false);
   useEffect(() => {
-    if (!isAlertsDrawerOpen || unreadIdentifiers.size === 0) return;
+    const justClosed: boolean = wasAlertsDrawerOpenReference.current && !isAlertsDrawerOpen;
+    wasAlertsDrawerOpenReference.current = isAlertsDrawerOpen;
+    if (!justClosed || unreadIdentifiers.size === 0) return;
     updateSettings({ seenEventIdentifiers: trackedEvents.flatMap((trackedEvent: TrackedEvent) => memberIdentifiersOf(trackedEvent, trackedEvent.identifier)) });
   }, [isAlertsDrawerOpen, unreadIdentifiers, trackedEvents, updateSettings]);
+
+  // Opening the drawer tucks the toasts to the right (CSS) and then drops them: they are in the drawer now.
+  // Confirmations and the update notices stay.
+  useEffect(() => {
+    if (!isAlertsDrawerOpen) return undefined;
+    const timer: number = window.setTimeout(() => setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.isFeedback)), 450);
+    return () => window.clearTimeout(timer);
+  }, [isAlertsDrawerOpen]);
 
   const enableBrowserNotifications = async (): Promise<void> => {
     const permission: NotificationPermission = "Notification" in window ? await Notification.requestPermission() : "denied";
@@ -1212,14 +1229,16 @@ export function App(): ReactElement {
               {toast.text}
             </>
           );
+          // Opening the drawer slides these out to the right (they are listed in the drawer); confirmations stay.
+          const tuckClass: string = isAlertsDrawerOpen && !toast.isFeedback ? "is-tucked" : "";
           // A persistent toast is two buttons side by side: the message (frames the place) and "Descartar".
           return toast.isPersistent ? (
-            <div key={toast.toastIdentifier} className="toast is-persistent" role="alert">
+            <div key={toast.toastIdentifier} className={`toast is-persistent ${tuckClass}`} role="alert">
               <button className="toast-body" onClick={openToast}>{content}</button>
               <button className="toast-dismiss" onClick={removeToast} title="Descartar este aviso">Descartar</button>
             </div>
           ) : (
-            <button key={toast.toastIdentifier} className="toast" onClick={openToast}>
+            <button key={toast.toastIdentifier} className={`toast ${tuckClass}`} onClick={openToast}>
               {content}
             </button>
           );
