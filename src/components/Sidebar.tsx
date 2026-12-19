@@ -324,22 +324,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
           )}
         </FoldingSection>
 
-        {/* Which Waze kinds raise a notification, and how (moved here from the notifications drawer). */}
-        <FoldingSection sectionKey="follow" title="Seguir y avisar" {...sectionProps}>
-          <ToggleRow label="Accidentes" isChecked={settings.watchAccidents} onChange={(isChecked) => updateSettings({ watchAccidents: isChecked })} />
-          <ToggleRow label="Vehículos detenidos" isChecked={settings.watchStopped} onChange={(isChecked) => updateSettings({ watchStopped: isChecked })} />
-          <ToggleRow label="Sonido" isChecked={settings.playSound} onChange={(isChecked) => updateSettings({ playSound: isChecked })} />
-          <ToggleRow
-            label="Aviso del navegador"
-            isChecked={settings.browserNotifications}
-            onChange={(isChecked) => (isChecked ? props.onEnableBrowserNotifications() : updateSettings({ browserNotifications: false }))}
-          />
-        </FoldingSection>
-
-        <FoldingSection sectionKey="connector" title="CGM Conector" {...sectionProps}>
-          <ConnectorSection />
-        </FoldingSection>
-
         <FoldingSection sectionKey="tools" title="Herramientas" {...sectionProps}>
           <button className={`launch-tile ${props.isTravelTimesOpen ? "is-active" : ""}`} onClick={props.onToggleTravelTimes} aria-expanded={props.isTravelTimesOpen}>
             <Icon name="clock" size={20} />
@@ -361,6 +345,22 @@ export function Sidebar(props: SidebarProps): ReactElement {
               <option key={baseMapName} value={baseMapName}>{baseMapName}</option>
             ))}
           </select>
+        </FoldingSection>
+
+        {/* Which Waze kinds raise a notification, and how (moved here from the notifications drawer). */}
+        <FoldingSection sectionKey="follow" title="Seguir y avisar" {...sectionProps}>
+          <ToggleRow label="Accidentes" isChecked={settings.watchAccidents} onChange={(isChecked) => updateSettings({ watchAccidents: isChecked })} />
+          <ToggleRow label="Vehículos detenidos" isChecked={settings.watchStopped} onChange={(isChecked) => updateSettings({ watchStopped: isChecked })} />
+          <ToggleRow label="Sonido" isChecked={settings.playSound} onChange={(isChecked) => updateSettings({ playSound: isChecked })} />
+          <ToggleRow
+            label="Aviso del navegador"
+            isChecked={settings.browserNotifications}
+            onChange={(isChecked) => (isChecked ? props.onEnableBrowserNotifications() : updateSettings({ browserNotifications: false }))}
+          />
+        </FoldingSection>
+
+        <FoldingSection sectionKey="connector" title="CGM Conector" {...sectionProps}>
+          <ConnectorSection />
         </FoldingSection>
       </div>
     </aside>
