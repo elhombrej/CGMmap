@@ -7,6 +7,7 @@
 // "vía pública"), toasts and the name dialog. All cross-panel state (what is selected, which drawer is
 // open) lives here.
 
+import { isFestiveSeasonOpen } from "./festive/festiveSeason";
 import { playFestiveBurst, startFestiveClickSparkles } from "./festive/festiveEffects";
 import { useAppUpdate, type AppUpdate } from "./hooks/useAppUpdate";
 import { isPoliceNearby } from "./social/policeNearby";
@@ -155,9 +156,11 @@ export function App(): ReactElement {
 
   // "Modo navidad": a separate festive skin over the normal theme (src/styles/navidad.css, src/festive).
   // The burst only plays when the user turns it on, not when the page loads with it already on.
-  const wasFestiveReference = useRef<boolean>(settings.isFestiveMode);
+  // After the season ends (src/festive/festiveSeason.ts) the saved choice is kept but not applied.
+  const isFestiveActive: boolean = settings.isFestiveMode && isFestiveSeasonOpen();
+  const wasFestiveReference = useRef<boolean>(isFestiveActive);
   useEffect(() => {
-    if (!settings.isFestiveMode) {
+    if (!isFestiveActive) {
       delete document.documentElement.dataset.festive;
       wasFestiveReference.current = false;
       return undefined;
@@ -166,7 +169,7 @@ export function App(): ReactElement {
     if (!wasFestiveReference.current) playFestiveBurst();
     wasFestiveReference.current = true;
     return startFestiveClickSparkles();
-  }, [settings.isFestiveMode]);
+  }, [isFestiveActive]);
 
   useEffect(() => {
     const timer: number = window.setInterval(() => setNow(Date.now()), 30000);

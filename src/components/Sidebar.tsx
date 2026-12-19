@@ -16,6 +16,7 @@ import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { friendlyLoadError } from "../api";
 import { Icon } from "../icons";
 import { ToggleRow } from "./AlertsDrawer";
+import { isFestiveSeasonOpen } from "../festive/festiveSeason";
 import { ConnectorSection } from "./ConnectorSection";
 import { isConnectorInstalled } from "../connector/extensionConnector";
 import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
@@ -210,6 +211,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <Icon name="external-link" size={16} />
         </a>
         {/* Look of the whole app: the normal "Modo trabajo" or the temporary festive "Modo navidad" (src/styles/navidad.css). */}
+        {isFestiveSeasonOpen() && (
         <div className="mode-switch" role="radiogroup" aria-label="Modo de la aplicación">
           <button type="button" role="radio" aria-checked={!settings.isFestiveMode} className={`mode-switch-option ${settings.isFestiveMode ? "" : "is-selected"}`} onClick={() => updateSettings({ isFestiveMode: false })}>
             <Icon name="users" size={15} /> Modo trabajo
@@ -218,6 +220,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
             <Icon name="tree" size={15} /> Modo navidad
           </button>
         </div>
+        )}
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
           <SwitchWithOptions switchKey="cameras" label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps} />
           <SwitchWithOptions switchKey="waze" label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} {...sectionProps}>
