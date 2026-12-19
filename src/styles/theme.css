@@ -584,7 +584,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 }
 /* The "Nueva versión" toast stays until clicked, with an outlined action so it reads as a button. */
 .update-toast { box-shadow: var(--adg-shadow-float), inset 0 -3px 0 var(--adg-teal); }
-.update-toast-action { margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+.update-toast-action { flex: none; margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
 /* Persistent toasts (Omnia controllers out of "On"): a red edge and a "Descartar" button that is the only way to close them. */
 .toast.is-persistent { padding: 0; gap: 0; cursor: default; }
 .toast-body { flex: 1; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

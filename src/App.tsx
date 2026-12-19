@@ -1204,19 +1204,23 @@ export function App(): ReactElement {
             <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
               <Icon name="download" size={15} strokeWidth={2} />
             </span>
-            {connectorSource() === "store"
-              ? `El mapa necesita CGM Conector ${MINIMUM_CONNECTOR_VERSION}: actualizalo desde edge://extensions`
-              : `Hay que actualizar el CGM Conector a ${MINIMUM_CONNECTOR_VERSION}: instalalo desde la tienda`}
+            <div className="grow">
+              <div className="event-title">Actualizá CGM Conector a {MINIMUM_CONNECTOR_VERSION}</div>
+              <div className="event-meta">{connectorSource() === "store" ? "Desde edge://extensions" : "Instalalo desde la tienda"}</div>
+            </div>
             <span className="update-toast-action">Ver cómo</span>
           </button>
         )}
-        {/* A newer version was published: the page reloads by itself after a few seconds, or on click (src/hooks/useAppUpdate.ts). */}
+        {/* A newer version was published: the page reloads by itself after 60 seconds, or on click (src/hooks/useAppUpdate.ts). */}
         {appUpdate.availableVersion && (
           <button className="toast update-toast" onClick={appUpdate.applyUpdate}>
             <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
               <Icon name="refresh-cw" size={15} strokeWidth={2} />
             </span>
-            Actualizando a la versión {appUpdate.availableVersion}…
+            <div className="grow">
+              <div className="event-title">Nueva versión {appUpdate.availableVersion}</div>
+              <div className="event-meta">Se actualiza sola en 1 min</div>
+            </div>
             <span className="update-toast-action">Ahora</span>
           </button>
         )}
