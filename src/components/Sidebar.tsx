@@ -251,7 +251,9 @@ export function Sidebar(props: SidebarProps): ReactElement {
             isChecked={busSession.showAllBuses}
             onChange={busSession.setShowAllBuses}
             {...sectionProps}
-          />
+          >
+            <p className="small muted switch-note">Todos los ómnibus de la ciudad en vivo, tengan o no cámara.</p>
+          </SwitchWithOptions>
           {/* Like Omnia below, Vía pública is read only through the CGM Conector, so without it the switch is hidden. */}
           {hasConnector && (
             <SwitchWithOptions
