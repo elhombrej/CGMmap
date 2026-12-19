@@ -59,9 +59,7 @@ interface SidebarProps {
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
   viaPublicaCount: number;
-  isViaPublicaOpen: boolean;
   onSetViaPublicaLayer: (isChecked: boolean) => void;
-  onToggleViaPublica: () => void;
   onClose: () => void;
   // Omnia refused the request because this browser has no Omnia session: the error line links to Omnia's sign-in.
   omniaNeedsLogin: boolean;
@@ -263,7 +261,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
               onChange={props.onSetViaPublicaLayer}
               {...sectionProps}
             >
-              <ViaPublicaOptions isListOpen={props.isViaPublicaOpen} onToggleList={props.onToggleViaPublica} />
+              <ViaPublicaOptions />
             </SwitchWithOptions>
           )}
           <SwitchWithOptions
@@ -475,24 +473,12 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
   );
 }
 
-interface ViaPublicaOptionsProps {
-  isListOpen: boolean;
-  onToggleList: () => void;
-}
-
-// The "Vía pública" switch's options: what the layer is, and the button that opens the right drawer with the
-// configuration and the list of works (src/components/ViaPublicaDrawer.tsx).
-function ViaPublicaOptions({ isListOpen, onToggleList }: ViaPublicaOptionsProps): ReactElement {
-  // The state and kind filters live only in the right drawer (src/components/ViaPublicaDrawer.tsx), so the same
-  // choices are not shown twice; here there is just the explanation and the way to open the drawer.
+// The "Vía pública" switch's options: what the layer is. Turning the switch on opens the right drawer
+// (src/components/ViaPublicaDrawer.tsx), which holds the configuration and the list of works.
+function ViaPublicaOptions(): ReactElement {
   return (
-    <>
-      <p className="small muted switch-note">
-        Cortes de calle y obras en la vía pública que informa la Intendencia, con sus fechas, motivo y empresa. El estado y el tipo de afectación se eligen en el panel de la derecha.
-      </p>
-      <button type="button" className="text-link" onClick={onToggleList}>
-        {isListOpen ? "Cerrar la lista y la configuración" : "Abrir la lista y la configuración"}
-      </button>
-    </>
+    <p className="small muted switch-note">
+      Cortes de calle y obras en la vía pública que informa la Intendencia, con sus fechas, motivo y empresa. El estado y el tipo de afectación se eligen en el panel de la derecha.
+    </p>
   );
 }

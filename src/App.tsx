@@ -1130,9 +1130,7 @@ export function App(): ReactElement {
         isTravelTimesOpen={isTravelTimesOpen}
         onToggleTravelTimes={() => toggleRightPanel("travelTimes")}
         viaPublicaCount={viaPublica.works.length}
-        isViaPublicaOpen={isViaPublicaOpen}
         onSetViaPublicaLayer={setViaPublicaLayer}
-        onToggleViaPublica={() => toggleRightPanel("viaPublica")}
         onClose={() => setIsSidebarOpen(false)}
         omniaNeedsLogin={controllerStatus.errorMessage === OMNIA_LOGIN_MESSAGE}
         onNotify={notify}
