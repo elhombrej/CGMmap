@@ -8,10 +8,10 @@
 /* ---------- Light festive palette ---------- */
 :root[data-festive="on"] {
   --adg-bg: #fffcfa;
-  --adg-fg: #2b2a2a;
+  --adg-fg: #4a3228;
   --adg-card: #ffffff;
   --adg-muted: #fbf3f4;
-  --adg-muted-fg: #7a6f72;
+  --adg-muted-fg: #8a7068;
   --adg-border: #ebdde0;
   --adg-teal: #efa3ac;
   --adg-teal-ink: #b94e5b;
@@ -24,6 +24,18 @@
   --festive-pine: #4e8a72;
   --festive-ink-on-accent: #3a1119;
 }
+
+/* Warm cocoa brown stands in for every black in Modo navidad (pins, counters, bubbles, traffic-light bodies). */
+:root[data-festive="on"] { --festive-cocoa: #6b4333; --festive-cocoa-deep: #54362a; }
+:root[data-festive="on"] .map-pin.is-place,
+:root[data-festive="on"] .map-pin.is-signal,
+:root[data-festive="on"] .pin-bubble span,
+:root[data-festive="on"] .map-pin .pin-count { background: var(--festive-cocoa); }
+:root[data-festive="on"] .map-pin .pin-count { border-color: #fff; }
+:root[data-festive="on"] .traffic-light-body { background: var(--festive-cocoa-deep); }
+:root[data-festive="on"] .traffic-light-body i { background: #a98572; }
+:root[data-festive="on"] .map-pin[style*="--pin-color:#121212"] { --pin-color: var(--festive-cocoa) !important; }
+:root[data-festive="on"] .event-badge[style*="--pin-color:#121212"]::before { background: var(--festive-cocoa); }
 
 /* ---------- Dark festive palette (follows "Modo oscuro") ---------- */
 :root[data-festive="on"][data-theme="dark"] {

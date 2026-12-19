@@ -699,7 +699,14 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 }
 @keyframes controller-pulse { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .controller-pin::after { animation: none; transform: scale(1.35); opacity: .3; } }
-.event-badge.is-controller { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); border-radius: 0; }
+/* Same regular octagon as the map pin: a white octagon with the coloured one inset, so the white edge is even on all
+   eight sides (a plain border was cut unevenly by the clip), and the icon sits exactly in the middle. */
+.event-badge.is-controller { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); border: 0; border-radius: 0; background: #fff; box-shadow: none; }
+.event-badge.is-controller::before {
+  content: ""; position: absolute; inset: 2.5px; background: var(--pin-color);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+.event-badge.is-controller > * { position: relative; }
 
 /* State line of the controller popup (ControllerPopup in FeaturePopup.tsx). */
 .controller-state { margin: 4px 0 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; border-left: 3px solid var(--pin-color); background: color-mix(in srgb, var(--pin-color) 10%, transparent); }

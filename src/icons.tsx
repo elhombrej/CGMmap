@@ -38,7 +38,7 @@ Object.assign(ICON_PATHS, {"map": "<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.6
 // Festive look-alikes for "Modo navidad" (src/styles/navidad.css). Each normal icon with a festive variant is drawn
 // twice and CSS shows only one of them, so switching the mode needs no re-render and no marker rebuild.
 const FESTIVE_ICON_PATHS: Record<string, string> = {
-  "tree": "<path d=\"M12 2 7 9h3l-4 6h4l-3 5h12l-3-5h4l-4-6h3z\" /> <path d=\"M12 20v2\" />",
+  "tree": "<path d=\"M12 2 7 9h2l-4 6h3l-4 5h16l-4-5h3l-4-6h2z\" /> <path d=\"M12 20v2\" />",
   "gift": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"4\" rx=\"1\" /> <path d=\"M12 8v13\" /> <path d=\"M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7\" /> <path d=\"M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5\" />",
   "santa-hat": "<path d=\"M4 19c2-1 3-8 8-14 2 3 5 9 8 14z\" /> <circle cx=\"12\" cy=\"4.5\" r=\"1.8\" /> <path d=\"M3 20h18\" />",
   "snowflake": "<path d=\"M12 2v20\" /> <path d=\"M3.3 7l17.4 10\" /> <path d=\"M3.3 17 20.7 7\" /> <path d=\"m9 4 3 2 3-2\" /> <path d=\"m9 20 3-2 3 2\" />",
