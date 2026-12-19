@@ -325,6 +325,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
 
         <FoldingSection sectionKey="view" title="Vista" {...sectionProps}>
           <ToggleRow label="Modo oscuro" isChecked={settings.isDarkMode} onChange={(isChecked) => updateSettings({ isDarkMode: isChecked })} />
+          <ToggleRow label="Modo navidad 🎄" isChecked={settings.isFestiveMode} onChange={(isChecked) => updateSettings({ isFestiveMode: isChecked })} />
           <ToggleRow label="Detalle en ventana flotante" isChecked={settings.detailStyle === "popup"} onChange={(isChecked) => updateSettings({ detailStyle: isChecked ? "popup" : "drawer" })} />
           <label className="field-label" htmlFor="base-map-select" style={{ marginTop: 12 }}>Mapa base</label>
           <select id="base-map-select" className="select-input" value={BASE_MAPS[settings.baseMapName] ? settings.baseMapName : DEFAULT_BASE_MAP} onChange={(changeEvent) => updateSettings({ baseMapName: changeEvent.target.value })}>

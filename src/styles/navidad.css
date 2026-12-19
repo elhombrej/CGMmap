@@ -1,0 +1,102 @@
+/* "Modo navidad": a temporary festive skin laid over the normal theme.
+   It never changes layout or behaviour. It only re-colours the existing --adg-* tokens and adds small,
+   non-interactive decorations. App.tsx sets data-festive="on" on <html> while the switch is on, so with the switch
+   off none of these rules apply. To remove the feature later, delete this file, its import in main.tsx,
+   src/festive/festiveEffects.ts, the "festiveMode" setting and the switch in Sidebar.tsx.
+   Square corners stay (the base theme already sets border-radius: 0); pastel rose, mint, lavender and peach. */
+
+/* ---------- Light festive palette ---------- */
+:root[data-festive="on"] {
+  --adg-bg: #fffcfa;
+  --adg-fg: #2b2a2a;
+  --adg-card: #ffffff;
+  --adg-muted: #fbf3f4;
+  --adg-muted-fg: #7a6f72;
+  --adg-border: #ebdde0;
+  --adg-teal: #efa3ac;
+  --adg-teal-ink: #b94e5b;
+  --adg-teal-soft: #f6cfd4;
+  --adg-shadow-hover: 0 20px 40px -20px rgba(185, 78, 91, .22);
+  --festive-mint: #d5ebdd;
+  --festive-mint-ink: #2f5a49;
+  --festive-lavender: #e6def5;
+  --festive-peach: #fbe3cf;
+  --festive-pine: #4e8a72;
+  --festive-ink-on-accent: #3a1119;
+}
+
+/* ---------- Dark festive palette (follows "Modo oscuro") ---------- */
+:root[data-festive="on"][data-theme="dark"] {
+  --adg-bg: #1e1b24;
+  --adg-fg: #f1ecf2;
+  --adg-card: #2a2633;
+  --adg-muted: #322c3c;
+  --adg-muted-fg: #b7afc3;
+  --adg-border: #3f3849;
+  --adg-teal: #f2a7b2;
+  --adg-teal-ink: #f2b8c2;
+  --adg-teal-soft: #f6cfd4;
+  --adg-shadow-hover: 0 20px 40px -20px rgba(0, 0, 0, .6);
+  --festive-mint: #3d5a4d;
+  --festive-mint-ink: #d5ebdd;
+  --festive-lavender: #3a3550;
+  --festive-peach: #4a3a3a;
+  --festive-pine: #bfe0cf;
+}
+
+/* ---------- Top bar: pastel instead of near-black (same size, same buttons) ---------- */
+:root[data-festive="on"] .top-bar { background: var(--adg-card); color: var(--adg-fg); border-bottom-color: var(--adg-border); }
+:root[data-festive="on"] .top-bar-button:hover,
+:root[data-festive="on"] .top-bar-user:hover { border-color: var(--adg-teal); color: var(--adg-teal-ink); }
+:root[data-festive="on"] .top-bar-button.is-active { background: var(--festive-lavender); color: var(--adg-teal-ink); }
+:root[data-festive="on"] .top-bar-title { color: var(--festive-pine); }
+:root[data-festive="on"] .global-search { background: var(--adg-muted); color: var(--adg-fg); }
+:root[data-festive="on"] .global-search-input:focus { border-color: var(--adg-teal); box-shadow: inset 0 -2px 0 var(--adg-teal); }
+
+/* ---------- Panel headers, buttons, switches, tags ---------- */
+:root[data-festive="on"] .panel-header { background: var(--adg-muted); color: var(--adg-fg); box-shadow: inset 4px 0 0 var(--adg-teal); }
+:root[data-festive="on"] .panel-header .eyebrow { color: var(--adg-teal-ink); }
+:root[data-festive="on"] .button.primary,
+:root[data-festive="on"] .search-chip.is-selected { color: var(--festive-ink-on-accent, #3a1119); }
+:root[data-festive="on"] .button.solid { background: var(--festive-pine); border-color: var(--festive-pine); color: #ffffff; }
+:root[data-festive="on"] .button.solid:hover { background: var(--adg-teal); border-color: var(--adg-teal); color: #3a1119; }
+:root[data-festive="on"] .switch input:checked + span::after { background: #ffffff; }
+:root[data-festive="on"][data-theme="dark"] .switch input:checked + span::after { background: #2a2633; }
+:root[data-festive="on"] .toast { background: var(--festive-pine); color: #ffffff; }
+:root[data-festive="on"][data-theme="dark"] .toast { background: #3d5a4d; color: #f1ecf2; }
+:root[data-festive="on"] .launch-tile:hover { border-color: var(--adg-teal); }
+:root[data-festive="on"] .event-row:nth-child(3n+2):hover { background: var(--festive-mint); }
+:root[data-festive="on"] .event-row:nth-child(3n):hover { background: var(--festive-lavender); }
+
+/* ---------- Soft decorations (never clickable, never over a control) ---------- */
+/* A thin pastel dash strip along the very top edge of the window. */
+:root[data-festive="on"] body::before {
+  content: ""; position: fixed; z-index: 3000; left: 0; right: 0; top: 0; height: 4px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, #f2b8c2 0 12px, transparent 12px 20px, #bfe0cf 20px 32px, transparent 32px 40px,
+    #d9ccf0 40px 52px, transparent 52px 60px, #f9ddb8 60px 72px, transparent 72px 80px);
+  background-size: 160px 4px; animation: festive-strip 14s linear infinite;
+}
+@keyframes festive-strip { to { background-position: 160px 0; } }
+
+/* ---------- Small animations ---------- */
+/* Switches pop when they are turned on. */
+:root[data-festive="on"] .switch input:checked + span { animation: festive-pop .45s var(--adg-ease); }
+@keyframes festive-pop { 0% { transform: scale(.88); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+/* New toasts bounce in a little. */
+:root[data-festive="on"] .toast { animation: toast-in .5s var(--adg-ease), festive-wiggle .8s .4s ease-in-out; }
+@keyframes festive-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -1.2deg; } 75% { rotate: 1.2deg; } }
+
+/* Particles drawn by src/festive/festiveEffects.ts: confetti and snow on switch-on, tiny sparkles on clicks. */
+.festive-layer { position: fixed; inset: 0; z-index: 3100; pointer-events: none; overflow: hidden; }
+.festive-confetti { position: absolute; top: -12px; width: 8px; height: 12px; opacity: .9; animation: festive-fall linear forwards; }
+.festive-snow { position: absolute; top: -12px; width: 6px; height: 6px; background: #ffffff; border-radius: 50%; box-shadow: 0 0 4px rgba(0, 0, 0, .15); animation: festive-fall linear forwards; }
+@keyframes festive-fall { to { transform: translate(var(--festive-drift, 0px), calc(100vh + 24px)) rotate(var(--festive-spin, 360deg)); opacity: .7; } }
+.festive-spark { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; animation: festive-spark .7s ease-out forwards; }
+@keyframes festive-spark { to { transform: translate(var(--festive-dx), var(--festive-dy)) scale(.2) rotate(120deg); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-festive="on"] body::before { animation: none; }
+  :root[data-festive="on"] .switch input:checked + span,
+  :root[data-festive="on"] .toast { animation: none; }
+  .festive-layer { display: none; }
+}

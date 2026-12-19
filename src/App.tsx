@@ -7,6 +7,7 @@
 // "vía pública"), toasts and the name dialog. All cross-panel state (what is selected, which drawer is
 // open) lives here.
 
+import { playFestiveBurst, startFestiveClickSparkles } from "./festive/festiveEffects";
 import { useAppUpdate, type AppUpdate } from "./hooks/useAppUpdate";
 import { isPoliceNearby } from "./social/policeNearby";
 import { knownLocation, lookUpLocation } from "./geocoding/streetLookup";
@@ -151,6 +152,21 @@ export function App(): ReactElement {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.isDarkMode ? "dark" : "light";
   }, [settings.isDarkMode]);
+
+  // "Modo navidad": a separate festive skin over the normal theme (src/styles/navidad.css, src/festive).
+  // The burst only plays when the user turns it on, not when the page loads with it already on.
+  const wasFestiveReference = useRef<boolean>(settings.isFestiveMode);
+  useEffect(() => {
+    if (!settings.isFestiveMode) {
+      delete document.documentElement.dataset.festive;
+      wasFestiveReference.current = false;
+      return undefined;
+    }
+    document.documentElement.dataset.festive = "on";
+    if (!wasFestiveReference.current) playFestiveBurst();
+    wasFestiveReference.current = true;
+    return startFestiveClickSparkles();
+  }, [settings.isFestiveMode]);
 
   useEffect(() => {
     const timer: number = window.setInterval(() => setNow(Date.now()), 30000);

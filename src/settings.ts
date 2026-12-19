@@ -15,6 +15,8 @@ export interface UserSettings {
   lastName: string;
   baseMapName: string;
   isDarkMode: boolean;
+  // Temporary festive skin (src/styles/navidad.css); independent of the light/dark choice.
+  isFestiveMode: boolean;
   mapView: [number, number, number] | null;
   showCameras: boolean;
   showWaze: boolean;
@@ -79,6 +81,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   baseMapName: "Papel",
   // Light (white) theme by default; dark is a choice in the sidebar.
   isDarkMode: false,
+  isFestiveMode: false,
   mapView: null,
   showCameras: true,
   showWaze: true,
