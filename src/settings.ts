@@ -40,9 +40,6 @@ export interface UserSettings {
   // "Controladores Omnia": also draw the controllers in "On" (green). The ones out of "On" are always drawn and
   // announced, switch or not, whenever the CGM Conector can read Omnia (src/controllers/useControllerStatus.ts).
   watchControllers: boolean;
-  // "Cámaras Omnia": draws the cameras Omnia reports down. Off: nothing at all. Never announced either way
-  // (src/omniaCameras/useOmniaCameras.ts).
-  showOmniaCameras: boolean;
   // "UTE": urban zones coloured by UTE's outage level (src/ute/useUteOutages.ts).
   showUte: boolean;
   // "Mantener zonas rojas" (on by default): with the UTE switch off, the red zones (10 % or more without power)
@@ -97,7 +94,6 @@ const DEFAULT_SETTINGS: UserSettings = {
   showSensors: false,
   showTrafficLights: true,
   watchControllers: false,
-  showOmniaCameras: false,
   showUte: false,
   keepUteRedZones: true,
   keepDownSensors: true,

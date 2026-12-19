@@ -14,8 +14,6 @@ import type { ViaPublicaWork } from "../viaPublica/viaPublica";
 import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
-import type { OmniaCamera } from "../omniaCameras/useOmniaCameras";
-import { OMNIA_CAMERA_DOWN_COLOR } from "../map/mapLayers";
 import { controllerStatusColor } from "../map/mapLayers";
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
@@ -562,24 +560,26 @@ function cameraLink(camera: CameraFeature): string {
 export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | undefined; onCopied: (message: string, isOk: boolean) => void }): ReactElement | null {
   if (!camera) return null;
   const link: string = cameraLink(camera);
-  const copiedText: string = link || camera.name;
   return (
     <div className="popup">
       <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} copyText={camera.name} onCopied={onCopied} />
       <DetailTable rows={camera.extraFields} />
       {/* The description is sanitised in parseKml.ts before it gets here. */}
       {camera.descriptionHtml && <div className="popup-html" dangerouslySetInnerHTML={{ __html: camera.descriptionHtml }} />}
-      <div className="popup-actions">
-        <button
-          className="button"
-          onClick={async () => {
-            const isCopied: boolean = await copyPlainText(copiedText);
-            onCopied(isCopied ? `Copiado: ${copiedText}` : "No se pudo copiar", isCopied);
-          }}
-        >
-          <Icon name="copy" size={14} /> {link ? "Copiar URL" : "Copiar nombre"}
-        </button>
-      </div>
+      {/* The name is copied from the header; only the web address (Antel TV cameras) needs its own button. */}
+      {link && (
+        <div className="popup-actions">
+          <button
+            className="button"
+            onClick={async () => {
+              const isCopied: boolean = await copyPlainText(link);
+              onCopied(isCopied ? `Copiado: ${link}` : "No se pudo copiar", isCopied);
+            }}
+          >
+            <Icon name="copy" size={14} /> Copiar URL
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -618,52 +618,6 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
           ["Dispositivo", `N.º ${sensor.identifier}`],
         ]}
       />
-      <div className="popup-actions">
-        <button
-          className="button"
-          onClick={async () => {
-            const isCopied: boolean = await copyPlainText(sensor.name);
-            onCopied(isCopied ? `Copiado: ${sensor.name}` : "No se pudo copiar", isCopied);
-          }}
-        >
-          <Icon name="copy" size={14} /> Copiar nombre
-        </button>
-      </div>
-    </div>
-  );
-}
-
-interface OmniaCameraPopupProps {
-  camera: OmniaCamera | undefined;
-  onCopied: (message: string, isSuccess: boolean) => void;
-}
-
-// A camera Omnia reports down (useOmniaCameras), opened from its pin while the "Cámaras Omnia" switch is on.
-export function OmniaCameraPopup({ camera, onCopied }: OmniaCameraPopupProps): ReactElement | null {
-  if (!camera) return null;
-  return (
-    <div className="popup">
-      <PopupHeader iconName="video-off" color={OMNIA_CAMERA_DOWN_COLOR} title={camera.description || camera.name} eyebrow={`${camera.name} · Omnia`} copyText={camera.description || camera.name} onCopied={onCopied} />
-      <div className="controller-state" style={{ ["--pin-color" as string]: OMNIA_CAMERA_DOWN_COLOR }}>{camera.isDown ? "Caída" : "Sin falla"}</div>
-      <DetailTable
-        rows={[
-          ["Estado", camera.status],
-          ["Alarmas", camera.activeAlarmCount ? String(camera.activeAlarmCount) : ""],
-          ["Último dato", camera.statusTime],
-          ["Modelo", camera.model],
-        ]}
-      />
-      <div className="popup-actions">
-        <button
-          className="button"
-          onClick={async () => {
-            const isCopied: boolean = await copyPlainText(camera.name);
-            onCopied(isCopied ? `Copiado: ${camera.name}` : "No se pudo copiar", isCopied);
-          }}
-        >
-          <Icon name="copy" size={14} /> Copiar nombre
-        </button>
-      </div>
     </div>
   );
 }
@@ -703,15 +657,6 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
       <ServiceNumbersBlock controller={controller} directory={serviceDirectory} onCopied={onCopied} />
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
       <div className="popup-actions">
-        <button
-          className="button"
-          onClick={async () => {
-            const isCopied: boolean = await copyPlainText(name);
-            onCopied(isCopied ? `Copiado: ${name}` : "No se pudo copiar", isCopied);
-          }}
-        >
-          <Icon name="copy" size={14} /> Copiar nombre
-        </button>
         <ControllerWebButton controller={controller} />
       </div>
     </div>

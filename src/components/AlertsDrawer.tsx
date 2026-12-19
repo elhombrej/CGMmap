@@ -49,7 +49,6 @@ interface AlertsDrawerProps {
   updateSettings: UpdateSettings;
   onClose: () => void;
   onOpenEvent: (trackedEvent: TrackedEvent) => void;
-  onEnableBrowserNotifications: () => void;
   now: number;
   // Open traffic-light reports of today and last night; empty while the "Semáforos" switch is off.
   trafficLightReports: TrafficLightReport[];
@@ -284,18 +283,6 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
             {controllerCount === 0 ? <div className="small muted drawer-empty">Todos los controladores en On.</div> : props.alarmedControllers.map(renderController)}
           </DrawerSection>
         )}
-
-        <section className="panel-section" style={{ borderTop: "1px solid var(--adg-border)", marginTop: 12 }}>
-          <div className="eyebrow">Seguir y avisar</div>
-          <ToggleRow label="Accidentes" isChecked={settings.watchAccidents} onChange={(isChecked) => updateSettings({ watchAccidents: isChecked })} />
-          <ToggleRow label="Vehículos detenidos" isChecked={settings.watchStopped} onChange={(isChecked) => updateSettings({ watchStopped: isChecked })} />
-          <ToggleRow label="Sonido" isChecked={settings.playSound} onChange={(isChecked) => updateSettings({ playSound: isChecked })} />
-          <ToggleRow
-            label="Aviso del navegador"
-            isChecked={settings.browserNotifications}
-            onChange={(isChecked) => (isChecked ? props.onEnableBrowserNotifications() : updateSettings({ browserNotifications: false }))}
-          />
-        </section>
       </div>
     </aside>
   );

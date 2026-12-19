@@ -49,9 +49,6 @@ interface SidebarProps {
   // "Controladores Omnia" (useControllerStatus): status line and how many are not "On".
   controllerStatus: LoadStatus;
   controllerAlarmCount: number;
-  // "Cámaras Omnia" (useOmniaCameras): how many are down, and a load error (shown only with the switch on).
-  omniaCameraDownCount: number;
-  omniaCameraError: string;
   trafficLightStatus: LoadStatus;
   trafficLightOpenCount: number;
   // Reports whose "Ubicación" could not be placed on the map (shown with a link to fix the cell).
@@ -68,6 +65,8 @@ interface SidebarProps {
   omniaNeedsLogin: boolean;
   // Short confirmation toasts (App.tsx notify), used by "Publicar en X".
   onNotify: (message: string, isSuccess: boolean) => void;
+  // Asks the browser for permission before turning "Aviso del navegador" on (App.tsx enableBrowserNotifications).
+  onEnableBrowserNotifications: () => void;
 }
 
 
@@ -273,19 +272,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
                   <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
                 </p>
               </SwitchWithOptions>
-              <SwitchWithOptions
-                switchKey="omniaCameras"
-                label="Cámaras Omnia"
-                meta={settings.showOmniaCameras && props.omniaCameraDownCount ? `${props.omniaCameraDownCount} caída${props.omniaCameraDownCount === 1 ? "" : "s"}` : ""}
-                isChecked={settings.showOmniaCameras}
-                onChange={(isChecked) => updateSettings({ showOmniaCameras: isChecked })}
-                {...sectionProps}
-              >
-                <p className="small muted switch-note">
-                  Prendido: muestra en el mapa las cámaras que Omnia da caídas. Apagado: no se muestran. Con el switch prendido o apagado, avisa cuando una cámara se cae o vuelve (no suma a Recientes).
-                </p>
-              </SwitchWithOptions>
-              {settings.showOmniaCameras && props.omniaCameraError && <div className="status-line is-error" title={props.omniaCameraError}>Cámaras Omnia: {friendlyLoadError(props.omniaCameraError)}</div>}
             </>
           )}
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
@@ -307,6 +293,18 @@ export function Sidebar(props: SidebarProps): ReactElement {
               )}
             </div>
           )}
+        </FoldingSection>
+
+        {/* Which Waze kinds raise a notification, and how (moved here from the notifications drawer). */}
+        <FoldingSection sectionKey="follow" title="Seguir y avisar" {...sectionProps}>
+          <ToggleRow label="Accidentes" isChecked={settings.watchAccidents} onChange={(isChecked) => updateSettings({ watchAccidents: isChecked })} />
+          <ToggleRow label="Vehículos detenidos" isChecked={settings.watchStopped} onChange={(isChecked) => updateSettings({ watchStopped: isChecked })} />
+          <ToggleRow label="Sonido" isChecked={settings.playSound} onChange={(isChecked) => updateSettings({ playSound: isChecked })} />
+          <ToggleRow
+            label="Aviso del navegador"
+            isChecked={settings.browserNotifications}
+            onChange={(isChecked) => (isChecked ? props.onEnableBrowserNotifications() : updateSettings({ browserNotifications: false }))}
+          />
         </FoldingSection>
 
         <FoldingSection sectionKey="connector" title="CGM Conector" {...sectionProps}>

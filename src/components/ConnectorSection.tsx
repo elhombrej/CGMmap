@@ -27,7 +27,7 @@ export function ConnectorSection(): ReactElement {
     return (
       <div className="connector-box">
         <strong>Falta la extensión CGM Conector</strong>
-        <p className="small">Deja al mapa leer la intranet: Vía pública, controladores y cámaras Omnia. Está en la tienda de extensiones de Edge.</p>
+        <p className="small">Deja al mapa leer la intranet: Vía pública, controladores Omnia. Está en la tienda de extensiones de Edge.</p>
         <ol className="connector-steps small">
           <li>Abrí la tienda con el botón y tocá <b>Obtener</b>.</li>
           <li>Recargá el mapa.</li>

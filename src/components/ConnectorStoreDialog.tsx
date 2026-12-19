@@ -94,7 +94,7 @@ export function ConnectorStoreDialog({ hasOtherCopy, onClose }: ConnectorStoreDi
         </h2>
         <p>
           Me alegra mucho contarles que la extensión oficial fue aprobada y ya está disponible en la tienda de Microsoft Edge. Instalala para aprovechar
-          herramientas más completas y un mejor monitoreo: Vía pública, controladores y cámaras Omnia.
+          herramientas más completas y un mejor monitoreo: Vía pública, controladores Omnia.
         </p>
         {hasOtherCopy && (
           <p className="small muted">Si la tenías instalada a mano, quitala primero en <b>edge://extensions</b> para no tener dos copias.</p>

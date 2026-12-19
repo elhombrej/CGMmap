@@ -114,7 +114,9 @@ function looksLikeCrossing(text: string): boolean {
 
 // Asks the offline list at once and the services in parallel. A "A entre B y C" text that the list understands
 // answers with the section alone. Resolves with the final merged list; rejects only when every source failed.
-export async function searchPlaces(text: string, signal: AbortSignal, onUpdate: (suggestions: AddressSuggestion[]) => void): Promise<AddressSuggestion[]> {
+export async function searchPlaces(typedText: string, signal: AbortSignal, onUpdate: (suggestions: AddressSuggestion[]) => void): Promise<AddressSuggestion[]> {
+  // "25 de mayo & colon" is a corner like "25 de mayo y colon": every service below understands "y", none the "&".
+  const text: string = typedText.replace(/\s*&\s*/g, " y ").replace(/\s+/g, " ").trim();
   if (parseSectionQuery(text)) {
     const sections: AddressSuggestion[] = await findStreetSections(text);
     if (sections.length) {

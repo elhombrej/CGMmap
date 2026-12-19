@@ -180,27 +180,6 @@ export function createControllerMarker(coordinates: L.LatLngExpression, status: 
   });
 }
 
-// A camera Omnia reports down (src/omniaCameras/useOmniaCameras.ts): a red rounded square with a crossed-out
-// camera, blinking like the other down equipment. Smaller than controllers and sensors: it is extra context.
-export const OMNIA_CAMERA_DOWN_COLOR: string = "#db2424";
-
-export function createOmniaCameraMarker(coordinates: L.LatLngExpression): L.Marker {
-  const size: number = 22;
-  const boxSize: number = size + 14;
-  return L.marker(coordinates, {
-    zIndexOffset: 3500,
-    keyboard: true,
-    icon: L.divIcon({
-      className: "",
-      iconSize: [boxSize, boxSize],
-      iconAnchor: [boxSize / 2, boxSize / 2],
-      html:
-        `<div class="omnia-camera-pin" style="--pin-color:${OMNIA_CAMERA_DOWN_COLOR};--omnia-camera-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
-        `<span class="omnia-camera-square"></span><span class="omnia-camera-icon">${iconSvgMarkup("video-off", Math.round(size * 0.62), 2.2)}</span></div>`,
-    }),
-  });
-}
-
 // How a traffic-light report looks: amber for new, orange while it is being handled, green once fixed.
 export type TrafficLightPinState = "new" | "in_progress" | "resolved";
 

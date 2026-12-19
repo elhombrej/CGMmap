@@ -22,7 +22,7 @@ import { readCached, writeCached } from "./browserCache";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { isWorkInForce } from "./viaPublica/workSchedule";
 import { useServiceDirectory } from "./controllers/serviceNumbers";
-import { AlertPopup, CameraPopup, ControllerPopup, OmniaCameraPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, ControllerPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
@@ -43,8 +43,6 @@ import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAM
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
-import { useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
-import { OMNIA_CAMERA_DOWN_COLOR } from "./map/mapLayers";
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
@@ -309,32 +307,6 @@ export function App(): ReactElement {
   const controllerStatus = useControllerStatus(true, handleControllerChanges);
   // Antel / UTE service numbers shown in the controller popup (private, fetched behind the sign-in).
   const serviceDirectory = useServiceDirectory();
-  // Omnia camera down / back (always, with or without the "Cámaras Omnia" switch): a toast per camera (clicking
-  // it frames the camera), the sound and a browser notice; many at once (the first read) become one summary. Unlike
-  // controllers, camera toasts close by themselves and add nothing to Recientes. The map draws the down cameras only
-  // with the switch on. (The controller popup does not list cameras: Omnia's camera status is not reliable enough.)
-  const handleOmniaCameraChanges = useCallback((changes: OmniaCameraChange[]): void => {
-    const currentSettings = settingsReference.current;
-    const describe = ({ camera, hasGoneDown }: OmniaCameraChange): string =>
-      `${camera.name} ${hasGoneDown ? "caída" : "de nuevo en línea"}${camera.description ? ` · ${camera.description}` : ""}`;
-    if (changes.length <= 4) {
-      changes.forEach((change: OmniaCameraChange) =>
-        showToast({ text: describe(change), iconName: change.hasGoneDown ? "video-off" : "cctv", color: change.hasGoneDown ? OMNIA_CAMERA_DOWN_COLOR : "#16a34a", eventIdentifier: null, coordinates: change.camera.coordinates }, 9000),
-      );
-    } else {
-      const downCount: number = changes.filter((change: OmniaCameraChange) => change.hasGoneDown).length;
-      showToast({ text: `${changes.length} cámaras de Omnia cambiaron de estado · ${downCount} caídas`, iconName: "video-off", color: OMNIA_CAMERA_DOWN_COLOR, eventIdentifier: null }, 12000);
-    }
-    if (currentSettings.playSound) playBeep();
-    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
-      try {
-        new Notification(changes.length === 1 ? describe(changes[0]) : `${changes.length} cámaras de Omnia cambiaron de estado`, { body: "Mapa CGM · Omnia" });
-      } catch {
-        // Some browsers only allow notifications from a service worker: ignore.
-      }
-    }
-  }, [showToast]);
-  const omniaCameraStatus = useOmniaCameras(handleOmniaCameraChanges);
 
   // This operator's "Recientes" inbox (src/hooks/useClearedRecents.ts). A controller back in "On" is forgotten
   // there, so its next failure shows again even with the same status.
@@ -575,10 +547,6 @@ export function App(): ReactElement {
     () => new Map(controllerStatus.controllers.map((controller: OmniaController) => [controller.identifier, controller])),
     [controllerStatus.controllers],
   );
-  const omniaCamerasByIdentifier: Map<string, OmniaCamera> = useMemo(
-    () => new Map(omniaCameraStatus.cameras.map((camera: OmniaCamera) => [camera.identifier, camera])),
-    [omniaCameraStatus.cameras],
-  );
   const sensorsByIdentifier: Map<string, AcyclicaSensor> = useMemo(
     () => new Map(sensorStatus.sensors.map((sensor: AcyclicaSensor) => [String(sensor.identifier), sensor])),
     [sensorStatus.sensors],
@@ -594,11 +562,10 @@ export function App(): ReactElement {
     if (selection.kind === "work") return worksByIdentifier.get(selection.identifier)?.center ?? null;
     if (selection.kind === "sensor") return sensorsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "controller") return controllersByIdentifier.get(selection.identifier)?.coordinates ?? null;
-    if (selection.kind === "omniaCamera") return omniaCamerasByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "trafficLight") return trafficLightGroupsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, omniaCamerasByIdentifier, trafficLightGroupsByIdentifier]);
+  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, trafficLightGroupsByIdentifier]);
 
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
@@ -821,7 +788,6 @@ export function App(): ReactElement {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
       return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
     }
-    if (selection.kind === "omniaCamera") return <OmniaCameraPopup camera={omniaCamerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
@@ -854,19 +820,6 @@ export function App(): ReactElement {
         searchText: `${controller.identifier} ${controller.shortNumber} ${controller.intersection} ${controller.status} ${controller.controllerType} controlador omnia`,
         selection: { kind: "controller", identifier: controller.identifier },
         coordinates: controller.coordinates,
-      }),
-    );
-    omniaCameraStatus.cameras.forEach((camera: OmniaCamera) =>
-      items.push({
-        key: `omniaCamera:${camera.identifier}`,
-        sourceLabel: "Cámara Omnia",
-        iconName: camera.isDown ? "video-off" : "cctv",
-        color: camera.isDown ? OMNIA_CAMERA_DOWN_COLOR : "#287c8a",
-        title: camera.name,
-        subtitle: [camera.description, camera.isDown ? "Caída" : ""].filter(Boolean).join(" · "),
-        searchText: `${camera.identifier} ${camera.description} ${camera.model} ${camera.status} camara omnia`,
-        selection: { kind: "omniaCamera", identifier: camera.identifier },
-        coordinates: camera.coordinates,
       }),
     );
     sensorStatus.sensors.forEach((sensor: AcyclicaSensor) =>
@@ -924,7 +877,7 @@ export function App(): ReactElement {
         }),
       );
     return items;
-  }, [controllerStatus.controllers, omniaCameraStatus.cameras, sensorStatus.sensors, trafficLights.groups, viaPublica.works, wazeSnapshot]);
+  }, [controllerStatus.controllers, sensorStatus.sensors, trafficLights.groups, viaPublica.works, wazeSnapshot]);
   // Something picked in the top-bar search whose layer is off gets its layer turned on, so it shows on the map
   // (and stays) instead of only as a popup over nothing. Controllers out of "On" always show, so only an "On" one
   // turns on "Controladores Omnia".
@@ -936,7 +889,6 @@ export function App(): ReactElement {
     else if (kind === "sensor" && !current.showSensors) updateSettings({ showSensors: true });
     else if (kind === "trafficLight" && !current.showTrafficLights) updateSettings({ showTrafficLights: true });
     else if (kind === "work" && !current.showViaPublica) updateSettings({ showViaPublica: true });
-    else if (kind === "omniaCamera" && !current.showOmniaCameras) updateSettings({ showOmniaCameras: true });
     else if (kind === "controller" && !current.watchControllers && !controllersByIdentifier.get(selectionToShow.identifier)?.isAlarm) updateSettings({ watchControllers: true });
   }, [updateSettings, controllersByIdentifier]);
 
@@ -1065,8 +1017,6 @@ export function App(): ReactElement {
         keepDownSensors={settings.keepDownSensors}
         controllers={controllerStatus.controllers}
         showAllControllers={settings.watchControllers}
-        omniaCameras={omniaCameraStatus.cameras}
-        showOmniaCameras={settings.showOmniaCameras}
         uteZones={coveredUteZones}
         showUte={settings.showUte}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
@@ -1099,6 +1049,7 @@ export function App(): ReactElement {
       </aside>
 
       <Sidebar
+        onEnableBrowserNotifications={() => void enableBrowserNotifications()}
         isOpen={isSidebarOpen}
         settings={settings}
         updateSettings={updateSettings}
@@ -1113,8 +1064,6 @@ export function App(): ReactElement {
         uteError={uteStatus.errorMessage}
         controllerStatus={controllerLoadStatus}
         controllerAlarmCount={controllerStatus.alarmCount}
-        omniaCameraDownCount={omniaCameraStatus.downCount}
-        omniaCameraError={omniaCameraStatus.errorMessage}
         trafficLightStatus={trafficLightLoadStatus}
         trafficLightOpenCount={trafficLightOpenCount}
         unplacedTrafficLightReports={trafficLights.unplaced}
@@ -1140,7 +1089,6 @@ export function App(): ReactElement {
         updateSettings={updateSettings}
         onClose={() => closeRightPanel("alerts")}
         onOpenEvent={(trackedEvent: TrackedEvent) => openEvent(trackedEvent.identifier)}
-        onEnableBrowserNotifications={() => void enableBrowserNotifications()}
         now={now}
         trafficLightReports={trafficLights.recentOpenReports}
         isLookingUpTrafficLightPlaces={trafficLights.isLookingUpPlaces}
