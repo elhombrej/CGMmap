@@ -455,8 +455,10 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--detail-width) + var(--omnia-extra)); }
 
 /* "Publicar en X": one button, with a list of post types when there are several. */
-.post-note { margin: 0; font-size: 12px; line-height: 1.35; color: var(--adg-muted-fg); }
-.post-note.is-required { font-weight: 600; color: var(--adg-fg); }
+.post-note { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--note-color); background: color-mix(in srgb, var(--note-color) 10%, transparent); font-size: 13px; line-height: 1.4; }
+.post-note .icon { color: var(--note-color); flex: none; margin-top: 1px; }
+.post-note.is-required { --note-color: #059669; }
+.post-note.is-optional { --note-color: #ea580c; }
 .post-menu { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; }
 .post-menu > .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .post-menu-list { display: flex; flex-direction: column; border: 1px solid var(--adg-border); background: var(--adg-card); }

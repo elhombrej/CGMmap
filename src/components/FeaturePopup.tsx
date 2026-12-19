@@ -439,6 +439,17 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
         </div>
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
+      {/* Only for crashes: whether "Publicar en X" is required, because the crash is on a bus route (emerald) or not (orange). */}
+      {isCrash && transportLineNames !== null && (
+        <div className={`post-note ${transportLineNames.length > 0 ? "is-required" : "is-optional"}`}>
+          <Icon name="send" size={16} />
+          <span>
+            {transportLineNames.length > 0
+              ? `Publicar en X es requerido: el siniestro está sobre una ruta de transporte (línea${transportLineNames.length === 1 ? "" : "s"} ${transportLineNames.join(", ")}).`
+              : "Publicar en X no es requerido: el siniestro no está sobre una ruta de transporte."}
+          </span>
+        </div>
+      )}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
       {isPriority && trackedEvent && <CommentsSection key={trackedEvent.identifier} trackedEvent={trackedEvent} isOnline={isOnline} onComment={onComment} />}
@@ -457,13 +468,6 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
           }}
         />
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
-        {isCrash && transportLineNames !== null && (
-          <p className={`post-note ${transportLineNames.length > 0 ? "is-required" : ""}`}>
-            {transportLineNames.length > 0
-              ? `Publicar en X es requerido: el siniestro está sobre una ruta de transporte (línea${transportLineNames.length === 1 ? "" : "s"} ${transportLineNames.join(", ")}).`
-              : "Publicar en X no es requerido: el siniestro no está sobre una ruta de transporte."}
-          </p>
-        )}
         {(alert?.priorityKind ?? trackedEvent?.kind) && (
           <PostButtons
             presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
