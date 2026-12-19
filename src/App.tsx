@@ -22,10 +22,11 @@ import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { readCached, writeCached } from "./browserCache";
+import { fetchTransportRoutes, type TransportHit } from "./transport/transportLines";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { isWorkInForce } from "./viaPublica/workSchedule";
 import { useServiceDirectory } from "./controllers/serviceNumbers";
-import { AlertPopup, CameraPopup, ControllerPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, ControllerPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, TransportPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
@@ -128,6 +129,8 @@ export function App(): ReactElement {
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
+  // Routes found by the last click on the "Líneas de transporte" layer (selection kind "transport").
+  const [transportHit, setTransportHit] = useState<TransportHit | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   // The camera list of the last visit (up to 7 days old) is shown at once; the fresh list replaces it when it arrives.
   const [savedCameras] = useState(() => readCached<CameraFeature[]>("cameras", 7 * 24 * 3600000));
@@ -583,9 +586,28 @@ export function App(): ReactElement {
     if (selection.kind === "sensor") return sensorsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "controller") return controllersByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "trafficLight") return trafficLightGroupsByIdentifier.get(selection.identifier)?.coordinates ?? null;
+    if (selection.kind === "transport") return transportHit?.coordinates ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, trafficLightGroupsByIdentifier]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, trafficLightGroupsByIdentifier]);
+
+  // A click on the bare map with "Líneas de transporte" on: open the drawer at once, then fill in the routes the
+  // IM's GeoServer finds under the click. A newer click wins over a slower older answer.
+  const transportRequestNumberReference = useRef<number>(0);
+  const handleTransportClick = useCallback((coordinates: LatitudeLongitude, infoUrl: string): void => {
+    const requestNumber: number = ++transportRequestNumberReference.current;
+    setTransportHit({ coordinates, routes: [], isLoading: true, errorMessage: "" });
+    setSelection({ kind: "transport", identifier: "transport" });
+    fetchTransportRoutes(infoUrl)
+      .then((routes) => {
+        if (requestNumber === transportRequestNumberReference.current) setTransportHit({ coordinates, routes, isLoading: false, errorMessage: "" });
+      })
+      .catch((error: unknown) => {
+        if (requestNumber === transportRequestNumberReference.current) {
+          setTransportHit({ coordinates, routes: [], isLoading: false, errorMessage: error instanceof Error ? error.message : "sin respuesta" });
+        }
+      });
+  }, []);
 
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
@@ -808,11 +830,12 @@ export function App(): ReactElement {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
       return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
     }
+    if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment, selectionTrafficLightSources, openSource, removeWazeFaults]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment, selectionTrafficLightSources, openSource, removeWazeFaults]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1042,6 +1065,7 @@ export function App(): ReactElement {
         uteZones={coveredUteZones}
         showUte={settings.showUte}
         showTransportLines={settings.showTransportLines}
+        onTransportClick={handleTransportClick}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}

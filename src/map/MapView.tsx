@@ -24,6 +24,7 @@ import type { OmniaController } from "../controllers/useControllerStatus";
 import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import { summarizeDescription, type ViaPublicaWork } from "../viaPublica/viaPublica";
+import { TRANSPORT_WMS_LAYER, TRANSPORT_WMS_URL, transportInfoUrl } from "../transport/transportLines";
 import { UTE_LEVEL_COLORS, UTE_LEVEL_LABELS, type UteZone } from "../ute/useUteOutages";
 
 // What the user clicked. `event` is a tracked event opened from the drawer history (it may no longer be in the feed).
@@ -40,7 +41,9 @@ export type MapSelection =
   // An Omnia traffic-light controller in alarm; the identifier is Omnia's controller id.
   | { kind: "controller"; identifier: string }
   // A corner with traffic-light reports (TrafficLightGroup.identifier).
-  | { kind: "trafficLight"; identifier: string };
+  | { kind: "trafficLight"; identifier: string }
+  // The bus routes under a click on the "Líneas de transporte" layer (TransportHit in src/transport/transportLines.ts).
+  | { kind: "transport"; identifier: string };
 
 // A request from outside the map (drawer row, toast, camera search) to move to a place. `requestNumber`
 // makes repeated requests distinct. `shouldKeepZoom` pans at the operator's current zoom instead of zooming in;
@@ -76,6 +79,8 @@ interface MapViewProps {
   showUte: boolean;
   // "Líneas de transporte": the IMM's bus routes as a WMS image layer under every line and pin.
   showTransportLines: boolean;
+  // A click on empty map while "Líneas de transporte" is on: where, and the GetFeatureInfo address to ask.
+  onTransportClick: (coordinates: LatitudeLongitude, infoUrl: string) => void;
   // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
   trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
@@ -95,9 +100,6 @@ interface MapViewProps {
   onMapReady: (map: L.Map | null) => void;
 }
 
-// The Intendencia's GeoServer (same service its public "Mapa de Montevideo" viewer uses) and its bus-route layer.
-const TRANSPORT_WMS_URL: string = "https://intranet.imm.gub.uy/app/geoserver/ows";
-const TRANSPORT_WMS_LAYER: string = "mapstore-tematicas:vyt_v_uptu_lsv";
 const TRANSPORT_PANE_NAME: string = "transportPane";
 
 const MONTEVIDEO_CENTER: [number, number, number] = [-34.88, -56.16, 12];
@@ -143,6 +145,8 @@ export function MapView(props: MapViewProps): ReactElement {
   onSelectReference.current = props.onSelect;
   const onCameraClickReference = useRef(props.onCameraClick);
   onCameraClickReference.current = props.onCameraClick;
+  const onTransportClickReference = useRef(props.onTransportClick);
+  onTransportClickReference.current = props.onTransportClick;
   const onViewChangeReference = useRef(props.onViewChange);
   onViewChangeReference.current = props.onViewChange;
 
@@ -319,6 +323,13 @@ export function MapView(props: MapViewProps): ReactElement {
   // intranet.imm.gub.uy only resolves inside the IMM network, so outside it the tiles simply do not load.
   useEffect(() => {
     if (!map || !props.showTransportLines) return;
+    // A click on a pin or a line is theirs; only a click on the bare map (where the routes are) asks for the routes.
+    const handleMapClick = (mouseEvent: L.LeafletMouseEvent): void => {
+      const target: EventTarget | null = mouseEvent.originalEvent.target;
+      if (target instanceof Element && target.closest(".leaflet-interactive, .leaflet-popup, .leaflet-control")) return;
+      onTransportClickReference.current([mouseEvent.latlng.lat, mouseEvent.latlng.lng], transportInfoUrl(map, mouseEvent.containerPoint));
+    };
+    map.on("click", handleMapClick);
     if (!map.getPane(TRANSPORT_PANE_NAME)) {
       const transportPane: HTMLElement = map.createPane(TRANSPORT_PANE_NAME);
       transportPane.style.zIndex = "250";
@@ -334,6 +345,7 @@ export function MapView(props: MapViewProps): ReactElement {
     });
     transportLayer.addTo(map);
     return () => {
+      map.off("click", handleMapClick);
       transportLayer.remove();
     };
   }, [map, props.showTransportLines]);

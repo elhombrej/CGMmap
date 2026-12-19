@@ -28,6 +28,7 @@ import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } fr
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import type { MapSelection } from "../map/MapView";
+import type { TransportHit, TransportRoute } from "../transport/transportLines";
 import type { ServiceDirectory } from "../controllers/serviceNumbers";
 import { controllerWebAddresses, findWorkingControllerWeb } from "../controllers/controllerWeb";
 import { openControllerWebWindow, type ControllerWebWindow } from "../controllers/controllerWebWindow";
@@ -579,6 +580,29 @@ export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | unde
 // "06/12 14:05" in Montevideo time, for the sensor's last report.
 function formatDateAndTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Montevideo" });
+}
+
+// The bus routes under a click on the "Líneas de transporte" layer (src/transport/transportLines.ts): every
+// line that passes there, with its sub-line code, route and direction, and the street the click is on.
+export function TransportPopup({ hit }: { hit: TransportHit | null }): ReactElement | null {
+  const streetLookup: StreetLocationState = useStreetLocation(hit?.coordinates, "");
+  if (!hit) return null;
+  const lineNames: string[] = [...new Set(hit.routes.map((route: TransportRoute) => route.lineName))];
+  return (
+    <div className="popup">
+      <PopupHeader iconName="route" color="#d9707a" title={hit.isLoading ? "Buscando líneas…" : lineNames.length ? `Línea${lineNames.length === 1 ? "" : "s"} ${lineNames.join(", ")}` : "Sin líneas aquí"} eyebrow="Líneas de transporte" />
+      <DetailTable rows={[["Calle", streetLookup.location.streetName], ["Entre", crossStreetsRow(streetLookup)]]} />
+      {hit.errorMessage && <p className="small muted">No se pudo leer la capa: {hit.errorMessage}. Solo funciona desde la red de la IM.</p>}
+      {!hit.isLoading && !hit.errorMessage && !hit.routes.length && <p className="small muted">No hay recorridos justo en el punto clicado. Probá más cerca de la línea.</p>}
+      {hit.routes.map((route: TransportRoute) => (
+        <DetailTable
+          key={`${route.lineName}|${route.subLineCode}|${route.directionDescription}`}
+          rows={[["Línea", route.lineName], ["Sublínea", route.subLineCode], ["Recorrido", route.routeDescription], ["Sentido", route.directionDescription]]}
+        />
+      ))}
+      {hit.routes.length > 0 && <p className="small muted">Principal línea de transporte: si hay incidentes sobre esta calle, publicarlos en X.</p>}
+    </div>
+  );
 }
 
 interface SensorPopupProps {
