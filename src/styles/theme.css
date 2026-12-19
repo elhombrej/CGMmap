@@ -848,7 +848,6 @@ button.source-line:hover { border-color: var(--adg-fg); }
 @keyframes controller-web-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .controller-web-spinner { animation: none; } }
 /* App mark beside "Mapa CGM" in the top bar: the same map icon as the browser tab (public/favicon.svg). */
-.top-bar-mark { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 7px; background: #1f1f1f; color: #38adc2; }
 
 /* UTE outage zones (src/ute/useUteOutages.ts): colour key in the sidebar, and a slow pulse on red zones. */
 .ute-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 12px; color: var(--adg-muted-fg); }
