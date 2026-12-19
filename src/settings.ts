@@ -44,6 +44,8 @@ export interface UserSettings {
   watchControllers: boolean;
   // "UTE": urban zones coloured by UTE's outage level (src/ute/useUteOutages.ts).
   showUte: boolean;
+  // "Líneas de transporte" layer: the IMM's bus routes drawn over the map (WMS from the intranet GeoServer).
+  showTransportLines: boolean;
   // "Mantener zonas rojas" (on by default): with the UTE switch off, the red zones (10 % or more without power)
   // still show and are still announced.
   keepUteRedZones: boolean;
@@ -98,6 +100,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showTrafficLights: true,
   watchControllers: false,
   showUte: false,
+  showTransportLines: false,
   keepUteRedZones: true,
   keepDownSensors: true,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,

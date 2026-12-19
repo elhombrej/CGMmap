@@ -74,6 +74,8 @@ interface MapViewProps {
   // `showUte`; otherwise only the red ones (the "Mantener zonas rojas" option).
   uteZones: UteZone[];
   showUte: boolean;
+  // "Líneas de transporte": the IMM's bus routes as a WMS image layer under every line and pin.
+  showTransportLines: boolean;
   // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
   trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
@@ -92,6 +94,11 @@ interface MapViewProps {
   onViewChange: (view: [number, number, number]) => void;
   onMapReady: (map: L.Map | null) => void;
 }
+
+// The Intendencia's GeoServer (same service its public "Mapa de Montevideo" viewer uses) and its bus-route layer.
+const TRANSPORT_WMS_URL: string = "https://intranet.imm.gub.uy/app/geoserver/ows";
+const TRANSPORT_WMS_LAYER: string = "mapstore-tematicas:vyt_v_uptu_lsv";
+const TRANSPORT_PANE_NAME: string = "transportPane";
 
 const MONTEVIDEO_CENTER: [number, number, number] = [-34.88, -56.16, 12];
 
@@ -306,6 +313,30 @@ export function MapView(props: MapViewProps): ReactElement {
       uteGroup.addLayer(polygon);
     });
   }, [props.uteZones, props.showUte]);
+
+  // "Líneas de transporte": the Intendencia's GeoServer draws the bus routes as transparent images. It lives in its
+  // own pane, above the base map and below every overlay, and ignores the mouse so pins and lines stay clickable.
+  // intranet.imm.gub.uy only resolves inside the IMM network, so outside it the tiles simply do not load.
+  useEffect(() => {
+    if (!map || !props.showTransportLines) return;
+    if (!map.getPane(TRANSPORT_PANE_NAME)) {
+      const transportPane: HTMLElement = map.createPane(TRANSPORT_PANE_NAME);
+      transportPane.style.zIndex = "250";
+      transportPane.style.pointerEvents = "none";
+    }
+    const transportLayer: L.TileLayer.WMS = L.tileLayer.wms(TRANSPORT_WMS_URL, {
+      layers: TRANSPORT_WMS_LAYER,
+      format: "image/png",
+      transparent: true,
+      version: "1.3.0",
+      pane: TRANSPORT_PANE_NAME,
+      attribution: "© Intendencia de Montevideo",
+    });
+    transportLayer.addTo(map);
+    return () => {
+      transportLayer.remove();
+    };
+  }, [map, props.showTransportLines]);
 
   // Acyclica sensors (createSensorMarker in mapLayers.ts): green diamonds while working, red blinking diamonds
   // when down (drawn even with the switch off while "Mantener sensores en rojo" is on), grey for the ones known to be out of service for good.

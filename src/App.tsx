@@ -1041,6 +1041,7 @@ export function App(): ReactElement {
         showAllControllers={settings.watchControllers}
         uteZones={coveredUteZones}
         showUte={settings.showUte}
+        showTransportLines={settings.showTransportLines}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}

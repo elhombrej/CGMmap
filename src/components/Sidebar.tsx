@@ -122,6 +122,7 @@ const FESTIVE_ROW_DECORATION: Record<string, { iconName: string; color: string }
   buses: { iconName: "candy-cane", color: "#d9707a" },
   viaPublica: { iconName: "gift", color: "#8f7cc4" },
   sensors: { iconName: "snowflake", color: "#5aa3c7" },
+  transportLines: { iconName: "candy-cane", color: "#d9707a" },
   ute: { iconName: "bell-ring", color: "#e0b24f" },
   controllers: { iconName: "ornament", color: "#d9707a" },
 };
@@ -272,6 +273,18 @@ export function Sidebar(props: SidebarProps): ReactElement {
           >
             <ToggleRow label="Mantener sensores en rojo" isChecked={settings.keepDownSensors} onChange={(isChecked) => updateSettings({ keepDownSensors: isChecked })} />
             <p className="small muted switch-note">Con el switch de Acyclica apagado, siguen mostrándose los sensores caídos (en rojo). Avisa cuando un sensor se cae o vuelve, con el switch prendido o con esta opción.</p>
+          </SwitchWithOptions>
+          <SwitchWithOptions
+            switchKey="transportLines"
+            label="Líneas de transporte"
+            isChecked={settings.showTransportLines}
+            onChange={(isChecked) => updateSettings({ showTransportLines: isChecked })}
+            {...sectionProps}
+          >
+            <p className="small muted switch-note">
+              Principales líneas de transporte (recorridos de ómnibus de la Intendencia). Si ocurren incidentes sobre estas calles, hay que publicarlos en X.
+            </p>
+            <p className="small muted switch-note">La capa viene del servidor de la Intendencia: solo carga desde la red de la IM.</p>
           </SwitchWithOptions>
           <SwitchWithOptions
             switchKey="ute"
