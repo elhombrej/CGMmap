@@ -458,6 +458,8 @@ button, input, select { font: inherit; color: inherit; }
 .popup { padding: 16px 18px 14px; }
 .popup-head { display: flex; align-items: center; gap: 12px; padding-right: 18px; }
 .popup-title { font-size: 15px; font-weight: 500; line-height: 1.25; }
+.popup-copy-name { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 6px; padding: 3px; border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: 0.55; cursor: pointer; }
+.popup-copy-name:hover, .popup-copy-name:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.08); }
 .popup-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .popup-table td { padding: 3px 0; vertical-align: top; border-top: 1px solid var(--adg-border); }
 .popup-table td:first-child { color: var(--adg-muted-fg); width: 40%; padding-right: 10px; font-size: 12px; }

@@ -173,10 +173,13 @@ interface PopupHeaderProps {
   ringState?: PinRingState;
   // Extra class on the badge, e.g. "is-sensor" to draw it as a diamond like the sensor pin.
   badgeClass?: string;
+  // The name the small copy button next to the title copies. Without it (and without `onCopied`) there is no button.
+  copyText?: string;
+  onCopied?: (message: string, isOk: boolean) => void;
 }
 
-// Round badge plus eyebrow and title, shared by every popup variant.
-function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "" }: PopupHeaderProps): ReactElement {
+// Round badge plus eyebrow and title, shared by every popup variant. With `copyText` a small copy button sits next to the title.
+function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "", copyText, onCopied }: PopupHeaderProps): ReactElement {
   const ringClass: string =
     ringState === "confirmed" ? "is-confirmed" : ringState === "not_found" ? "is-not-found" : ringState === "viewed" ? "is-viewed" : "";
   return (
@@ -186,7 +189,23 @@ function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeC
       </span>
       <div>
         <div className="eyebrow">{eyebrow}</div>
-        <div className="popup-title">{title}</div>
+        <div className="popup-title">
+          {title}
+          {copyText && onCopied && (
+            <button
+              type="button"
+              className="popup-copy-name"
+              title={`Copiar nombre: ${copyText}`}
+              aria-label="Copiar nombre"
+              onClick={async () => {
+                const isCopied: boolean = await copyPlainText(copyText);
+                onCopied(isCopied ? `Copiado: ${copyText}` : "No se pudo copiar", isCopied);
+              }}
+            >
+              <Icon name="copy" size={13} />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -358,8 +377,8 @@ interface AlertPopupProps {
   onRemoveWazeFaults?: (identifiers: string[]) => void;
 }
 
-// "Posible evento previsto": a permitted work, closure or parking reservation right where the vehicle stopped
-// or the congestion is. Never shown for accidents (App.tsx skips them).
+// "Posible evento previsto": a permitted work, closure or parking reservation right where a vehicle stopped
+// or a street or lane is closed. Only those two kinds of report get it (App.tsx skips every other one).
 function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; onOpenWork?: (work: ViaPublicaWork) => void }): ReactElement {
   const { work, distanceMeters } = nearbyWork;
   return (
@@ -462,7 +481,7 @@ export function WorkPopup({ work, onNotify, hasPoliceNearby = false }: { work: V
   if (!work) return null;
   return (
     <div className="popup">
-      <PopupHeader iconName="construction" color={work.color} title={work.streets} eyebrow={`Vía pública · ${work.kindLabel}`} />
+      <PopupHeader iconName="construction" color={work.color} title={work.streets} eyebrow={`Vía pública · ${work.kindLabel}`} copyText={work.streets} onCopied={onNotify} />
       <DetailTable
         rows={[
           ["Estado", work.stateLabel],
@@ -497,13 +516,10 @@ interface LinePopupProps {
   line: WazeLineFeature | undefined;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
-  // A "vía pública" work within 80 m of the congestion, worked out in App.tsx (only for "jams" lines).
-  nearbyWork?: NearbyWork | null;
-  onOpenWork?: (work: ViaPublicaWork) => void;
   hasPoliceNearby?: boolean;
 }
 
-export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpenWork, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
+export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
   const streetLookup: StreetLocationState = useStreetLocation(middlePoint, line?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -513,7 +529,6 @@ export function LinePopup({ line, operatorFirstName, onNotify, nearbyWork, onOpe
     <div className="popup">
       <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={line.street || line.name} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
       <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsRow(streetLookup)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
-      {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
       {line.layer === "jams" && (
         <>
           <ReportChoicesFields choices={choices} onChange={changeChoices} />
@@ -550,7 +565,7 @@ export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | unde
   const copiedText: string = link || camera.name;
   return (
     <div className="popup">
-      <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} />
+      <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} copyText={camera.name} onCopied={onCopied} />
       <DetailTable rows={camera.extraFields} />
       {/* The description is sanitised in parseKml.ts before it gets here. */}
       {camera.descriptionHtml && <div className="popup-html" dangerouslySetInnerHTML={{ __html: camera.descriptionHtml }} />}
@@ -593,7 +608,7 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
   const lastReportText: string = sensor.lastReport ? `${formatDateAndTime(sensor.lastReport)} · ${formatTimeAgo(sensor.lastReport, now)}` : "Nunca";
   return (
     <div className="popup">
-      <PopupHeader iconName={state === "down" ? "wifi-off" : "radio"} color={SENSOR_COLORS[state]} title={sensor.name} eyebrow="Sensor Acyclica" badgeClass="is-sensor" />
+      <PopupHeader iconName={state === "down" ? "wifi-off" : "radio"} color={SENSOR_COLORS[state]} title={sensor.name} eyebrow="Sensor Acyclica" badgeClass="is-sensor" copyText={sensor.name} onCopied={onCopied} />
       <div className={`sensor-state is-${state}`}>{stateLabel}</div>
       <DetailTable
         rows={[
@@ -628,7 +643,7 @@ export function OmniaCameraPopup({ camera, onCopied }: OmniaCameraPopupProps): R
   if (!camera) return null;
   return (
     <div className="popup">
-      <PopupHeader iconName="video-off" color={OMNIA_CAMERA_DOWN_COLOR} title={camera.description || camera.name} eyebrow={`${camera.name} · Omnia`} />
+      <PopupHeader iconName="video-off" color={OMNIA_CAMERA_DOWN_COLOR} title={camera.description || camera.name} eyebrow={`${camera.name} · Omnia`} copyText={camera.description || camera.name} onCopied={onCopied} />
       <div className="controller-state" style={{ ["--pin-color" as string]: OMNIA_CAMERA_DOWN_COLOR }}>{camera.isDown ? "Caída" : "Sin falla"}</div>
       <DetailTable
         rows={[
@@ -674,7 +689,7 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
   const sinceText: string = controller.alarmSince ? `${formatDateAndTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}` : controller.isAlarm ? "Antes de activar el monitoreo" : "—";
   return (
     <div className="popup">
-      <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" />
+      <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" copyText={name} onCopied={onCopied} />
       <div className="controller-state" style={{ ["--pin-color" as string]: color }}>{controller.status}</div>
       <DetailTable
         rows={[
@@ -920,7 +935,7 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
   const typedTexts: string[] = [...new Set(group.reports.map((report: TrafficLightReport) => report.locationText))];
   return (
     <div className="popup">
-      <PopupHeader iconName="traffic-light" color={TRAFFIC_LIGHT_COLORS[group.statusKind]} title={group.place.label || newest.locationText} eyebrow={`Semáforo · ${TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind]}`} />
+      <PopupHeader iconName="traffic-light" color={TRAFFIC_LIGHT_COLORS[group.statusKind]} title={group.place.label || newest.locationText} eyebrow={`Semáforo · ${TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind]}`} copyText={group.place.label || newest.locationText} onCopied={onNotify} />
       {group.place.confidence === "doubtful" && (
         <div className="place-warning">
           <Icon name="triangle-alert" size={14} />

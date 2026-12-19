@@ -38,11 +38,11 @@ import { ConnectorStoreDialog } from "./components/ConnectorStoreDialog";
 import { Icon } from "./icons";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
-import { isAlertKindShown, isLineKindShown } from "./waze/wazeKinds";
+import { isAlertKindShown, isLineKindShown, wazeAlertKind } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
-import { useUteOutages, type UteZoneChange } from "./ute/useUteOutages";
+import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import { useOmniaCameras, type OmniaCamera, type OmniaCameraChange } from "./omniaCameras/useOmniaCameras";
 import { OMNIA_CAMERA_DOWN_COLOR } from "./map/mapLayers";
 import type { SearchServiceItem } from "./components/GlobalSearch";
@@ -232,8 +232,12 @@ export function App(): ReactElement {
   // UTE zone that turned red (10 % or more of its customers without power) or stopped being red: a toast per zone
   // (clicking it frames the zone), the sound and a browser notice. A red toast stays until "Descartar" or until
   // the zone is no longer red. Only while the "UTE" switch or its "Mantener zonas rojas" option is on.
-  const handleUteChanges = useCallback((changes: UteZoneChange[]): void => {
+  const handleUteChanges = useCallback((allChanges: UteZoneChange[]): void => {
     const currentSettings = settingsReference.current;
+    // Zones outside the Waze area ("Zona de Waze" in the sidebar) are ignored, like the Waze events there.
+    const areaFilter: WazeAreaFilter | null = areaFilterReference.current;
+    const changes: UteZoneChange[] = areaFilter ? allChanges.filter((change: UteZoneChange) => areaFilter.isPointCovered(change.zone.center)) : allChanges;
+    if (!changes.length) return;
     const describe = ({ zone, hasTurnedRed }: UteZoneChange): string =>
       hasTurnedRed ? `Corte de luz UTE · ${zone.name} · ${zone.affectedPercent.toFixed(0)} % sin luz` : `UTE · ${zone.name} ya no está en rojo`;
     changes.forEach((change: UteZoneChange) => {
@@ -444,6 +448,10 @@ export function App(): ReactElement {
     [settings.wazeArea, settings.hideWazeRoutes, cameras],
   );
   areaFilterReference.current = areaFilter;
+
+  // The UTE zones inside that same area: the ones outside are neither drawn nor counted as red.
+  const coveredUteZones: UteZone[] = useMemo(() => uteStatus.zones.filter((zone: UteZone) => areaFilter.isPointCovered(zone.center)), [uteStatus.zones, areaFilter]);
+  const coveredUteRedCount: number = useMemo(() => coveredUteZones.filter((zone: UteZone) => zone.level === 5).length, [coveredUteZones]);
 
   // Which events are past the age limit right now, as text. The clock ticks twice a minute, but the answer
   // rarely changes; the two memos below depend on this text instead of on `now`, so they keep the same objects
@@ -707,20 +715,17 @@ export function App(): ReactElement {
   // The first name goes into "Recibe" and "Registra" when an event is copied for the incident sheet.
   const operatorFirstName: string = settings.firstName || settings.userName.split(" ")[0] || "";
 
-  // A "vía pública" work within 80 m of a stopped vehicle, a Waze alert or a congestion line ("demora"): the
-  // vehicle or the slowdown may belong to it. Accidents are skipped: a crash is never a planned event.
-  // A congestion line is checked along its whole length, not only at its middle point.
+  // A "vía pública" work within 80 m of a stopped vehicle or a closed street / lane: the vehicle or the closure
+  // may belong to it. Accidents, congestions and every other kind of report are skipped: a crash is never a
+  // planned event, and a slowdown or a pothole is not explained by a permit.
   const selectedPointsForWork: LatitudeLongitude[] = useMemo(() => {
-    if (!selection) return [];
-    if (selection.kind === "line") {
-      const line: WazeLineFeature | undefined = linesByIdentifier.get(selection.identifier);
-      return line && line.layer === "jams" ? line.coordinates : [];
-    }
-    if (selection.kind !== "alert" && selection.kind !== "event") return [];
-    const isAccident: boolean =
-      alertsByIdentifier.get(selection.identifier)?.alertType === "ACCIDENT" ||
-      eventsByIdentifier.get(selection.identifier)?.kind === "accident";
-    return !isAccident && selectionCoordinates ? [selectionCoordinates] : [];
+    if (!selection || !selectionCoordinates) return [];
+    if (selection.kind === "event") return eventsByIdentifier.get(selection.identifier)?.kind === "stopped" ? [selectionCoordinates] : [];
+    if (selection.kind !== "alert") return [];
+    const alert: WazeAlertFeature | undefined = alertsByIdentifier.get(selection.identifier);
+    if (!alert) return [];
+    const isStoppedVehicle: boolean = alert.priorityKind === "stopped" || /CAR_STOPPED$/.test(alert.alertSubtype);
+    return isStoppedVehicle || wazeAlertKind(alert) === "closure" ? [selectionCoordinates] : [];
   }, [selection, linesByIdentifier, alertsByIdentifier, eventsByIdentifier, selectionCoordinates]);
   // "Publicar en X" adds "Personal policial en el lugar" when Waze has police next to the selected item. The whole
   // feed is checked, before the area filter, so police reports count even where they are not drawn.
@@ -804,7 +809,7 @@ export function App(): ReactElement {
         />
       );
     }
-    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} nearbyWork={selectedNearbyWork} onOpenWork={openWork} hasPoliceNearby={hasPoliceNearSelection} />;
+    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
@@ -1058,7 +1063,7 @@ export function App(): ReactElement {
         showAllControllers={settings.watchControllers}
         omniaCameras={omniaCameraStatus.cameras}
         showOmniaCameras={settings.showOmniaCameras}
-        uteZones={uteStatus.zones}
+        uteZones={coveredUteZones}
         showUte={settings.showUte}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
@@ -1099,7 +1104,7 @@ export function App(): ReactElement {
         wazeStatus={wazeStatus}
         sensorStatus={sensorLoadStatus}
         sensorDownCount={sensorStatus.downCount}
-        uteRedCount={uteStatus.redCount}
+        uteRedCount={coveredUteRedCount}
         uteUpdatedAtText={uteStatus.updatedAtText}
         uteError={uteStatus.errorMessage}
         controllerStatus={controllerLoadStatus}
