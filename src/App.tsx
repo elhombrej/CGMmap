@@ -40,7 +40,7 @@ import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
 import { ConnectorStoreDialog } from "./components/ConnectorStoreDialog";
 import { Icon } from "./icons";
-import { copyPlainText, describeEvent, firstNameOf, formatClockTime } from "./format";
+import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown, wazeAlertKind } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
@@ -62,6 +62,8 @@ import type { WazeSnapshot } from "../shared/types";
 interface Toast {
   toastIdentifier: number;
   text: string;
+  // Second line, like the meta line of a drawer row ("Reportado 05:06 p. m. · ahora"). No tags.
+  detail?: string;
   iconName: string;
   color: string;
   eventIdentifier: string | null;
@@ -227,7 +229,7 @@ export function App(): ReactElement {
     if (!watchedEvents.length) return;
     if (watchedEvents.length <= 3) {
       watchedEvents.forEach((trackedEvent: TrackedEvent) =>
-        showToast({ text: describeEvent(trackedEvent), iconName: trackedEvent.iconName, color: trackedEvent.color, eventIdentifier: trackedEvent.identifier }, 9000),
+        showToast({ text: describeEvent(trackedEvent), detail: `Reportado ${formatClockTime(trackedEvent.publishedAt || trackedEvent.firstSeenAt)} · ${formatTimeAgo(trackedEvent.publishedAt || trackedEvent.firstSeenAt)}${trackedEvent.city ? ` · ${trackedEvent.city}` : ""}`, iconName: trackedEvent.iconName, color: trackedEvent.color, eventIdentifier: trackedEvent.identifier }, 9000),
       );
     } else {
       showToast({ text: `${watchedEvents.length} eventos nuevos`, iconName: "bell", color: "#287c8a", eventIdentifier: null }, 9000);
@@ -249,7 +251,7 @@ export function App(): ReactElement {
     if (!currentSettings.showSensors && !currentSettings.keepDownSensors) return;
     changes.slice(0, 4).forEach(({ sensor, hasGoneDown }: SensorChange) => {
       showToast(
-        { text: `${hasGoneDown ? "Sensor caído" : "Sensor de nuevo en línea"} · ${sensor.name}`, iconName: hasGoneDown ? "wifi-off" : "radio", color: hasGoneDown ? "#db2424" : "#16a34a", eventIdentifier: null, coordinates: sensor.coordinates },
+        { text: `${hasGoneDown ? "Sensor caído" : "Sensor de nuevo en línea"} · ${sensor.name}`, detail: `Acyclica · ${formatClockTime(Date.now())}`, iconName: hasGoneDown ? "wifi-off" : "radio", color: hasGoneDown ? "#db2424" : "#16a34a", eventIdentifier: null, coordinates: sensor.coordinates },
         hasGoneDown ? 15000 : 9000,
       );
     });
@@ -373,6 +375,7 @@ export function App(): ReactElement {
       showToast(
         {
           text: `Semáforo · ${report.reason || "reporte"} · ${where}${report.place?.coordinates ? "" : report.place ? " (sin ubicar)" : " (buscando ubicación)"}`,
+          detail: `Reportado ${formatClockTime(report.reportedAt)} · ${formatTimeAgo(report.reportedAt)}`,
           iconName: "traffic-light",
           color: TRAFFIC_LIGHT_COLORS[report.statusKind],
           eventIdentifier: null,
@@ -1226,19 +1229,22 @@ export function App(): ReactElement {
               <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
                 <Icon name={toast.iconName} size={15} strokeWidth={2} />
               </span>
-              {toast.text}
+              <div className="grow">
+                <div className="event-title">{toast.text}</div>
+                {toast.detail && <div className="event-meta">{toast.detail}</div>}
+              </div>
             </>
           );
           // Opening the drawer slides these out to the right (they are listed in the drawer); confirmations stay.
           const tuckClass: string = isAlertsDrawerOpen && !toast.isFeedback ? "is-tucked" : "";
           // A persistent toast is two buttons side by side: the message (frames the place) and "Descartar".
           return toast.isPersistent ? (
-            <div key={toast.toastIdentifier} className={`toast is-persistent ${tuckClass}`} role="alert">
+            <div key={toast.toastIdentifier} className={`toast is-persistent ${tuckClass}`} style={{ ["--toast-color" as string]: toast.color }} role="alert">
               <button className="toast-body" onClick={openToast}>{content}</button>
               <button className="toast-dismiss" onClick={removeToast} title="Descartar este aviso">Descartar</button>
             </div>
           ) : (
-            <button key={toast.toastIdentifier} className={`toast ${tuckClass}`} onClick={openToast}>
+            <button key={toast.toastIdentifier} className={`toast ${tuckClass}`} style={{ ["--toast-color" as string]: toast.color }} onClick={openToast}>
               {content}
             </button>
           );

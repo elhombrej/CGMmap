@@ -566,22 +566,24 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px;
   box-sizing: border-box; width: max-content; min-width: 300px; max-width: min(400px, calc(100vw - 32px)); max-height: 140px; overflow: hidden;
-  background: var(--adg-fg); color: var(--adg-bg); box-shadow: var(--adg-shadow-float); border: 0; cursor: pointer; text-align: left;
+  background: var(--adg-bg); color: var(--adg-fg); box-shadow: var(--adg-shadow-float), inset 0 0 0 1px var(--adg-border); border: 0; border-left: 4px solid var(--toast-color, var(--adg-teal)); cursor: pointer; text-align: left;
   animation: toast-in .5s var(--adg-ease);
 }
 .toast.is-tucked { animation: toast-tuck .4s var(--adg-ease) forwards; pointer-events: none; }
-.toast .event-badge { width: 30px; height: 30px; }
+.toast .event-badge { width: 34px; height: 34px; }
+.toast .grow { flex: 1; min-width: 0; }
+.toast .event-meta { margin-top: 2px; }
 /* The "Nueva versión" toast stays until clicked, with an outlined action so it reads as a button. */
 .update-toast { box-shadow: var(--adg-shadow-float), inset 0 -3px 0 var(--adg-teal); }
 .update-toast-action { margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
 /* Persistent toasts (Omnia controllers out of "On"): a red edge and a "Descartar" button that is the only way to close them. */
-.toast.is-persistent { padding: 0; gap: 0; cursor: default; box-shadow: var(--adg-shadow-float), inset 4px 0 0 #db2424; }
+.toast.is-persistent { padding: 0; gap: 0; cursor: default; }
 .toast-body { flex: 1; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .toast-dismiss {
-  align-self: stretch; padding: 0 14px; border: 0; border-left: 1px solid rgba(255, 255, 255, .2); background: transparent; color: inherit; cursor: pointer;
+  align-self: stretch; padding: 0 14px; border: 0; border-left: 1px solid var(--adg-border); background: transparent; color: inherit; cursor: pointer;
   font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
 }
-.toast-dismiss:hover { background: rgba(255, 255, 255, .12); }
+.toast-dismiss:hover { background: var(--adg-muted); }
 @keyframes toast-in { from { opacity: 0; transform: translateX(40px); } }
 @keyframes toast-tuck { to { opacity: 0; transform: translateX(120%); max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: -8px; visibility: hidden; } }
 

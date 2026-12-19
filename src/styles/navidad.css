@@ -79,8 +79,6 @@
 :root[data-festive="on"] .button.solid:hover { background: var(--adg-teal); border-color: var(--adg-teal); color: #3a1119; }
 :root[data-festive="on"] .switch input:checked + span::after { background: #ffffff; }
 :root[data-festive="on"][data-theme="dark"] .switch input:checked + span::after { background: #2a2633; }
-:root[data-festive="on"] .toast { background: var(--festive-pine); color: #ffffff; }
-:root[data-festive="on"][data-theme="dark"] .toast { background: #3d5a4d; color: #f1ecf2; }
 :root[data-festive="on"] .launch-tile:hover { border-color: var(--adg-teal); }
 :root[data-festive="on"] .event-row:nth-child(3n+2):hover { background: var(--festive-mint); }
 :root[data-festive="on"] .event-row:nth-child(3n):hover { background: var(--festive-lavender); }
@@ -112,9 +110,6 @@
 /* Switches pop when they are turned on. */
 :root[data-festive="on"] .switch input:checked + span { animation: festive-pop .45s var(--adg-ease); }
 @keyframes festive-pop { 0% { transform: scale(.88); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
-/* New toasts bounce in a little. */
-:root[data-festive="on"] .toast { animation: toast-in .5s var(--adg-ease), festive-wiggle .8s .4s ease-in-out; }
-@keyframes festive-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -1.2deg; } 75% { rotate: 1.2deg; } }
 
 /* Particles drawn by src/festive/festiveEffects.ts: confetti and snow on switch-on, tiny sparkles on clicks. */
 .festive-layer { position: fixed; inset: 0; z-index: 3100; pointer-events: none; overflow: hidden; }
@@ -126,7 +121,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-festive="on"] body::before { animation: none; }
-  :root[data-festive="on"] .switch input:checked + span,
-  :root[data-festive="on"] .toast { animation: none; }
+  :root[data-festive="on"] .switch input:checked + span { animation: none; }
   .festive-layer { display: none; }
 }
