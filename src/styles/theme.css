@@ -815,6 +815,14 @@ button.source-line:hover { border-color: var(--adg-fg); }
 .portal-link:hover { background: var(--adg-muted); }
 .portal-link .icon:last-child, .portal-link svg:last-child { color: var(--adg-muted-fg); }
 .portal-link .grow { flex: 1; min-width: 0; }
+/* "Modo trabajo" / "Modo navidad" switch under the portal link. */
+.mode-switch { display: flex; gap: 0; margin: 12px 20px; border: 1px solid var(--adg-border); }
+.mode-switch-option { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 6px; border: 0; background: transparent; cursor: pointer; font-size: 12px; font-weight: 500; white-space: nowrap; transition: background .3s var(--adg-ease), color .3s var(--adg-ease); }
+.mode-switch-option + .mode-switch-option { border-left: 1px solid var(--adg-border); }
+.mode-switch-option:hover { background: var(--adg-muted); }
+.mode-switch-option.is-selected { background: var(--adg-fg); color: var(--adg-bg); }
+/* Festive icon variants are hidden unless Modo navidad is on (src/icons.tsx draws both). */
+.icon-festive { display: none; }
 
 /* Bubble for important pins on top of each other (src/map/overlapFan.ts): a dark disc with the count, ringed
    by the pins' colours. While open (fanned) it fades back; the hidden pins wait behind it. */

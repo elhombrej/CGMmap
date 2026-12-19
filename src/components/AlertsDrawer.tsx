@@ -422,7 +422,7 @@ function ControllerRow({ controller, sources, isLastOpened, now, onOpen }: Contr
       <div className="grow">
         <div className="event-title">{controller.intersection}</div>
         <div className="event-meta">
-          Controlador {controller.shortNumber}
+          Controlador {controller.codeNumber}
           {controller.alarmSince
             ? ` · desde ${formatClockTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}`
             : controller.lastReportedAt

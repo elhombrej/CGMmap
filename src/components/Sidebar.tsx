@@ -192,6 +192,15 @@ export function Sidebar(props: SidebarProps): ReactElement {
           <span className="grow">Portal de Trabajo</span>
           <Icon name="external-link" size={16} />
         </a>
+        {/* Look of the whole app: the normal "Modo trabajo" or the temporary festive "Modo navidad" (src/styles/navidad.css). */}
+        <div className="mode-switch" role="radiogroup" aria-label="Modo de la aplicación">
+          <button type="button" role="radio" aria-checked={!settings.isFestiveMode} className={`mode-switch-option ${settings.isFestiveMode ? "" : "is-selected"}`} onClick={() => updateSettings({ isFestiveMode: false })}>
+            <Icon name="users" size={15} /> Modo trabajo
+          </button>
+          <button type="button" role="radio" aria-checked={settings.isFestiveMode} className={`mode-switch-option ${settings.isFestiveMode ? "is-selected" : ""}`} onClick={() => updateSettings({ isFestiveMode: true })}>
+            <Icon name="tree" size={15} /> Modo navidad
+          </button>
+        </div>
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
           <SwitchWithOptions switchKey="cameras" label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps} />
           <SwitchWithOptions switchKey="waze" label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} {...sectionProps}>
@@ -325,7 +334,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
 
         <FoldingSection sectionKey="view" title="Vista" {...sectionProps}>
           <ToggleRow label="Modo oscuro" isChecked={settings.isDarkMode} onChange={(isChecked) => updateSettings({ isDarkMode: isChecked })} />
-          <ToggleRow label="Modo navidad 🎄" isChecked={settings.isFestiveMode} onChange={(isChecked) => updateSettings({ isFestiveMode: isChecked })} />
           <ToggleRow label="Detalle en ventana flotante" isChecked={settings.detailStyle === "popup"} onChange={(isChecked) => updateSettings({ detailStyle: isChecked ? "popup" : "drawer" })} />
           <label className="field-label" htmlFor="base-map-select" style={{ marginTop: 12 }}>Mapa base</label>
           <select id="base-map-select" className="select-input" value={BASE_MAPS[settings.baseMapName] ? settings.baseMapName : DEFAULT_BASE_MAP} onChange={(changeEvent) => updateSettings({ baseMapName: changeEvent.target.value })}>

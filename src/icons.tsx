@@ -35,9 +35,40 @@ Object.assign(ICON_PATHS, {"video-off": "<path d=\"M10.66 6H14a2 2 0 0 1 2 2v2.5
 // The app's own mark (tab icon public/favicon.svg, top bar, "Abrir web" window).
 Object.assign(ICON_PATHS, {"map": "<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z\" /> <path d=\"M15 5.764v15\" /> <path d=\"M9 3.236v15\" />"});
 
+// Festive look-alikes for "Modo navidad" (src/styles/navidad.css). Each normal icon with a festive variant is drawn
+// twice and CSS shows only one of them, so switching the mode needs no re-render and no marker rebuild.
+const FESTIVE_ICON_PATHS: Record<string, string> = {
+  "tree": "<path d=\"M12 2 7 9h3l-4 6h4l-3 5h12l-3-5h4l-4-6h3z\" /> <path d=\"M12 20v2\" />",
+  "gift": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"4\" rx=\"1\" /> <path d=\"M12 8v13\" /> <path d=\"M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7\" /> <path d=\"M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5\" />",
+  "santa-hat": "<path d=\"M4 19c2-1 3-8 8-14 2 3 5 9 8 14z\" /> <circle cx=\"12\" cy=\"4.5\" r=\"1.8\" /> <path d=\"M3 20h18\" />",
+  "snowflake": "<path d=\"M12 2v20\" /> <path d=\"M3.3 7l17.4 10\" /> <path d=\"M3.3 17 20.7 7\" /> <path d=\"m9 4 3 2 3-2\" /> <path d=\"m9 20 3-2 3 2\" />",
+  "star": "<path d=\"m12 2 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17l-6.1 3.6 1.4-6.8L2.2 9.1l6.9-.8z\" />",
+  "candy-cane": "<path d=\"M9 21V8a4 4 0 0 1 8 0v1\" /> <path d=\"m9 17 4-1.5\" /> <path d=\"m9 13 4-1.5\" /> <path d=\"m9 9 3-1\" />",
+  "bell-ring": "<path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\" /> <path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\" /> <path d=\"M2 8c0-2.2.7-4.3 2-6\" /> <path d=\"M22 8a10 10 0 0 0-2-6\" />",
+};
+// Which festive icon stands in for which normal one. Colours keep their meaning (red = problem, green = fine).
+const FESTIVE_ICON_FOR: Record<string, string> = {
+  "traffic-light": "tree",
+  "triangle-alert": "santa-hat",
+  "siren": "santa-hat",
+  "car-front": "gift",
+  "radio": "snowflake",
+  "wifi-off": "snowflake",
+  "zap": "star",
+  "construction": "candy-cane",
+  "bell": "bell-ring",
+};
+
+function svgElement(innerMarkup: string, size: number, strokeWidth: number, className: string): string {
+  return `<svg class="${className}" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${innerMarkup}</svg>`;
+}
+
 // Builds the SVG markup for one icon. Unknown names fall back to a question-mark circle.
 export function iconSvgMarkup(iconName: string, size: number = 18, strokeWidth: number = 1.75): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[iconName] || ICON_PATHS["circle-help"]}</svg>`;
+  const normalIcon: string = svgElement(ICON_PATHS[iconName] || FESTIVE_ICON_PATHS[iconName] || ICON_PATHS["circle-help"], size, strokeWidth, "icon-normal");
+  const festiveName: string | undefined = FESTIVE_ICON_FOR[iconName];
+  if (!festiveName) return normalIcon;
+  return normalIcon + svgElement(FESTIVE_ICON_PATHS[festiveName], size, strokeWidth, "icon-festive");
 }
 
 interface IconProps {
