@@ -116,7 +116,7 @@ function playBeep(): void {
 }
 
 // The drawers that open on the right. Only one is open at a time, so they never cover each other.
-type RightPanel = "alerts" | "travelTimes" | "viaPublica";
+type RightPanel = "alerts" | "travelTimes";
 
 const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
 
@@ -126,7 +126,8 @@ export function App(): ReactElement {
   const [rightPanel, setRightPanel] = useState<RightPanel | null>(null);
   const isAlertsDrawerOpen: boolean = rightPanel === "alerts";
   const isTravelTimesOpen: boolean = rightPanel === "travelTimes";
-  const isViaPublicaOpen: boolean = rightPanel === "viaPublica";
+  // "Vía pública" is its own drawer, independent of the right panel (like Omnia): it opens beside whatever is open.
+  const [isViaPublicaOpen, setIsViaPublicaOpen] = useState<boolean>(false);
   // Opens a drawer, or closes it when it is already the open one.
   const toggleRightPanel = useCallback((panel: RightPanel): void => {
     setRightPanel((previous: RightPanel | null) => (previous === panel ? null : panel));
@@ -760,8 +761,8 @@ export function App(): ReactElement {
   const openWork = useCallback((work: ViaPublicaWork): void => {
     setSelection({ kind: "work", identifier: work.identifier });
     setFocusRequest({ coordinates: work.center, requestNumber: Date.now(), shouldKeepZoom: false, bounds: work.lines.flat() });
-    if (isNarrowScreen()) closeRightPanel("viaPublica");
-  }, [closeRightPanel]);
+    if (isNarrowScreen()) setIsViaPublicaOpen(false);
+  }, []);
 
   // The first name goes into "Recibe" and "Registra" when an event is copied for the incident sheet.
   const operatorFirstName: string = settings.firstName || settings.userName.split(" ")[0] || "";
@@ -983,9 +984,8 @@ export function App(): ReactElement {
   // options; turning it off hides the layer and closes the drawer if it was open.
   const setViaPublicaLayer = useCallback((isChecked: boolean): void => {
     updateSettings({ showViaPublica: isChecked });
-    if (isChecked) setRightPanel("viaPublica");
-    else closeRightPanel("viaPublica");
-  }, [updateSettings, closeRightPanel]);
+    setIsViaPublicaOpen(isChecked);
+  }, [updateSettings]);
 
   // The extension can only change with a page reload, so this is read once.
   const [isConnectorOutdated] = useState<boolean>(() => connectorState() === "outdated");
@@ -1072,7 +1072,7 @@ export function App(): ReactElement {
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
   const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   const isDetailOpen: boolean = isDetailDrawerStyle && Boolean(selection && selectionCoordinates);
-  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", isTravelTimesOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", hasConnector && isViaPublicaOpen ? "has-via" : "", isTravelTimesOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
 
   return (
     <div className={shellClasses}>
@@ -1224,7 +1224,7 @@ export function App(): ReactElement {
         updateSettings={updateSettings}
         data={viaPublica}
         onOpenWork={openWork}
-        onClose={() => closeRightPanel("viaPublica")}
+        onClose={() => setIsViaPublicaOpen(false)}
       />
 
       <div className="toast-stack" aria-live="polite">

@@ -82,7 +82,7 @@ export function ViaPublicaDrawer({ isOpen, settings, updateSettings, data, onOpe
           : settings.viaPublicaStates.length ? "" : "Elegí al menos un estado";
 
   return (
-    <aside className={`side-panel right ${isOpen ? "" : "is-hidden"}`} aria-label="Actividad en vía pública" aria-hidden={!isOpen}>
+    <aside className={`side-panel right via-panel ${isOpen ? "" : "is-hidden"}`} aria-label="Actividad en vía pública" aria-hidden={!isOpen}>
       <header className="panel-header">
         <div className="grow">
           <div className="eyebrow">Intendencia · Movilidad</div>

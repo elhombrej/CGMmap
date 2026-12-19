@@ -31,7 +31,9 @@
   --drawer-width: 380px;
   /* The Omnia drawer (src/components/OmniaDrawer.tsx) opens beside the right drawers; --omnia-extra is how much room it takes. */
   --omnia-width: 380px;
-  --omnia-extra: 0px;
+  --omnia-open: 0px;
+  --via-open: 0px;
+  --via-width: var(--drawer-width);
   /* The travel-times table needs room for 14 columns; it still leaves some map visible. */
   --wide-drawer-width: min(1040px, calc(100vw - var(--sidebar-width) - 160px));
   color-scheme: light;
@@ -423,13 +425,18 @@ button, input, select { font: inherit; color: inherit; }
 /* The map sits between the open panels, so popups, fly-to and "Ajustar" centre on the visible area. */
 .map-canvas { transition: left .5s var(--adg-ease), right .5s var(--adg-ease); }
 .app-shell.has-sidebar .map-canvas { left: var(--sidebar-width); }
-.app-shell.has-omnia { --omnia-extra: var(--omnia-width); }
+.app-shell.has-omnia { --omnia-open: var(--omnia-width); }
+.app-shell.has-via { --via-open: var(--via-width); }
+.app-shell { --omnia-extra: calc(var(--omnia-open) + var(--via-open)); }
 .app-shell .map-canvas { right: var(--omnia-extra); }
 .app-shell.has-drawer .map-canvas { right: calc(var(--drawer-width) + var(--omnia-extra)); }
 .app-shell.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--omnia-extra)); }
 .side-panel.right.travel-panel { width: var(--wide-drawer-width); }
 /* Beside whatever other right drawer is open, to its left; alone it is at the edge. */
 .side-panel.right.omnia-panel { width: var(--omnia-width); }
+.side-panel.right.via-panel { width: var(--via-width); right: var(--omnia-open); }
+.app-shell.has-drawer .side-panel.right.via-panel { right: calc(var(--drawer-width) + var(--omnia-open)); }
+.app-shell.has-drawer.drawer-wide .side-panel.right.via-panel { right: calc(var(--wide-drawer-width) + var(--omnia-open)); }
 .app-shell.has-drawer .side-panel.right.omnia-panel { right: var(--drawer-width); }
 .app-shell.has-drawer.drawer-wide .side-panel.right.omnia-panel { right: var(--wide-drawer-width); }
 .app-shell:not(.has-sidebar) { --wide-drawer-width: min(1040px, calc(100vw - 160px)); }
@@ -438,7 +445,7 @@ button, input, select { font: inherit; color: inherit; }
 :root { --detail-width: 360px; }
 .side-panel.right.detail-panel { width: var(--detail-width); z-index: 999; font-size: 13px; line-height: 1.5; transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear 0s; }
 .side-panel.right.detail-panel.is-hidden { transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear .5s; }
-.app-shell.has-omnia .detail-panel.side-panel.right { right: var(--omnia-width); }
+.app-shell .detail-panel.side-panel.right { right: var(--omnia-extra); }
 .app-shell.has-drawer .detail-panel.side-panel.right { right: calc(var(--drawer-width) + var(--omnia-extra)); }
 .app-shell.has-drawer.drawer-wide .detail-panel.side-panel.right { right: calc(var(--wide-drawer-width) + var(--omnia-extra)); }
 .detail-header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--adg-border); }
@@ -634,9 +641,10 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
   .side-panel.left, .side-panel.right { top: auto; height: 62%; width: 100%; border-width: 1px 0 0; }
   .side-panel.left.is-hidden, .side-panel.right.is-hidden { transform: translateY(105%); }
   :root { --omnia-width: 100vw; }
-  .app-shell.has-omnia { --omnia-extra: 0px; }
+  .app-shell { --omnia-extra: 0px; }
+  .app-shell .side-panel.right.via-panel { right: 0; z-index: 1002; }
   .app-shell .side-panel.right.omnia-panel { right: 0; z-index: 1002; }
-  .app-shell.has-sidebar .map-canvas, .app-shell.has-drawer .map-canvas, .app-shell.has-omnia .map-canvas { left: 0; right: 0; }
+  .app-shell.has-sidebar .map-canvas, .app-shell.has-drawer .map-canvas, .app-shell.has-omnia .map-canvas, .app-shell.has-via .map-canvas { left: 0; right: 0; }
   .app-shell.has-drawer.drawer-wide .map-canvas { right: 0; }
   .side-panel.right.travel-panel { width: 100%; height: 75%; }
   /* The detail sheet covers the other sheet; closing it brings that one back. */
