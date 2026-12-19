@@ -205,7 +205,9 @@ export function App(): ReactElement {
     // With the notification drawer open the news go straight to its list (highlighted there), so no toast on top.
     if (!toast.isFeedback && isAlertsDrawerOpenReference.current) return;
     const toastIdentifier: number = ++toastCounterReference.current;
-    setToasts((previous: Toast[]) => [...previous.filter((item: Toast) => !toast.topicKey || item.topicKey !== toast.topicKey), { ...toast, toastIdentifier }]);
+    // Every notification has the same two lines; the ones without their own detail get the time (confirmations stay one line).
+    const detail: string | undefined = toast.detail ?? (toast.isFeedback ? undefined : `Mapa CGM · ${formatClockTime(Date.now())}`);
+    setToasts((previous: Toast[]) => [...previous.filter((item: Toast) => !toast.topicKey || item.topicKey !== toast.topicKey), { ...toast, detail, toastIdentifier }]);
     if (toast.isPersistent) return;
     window.setTimeout(() => setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toastIdentifier)), durationMilliseconds);
   }, []);
