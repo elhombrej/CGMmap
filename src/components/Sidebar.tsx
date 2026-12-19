@@ -113,6 +113,18 @@ interface SwitchWithOptionsProps {
   children?: ReactNode;
 }
 
+// Festive glyph and pastel colour drawn left of each layer row in "Modo navidad" (hidden otherwise, see navidad.css).
+const FESTIVE_ROW_DECORATION: Record<string, { iconName: string; color: string }> = {
+  cameras: { iconName: "star", color: "#e0b24f" },
+  waze: { iconName: "santa-hat", color: "#d9707a" },
+  trafficLights: { iconName: "tree", color: "#4e8a72" },
+  buses: { iconName: "candy-cane", color: "#d9707a" },
+  viaPublica: { iconName: "gift", color: "#8f7cc4" },
+  sensors: { iconName: "snowflake", color: "#5aa3c7" },
+  ute: { iconName: "bell-ring", color: "#e0b24f" },
+  controllers: { iconName: "ornament", color: "#d9707a" },
+};
+
 // A layer switch with its options right under it: the arrow on the left opens them, the switch keeps working
 // on its own. Every layer's configuration lives here, instead of in separate sections.
 function SwitchWithOptions({ switchKey, label, meta, isChecked, onChange, settings, updateSettings, children }: SwitchWithOptionsProps): ReactElement {
@@ -130,6 +142,11 @@ function SwitchWithOptions({ switchKey, label, meta, isChecked, onChange, settin
           </button>
         ) : (
           <span className="switch-options-spacer" aria-hidden="true" />
+        )}
+        {FESTIVE_ROW_DECORATION[switchKey] && (
+          <span className="festive-row-icon" aria-hidden="true" style={{ color: FESTIVE_ROW_DECORATION[switchKey].color }}>
+            <Icon name={FESTIVE_ROW_DECORATION[switchKey].iconName} size={16} strokeWidth={2} />
+          </span>
         )}
         <ToggleRow label={label} meta={meta} isChecked={isChecked} onChange={onChange} />
       </div>

@@ -77,6 +77,13 @@
 /* The mode switch under the portal link: pink instead of black when selected. */
 :root[data-festive="on"] .mode-switch-option.is-selected { background: var(--adg-teal); color: #3a1119; }
 
+/* Small festive glyph at the left of each layer row (Capas); it takes the space of the row's own gap, nothing moves. */
+.festive-row-icon { display: none; }
+:root[data-festive="on"] .festive-row-icon { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; }
+:root[data-festive="on"] .festive-row-icon .icon { animation: festive-twinkle 3.6s ease-in-out infinite; }
+@keyframes festive-twinkle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { :root[data-festive="on"] .festive-row-icon .icon { animation: none; } }
+
 /* ---------- Soft decorations (never clickable, never over a control) ---------- */
 /* A thin pastel dash strip along the very top edge of the window. */
 :root[data-festive="on"] body::before {

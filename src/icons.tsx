@@ -44,6 +44,7 @@ const FESTIVE_ICON_PATHS: Record<string, string> = {
   "snowflake": "<path d=\"M12 2v20\" /> <path d=\"M3.3 7l17.4 10\" /> <path d=\"M3.3 17 20.7 7\" /> <path d=\"m9 4 3 2 3-2\" /> <path d=\"m9 20 3-2 3 2\" />",
   "star": "<path d=\"m12 2 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17l-6.1 3.6 1.4-6.8L2.2 9.1l6.9-.8z\" />",
   "candy-cane": "<path d=\"M9 21V8a4 4 0 0 1 8 0v1\" /> <path d=\"m9 17 4-1.5\" /> <path d=\"m9 13 4-1.5\" /> <path d=\"m9 9 3-1\" />",
+  "ornament": "<path d=\"M10 3h4\" /> <path d=\"M12 3v2\" /> <circle cx=\"12\" cy=\"14\" r=\"7\" /> <path d=\"M6 12c3 2 9 2 12 0\" />",
   "bell-ring": "<path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\" /> <path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\" /> <path d=\"M2 8c0-2.2.7-4.3 2-6\" /> <path d=\"M22 8a10 10 0 0 0-2-6\" />",
 };
 // Which festive icon stands in for which normal one. Colours keep their meaning (red = problem, green = fine).
