@@ -37,10 +37,10 @@
 :root[data-festive="on"] .map-pin[style*="--pin-color:#121212"] { --pin-color: var(--festive-cocoa) !important; }
 :root[data-festive="on"] .event-badge[style*="--pin-color:#121212"]::before { background: var(--festive-cocoa); }
 
-/* Cameras: the teal (#287c8a) becomes a soft festive plum, clearly apart from the red / green / amber status colours. */
+/* Cameras: the teal (#287c8a) becomes a Christmas pine green. */
 :root[data-festive="on"] .map-pin[style*="--pin-color:#287c8a"],
-:root[data-festive="on"] .event-badge[style*="--pin-color:#287c8a"] { --pin-color: #8f7cc4 !important; }
-:root[data-festive="on"] .map-pin[style*="--pin-color:#287c8a"] { background: #8f7cc4; }
+:root[data-festive="on"] .event-badge[style*="--pin-color:#287c8a"] { --pin-color: #2f7a55 !important; }
+:root[data-festive="on"] .map-pin[style*="--pin-color:#287c8a"] { background: #2f7a55; }
 
 /* ---------- Dark festive palette (follows "Modo oscuro") ---------- */
 :root[data-festive="on"][data-theme="dark"] {
