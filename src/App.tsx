@@ -78,7 +78,12 @@ interface Toast {
   topicKey?: string;
   // Feedback of the operator's own action (notify): shown even during the startup calm.
   isFeedback?: boolean;
+  // Set when the toast is closing: it slides out to the right (CSS "is-tucked") and is removed once that ends.
+  isLeaving?: boolean;
 }
+
+// How long a closing toast takes to slide out to the right (matches the toast-tuck animation in theme.css).
+const TOAST_EXIT_MILLISECONDS: number = 400;
 
 // Startup calm: when the app opens, every source reports what is already going on (open accidents, controllers
 // out of On, pending traffic-light reports), which used to fill the screen with toasts, beeps and browser notices.
@@ -201,6 +206,11 @@ export function App(): ReactElement {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Closing a toast (timeout, click, "Descartar", the thing recovered): it slides out to the right first, then goes.
+  const leaveToasts = useCallback((shouldLeave: (toast: Toast) => boolean): void => {
+    setToasts((previous: Toast[]) => previous.map((item: Toast) => (shouldLeave(item) ? { ...item, isLeaving: true } : item)));
+    window.setTimeout(() => setToasts((previous: Toast[]) => previous.filter((item: Toast) => !(item.isLeaving && shouldLeave(item)))), TOAST_EXIT_MILLISECONDS);
+  }, []);
   // A persistent toast ignores the duration and waits for its dismiss button.
   const showToast = useCallback((toast: Omit<Toast, "toastIdentifier">, durationMilliseconds: number): void => {
     if (!toast.isFeedback && isStartingUp()) {
@@ -214,11 +224,11 @@ export function App(): ReactElement {
     const detail: string | undefined = toast.detail ?? (toast.isFeedback ? undefined : `Mapa CGM · ${formatClockTime(Date.now())}`);
     setToasts((previous: Toast[]) => [...previous.filter((item: Toast) => !toast.topicKey || item.topicKey !== toast.topicKey), { ...toast, detail, toastIdentifier }]);
     if (toast.isPersistent) return;
-    window.setTimeout(() => setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toastIdentifier)), durationMilliseconds);
-  }, []);
+    window.setTimeout(() => leaveToasts((item: Toast) => item.toastIdentifier === toastIdentifier), durationMilliseconds);
+  }, [leaveToasts]);
   const dismissToastsOfTopic = useCallback((topicKey: string): void => {
-    setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.topicKey !== topicKey));
-  }, []);
+    leaveToasts((item: Toast) => item.topicKey === topicKey);
+  }, [leaveToasts]);
 
   const notify = useCallback((message: string, isOk: boolean): void => {
     showToast({ text: message, iconName: isOk ? "check" : "x", color: isOk ? "#16a34a" : "#db2424", eventIdentifier: null, isFeedback: true }, 2500);
@@ -1245,7 +1255,7 @@ export function App(): ReactElement {
           </button>
         )}
         {toasts.map((toast: Toast) => {
-          const removeToast = (): void => setToasts((previous: Toast[]) => previous.filter((item: Toast) => item.toastIdentifier !== toast.toastIdentifier));
+          const removeToast = (): void => leaveToasts((item: Toast) => item.toastIdentifier === toast.toastIdentifier);
           const openToast = (): void => {
             if (!toast.isPersistent) removeToast();
             if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
@@ -1263,7 +1273,7 @@ export function App(): ReactElement {
             </>
           );
           // Opening the drawer slides these out to the right (they are listed in the drawer); confirmations stay.
-          const tuckClass: string = isAlertsDrawerOpen && !toast.isFeedback ? "is-tucked" : "";
+          const tuckClass: string = toast.isLeaving || (isAlertsDrawerOpen && !toast.isFeedback) ? "is-tucked" : "";
           // A persistent toast is two buttons side by side: the message (frames the place) and "Descartar".
           return toast.isPersistent ? (
             <div key={toast.toastIdentifier} className={`toast is-persistent ${tuckClass}`} style={{ ["--toast-color" as string]: toast.color }} role="alert">
