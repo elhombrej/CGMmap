@@ -33,6 +33,7 @@ import { Sidebar, type LoadStatus } from "./components/Sidebar";
 import { friendlyLoadError } from "./api";
 import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
+import { MarqueeText } from "./components/MarqueeText";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
@@ -1232,8 +1233,8 @@ export function App(): ReactElement {
                 <Icon name={toast.iconName} size={15} strokeWidth={2} />
               </span>
               <div className="grow">
-                <div className="event-title">{toast.text}</div>
-                {toast.detail && <div className="event-meta">{toast.detail}</div>}
+                <MarqueeText className="event-title" text={toast.text} />
+                {toast.detail && <MarqueeText className="event-meta" text={toast.detail} />}
               </div>
             </>
           );

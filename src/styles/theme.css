@@ -573,6 +573,15 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .toast .event-badge { width: 34px; height: 34px; }
 .toast .grow { flex: 1; min-width: 0; }
 .toast .event-meta { margin-top: 2px; }
+/* Text longer than the toast box waits 2 s, then slides slowly to its end (src/components/MarqueeText.tsx). */
+.marquee-box { overflow: hidden; white-space: nowrap; }
+.marquee-text { display: inline-block; }
+.marquee-text.is-sliding { animation: marquee-slide var(--marquee-duration) linear 2s forwards; }
+@keyframes marquee-slide { to { transform: translateX(calc(-1 * var(--marquee-distance))); } }
+@media (prefers-reduced-motion: reduce) {
+  .marquee-box { text-overflow: ellipsis; }
+  .marquee-text.is-sliding { animation: none; }
+}
 /* The "Nueva versión" toast stays until clicked, with an outlined action so it reads as a button. */
 .update-toast { box-shadow: var(--adg-shadow-float), inset 0 -3px 0 var(--adg-teal); }
 .update-toast-action { margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
