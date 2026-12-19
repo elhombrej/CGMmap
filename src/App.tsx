@@ -7,6 +7,7 @@
 // "vía pública"), toasts and the name dialog. All cross-panel state (what is selected, which drawer is
 // open) lives here.
 
+import { findCameraLink } from "./map/cameraLink";
 import { isFestiveSeasonOpen } from "./festive/festiveSeason";
 import { playFestiveBurst, startFestiveClickSparkles } from "./festive/festiveEffects";
 import { useAppUpdate, type AppUpdate } from "./hooks/useAppUpdate";
@@ -958,10 +959,12 @@ export function App(): ReactElement {
     if (permission !== "granted") notify("El navegador no permitió los avisos", false);
   };
 
-  // A camera pin was clicked: copy its name for the video system (the hover card shows the rest).
+  // A camera pin was clicked: copy its web address when its description has one (Antel TV cameras), otherwise its
+  // name, for the video system (the hover card shows the rest).
   const copyCameraName = useCallback(async (camera: CameraFeature): Promise<void> => {
-    const isCopied: boolean = await copyPlainText(camera.name);
-    notify(isCopied ? `Copiado: ${camera.name}` : "No se pudo copiar", isCopied);
+    const textToCopy: string = findCameraLink(camera) || camera.name;
+    const isCopied: boolean = await copyPlainText(textToCopy);
+    notify(isCopied ? `Copiado: ${textToCopy}` : "No se pudo copiar", isCopied);
   }, [notify]);
 
   const saveOperatorName = (name: OperatorName): void => {

@@ -11,6 +11,7 @@ import type { EventComment, EventViewer, LatitudeLongitude, ReviewStatus, Tracke
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
+import { findCameraLink } from "../map/cameraLink";
 import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
@@ -546,22 +547,11 @@ export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby =
   );
 }
 
-// The web address in a camera's description or fields, when it has one ("Sur<br>https://anteltv.com.uy/play/2sth3#"
-// for the Antel TV cameras), without the trailing "#" My Maps sometimes keeps. Empty when there is none.
-function cameraLink(camera: CameraFeature): string {
-  const texts: string[] = [camera.descriptionHtml, ...camera.extraFields.map(([, value]) => value)];
-  for (const text of texts) {
-    const match: RegExpMatchArray | null = text.match(/https?:\/\/[^\s<>"']+/i);
-    if (match) return match[0].replace(/#+$/, "");
-  }
-  return "";
-}
-
 // A CCTV camera from My Maps, with a button to copy what the video system needs: its web address for the
 // cameras watched in a browser (Antel TV), otherwise its name. The copy button in the header does the same.
 export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | undefined; onCopied: (message: string, isOk: boolean) => void }): ReactElement | null {
   if (!camera) return null;
-  const link: string = cameraLink(camera);
+  const link: string = findCameraLink(camera);
   return (
     <div className="popup">
       <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} copyText={link || camera.name} copyLabel={link ? "URL" : "nombre"} onCopied={onCopied} />

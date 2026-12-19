@@ -2,6 +2,7 @@
 // Keeping the marker markup here means MapView only decides *which* features to draw,
 // while this file decides *how* each one looks (camera, regular Waze report, priority event).
 
+import { findCameraLink } from "./cameraLink";
 import L from "leaflet";
 import type { ReviewStatus } from "../../shared/types";
 import { iconSvgMarkup } from "../icons";
@@ -114,7 +115,7 @@ export function cameraTooltipMarkup(camera: { name: string; layerName: string; d
     `<span class="tooltip-title">${escapeHtml(camera.name)}</span>`,
     rows ? `<table class="tooltip-table">${rows}</table>` : "",
     camera.descriptionHtml ? `<div class="tooltip-html">${camera.descriptionHtml}</div>` : "",
-    `<span class="tooltip-hint">Clic para copiar el nombre</span>`,
+    `<span class="tooltip-hint">Clic para copiar ${findCameraLink(camera) ? "la URL" : "el nombre"}</span>`,
   ].join("");
 }
 
