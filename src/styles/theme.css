@@ -388,7 +388,7 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .paper-tiles { filter: grayscale(1) invert(1) brightness(.82) contrast(.9); }
 
 /* Buses: arrows instead of round pins so they never read as Waze events. */
-.bus-marker { position: relative; color: #fff; --bus-color: #8a8a8a; width: 20px; height: 20px; }
+.bus-marker { position: relative; color: #fff; --bus-color: var(--adg-teal); width: 20px; height: 20px; }
 .bus-arrow { width: 100%; height: 100%; transform-origin: 50% 50%; transition: transform .8s ease-out; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
 .bus-arrow svg { width: 100%; height: 100%; display: block; }
 .bus-arrow .head { fill: var(--bus-color); stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
@@ -448,6 +448,8 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--detail-width) + var(--omnia-extra)); }
 
 /* "Publicar en X": one button, with a list of post types when there are several. */
+.post-note { margin: 0; font-size: 12px; line-height: 1.35; color: var(--adg-muted-fg); }
+.post-note.is-required { font-weight: 600; color: var(--adg-fg); }
 .post-menu { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; }
 .post-menu > .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .post-menu-list { display: flex; flex-direction: column; border: 1px solid var(--adg-border); background: var(--adg-card); }

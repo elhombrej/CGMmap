@@ -53,6 +53,31 @@ export function transportInfoUrl(map: L.Map, point: L.Point): string {
   return `${TRANSPORT_WMS_URL}?${new URLSearchParams(parameters).toString()}`;
 }
 
+// Same GetFeatureInfo question for a bare point, with no map on screen: a small square around the point stands in
+// for the visible map (about 12 m a side per pixel at 1:1 would be too tight, so the square is 100 m and 100 px wide).
+export function transportInfoUrlForPoint(coordinates: LatitudeLongitude): string {
+  const center: L.Point = L.CRS.EPSG3857.project(L.latLng(coordinates[0], coordinates[1]));
+  const halfSideMeters: number = 50;
+  const parameters: Record<string, string> = {
+    service: "WMS",
+    version: "1.3.0",
+    request: "GetFeatureInfo",
+    layers: TRANSPORT_WMS_LAYER,
+    query_layers: TRANSPORT_WMS_LAYER,
+    styles: "",
+    crs: "EPSG:3857",
+    bbox: [center.x - halfSideMeters, center.y - halfSideMeters, center.x + halfSideMeters, center.y + halfSideMeters].join(","),
+    width: "100",
+    height: "100",
+    i: "50",
+    j: "50",
+    info_format: "application/json",
+    feature_count: "50",
+    buffer: "8",
+  };
+  return `${TRANSPORT_WMS_URL}?${new URLSearchParams(parameters).toString()}`;
+}
+
 interface TransportFeatureProperties {
   desc_linea?: string;
   cod_sublinea?: string | number;

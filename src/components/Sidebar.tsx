@@ -344,7 +344,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
             <Icon name="clock" size={20} />
             <span className="grow">
               <span className="tile-title" style={{ display: "block" }}>Tiempos de viaje</span>
-              <span className="small muted">Turno tarde 15:45 a 20:30</span>
+              <span className="small muted">Consultá los tiempos de viaje entre puntos</span>
             </span>
             <span aria-hidden="true">{props.isTravelTimesOpen ? "←" : "→"}</span>
           </button>

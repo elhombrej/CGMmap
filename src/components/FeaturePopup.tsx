@@ -28,7 +28,7 @@ import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } fr
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import type { MapSelection } from "../map/MapView";
-import type { TransportHit, TransportRoute } from "../transport/transportLines";
+import { fetchTransportRoutes, transportInfoUrlForPoint, type TransportHit, type TransportRoute } from "../transport/transportLines";
 import type { ServiceDirectory } from "../controllers/serviceNumbers";
 import { controllerWebAddresses, findWorkingControllerWeb } from "../controllers/controllerWeb";
 import { openControllerWebWindow, type ControllerWebWindow } from "../controllers/controllerWebWindow";
@@ -401,6 +401,8 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
   const [choices, changeChoices] = useReportChoices({ alert, trackedEvent }, source?.identifier ?? "");
+  const isCrash: boolean = (alert?.priorityKind ?? trackedEvent?.kind) === "accident";
+  const transportLineNames: string[] | null = useTransportLineNames(isCrash ? source?.coordinates : undefined);
   if (!source) return null;
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
   const viewers: EventViewer[] = trackedEvent?.viewers ?? [];
@@ -455,6 +457,13 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
           }}
         />
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+        {isCrash && transportLineNames !== null && (
+          <p className={`post-note ${transportLineNames.length > 0 ? "is-required" : ""}`}>
+            {transportLineNames.length > 0
+              ? `Publicar en X es requerido: el siniestro está sobre una ruta de transporte (línea${transportLineNames.length === 1 ? "" : "s"} ${transportLineNames.join(", ")}).`
+              : "Publicar en X no es requerido: el siniestro no está sobre una ruta de transporte."}
+          </p>
+        )}
         {(alert?.priorityKind ?? trackedEvent?.kind) && (
           <PostButtons
             presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
@@ -830,6 +839,28 @@ function ControllerWebButton({ controller }: { controller: OmniaController }): R
       )}
     </>
   );
+}
+
+// The bus lines whose route passes under a point (the "Líneas de transporte" layer's GeoServer), so a crash popup can
+// say whether posting on X is required. Null while unknown: no point, still loading, or outside the IM network.
+function useTransportLineNames(coordinates: LatitudeLongitude | undefined): string[] | null {
+  const [lineNames, setLineNames] = useState<string[] | null>(null);
+  const latitude: number | undefined = coordinates?.[0];
+  const longitude: number | undefined = coordinates?.[1];
+  useEffect(() => {
+    setLineNames(null);
+    if (latitude === undefined || longitude === undefined) return;
+    let isCancelled: boolean = false;
+    fetchTransportRoutes(transportInfoUrlForPoint([latitude, longitude]))
+      .then((routes: TransportRoute[]) => {
+        if (!isCancelled) setLineNames([...new Set(routes.map((route: TransportRoute) => route.lineName).filter(Boolean))]);
+      })
+      .catch(() => undefined);
+    return () => {
+      isCancelled = true;
+    };
+  }, [latitude, longitude]);
+  return lineNames;
 }
 
 // "Publicar en X": a single button. With one preset it publishes at once; with several it opens a short list of
