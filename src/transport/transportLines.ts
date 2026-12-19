@@ -82,3 +82,19 @@ export async function fetchTransportRoutes(url: string): Promise<TransportRoute[
   }
   return routes.sort((first: TransportRoute, second: TransportRoute) => first.lineName.localeCompare(second.lineName, "es", { numeric: true }));
 }
+
+// Whether this browser can reach the IM's GeoServer, which only resolves inside the Intendencia's network. A
+// no-cors request is enough: it settles when the server answers (the body stays unreadable) and fails when the
+// name does not resolve or the connection is refused. App hides the "Líneas de transporte" switch when it fails.
+export async function canReachTransportServer(): Promise<boolean> {
+  const abortController: AbortController = new AbortController();
+  const timeoutHandle: number = window.setTimeout(() => abortController.abort(), 6000);
+  try {
+    await fetch(`${TRANSPORT_WMS_URL}?service=WMS&request=GetCapabilities&version=1.3.0`, { mode: "no-cors", signal: abortController.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timeoutHandle);
+  }
+}

@@ -45,6 +45,8 @@ interface SidebarProps {
   sensorDownCount: number;
   // UTE outages (src/ute/useUteOutages.ts): zones in red, UTE's update time and the last error.
   uteRedCount: number;
+  // False outside the IM network: the "Líneas de transporte" switch is not shown then.
+  canUseTransportLines: boolean;
   uteUpdatedAtText: string;
   uteError: string;
   // "Controladores Omnia" (useControllerStatus): status line and how many are not "On".
@@ -274,6 +276,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
             <ToggleRow label="Mantener sensores en rojo" isChecked={settings.keepDownSensors} onChange={(isChecked) => updateSettings({ keepDownSensors: isChecked })} />
             <p className="small muted switch-note">Con el switch de Acyclica apagado, siguen mostrándose los sensores caídos (en rojo). Avisa cuando un sensor se cae o vuelve, con el switch prendido o con esta opción.</p>
           </SwitchWithOptions>
+          {props.canUseTransportLines && (
           <SwitchWithOptions
             switchKey="transportLines"
             label="Líneas de transporte"
@@ -284,8 +287,8 @@ export function Sidebar(props: SidebarProps): ReactElement {
             <p className="small muted switch-note">
               Principales líneas de transporte (recorridos de ómnibus de la Intendencia). Si ocurren incidentes sobre estas calles, hay que publicarlos en X.
             </p>
-            <p className="small muted switch-note">La capa viene del servidor de la Intendencia: solo carga desde la red de la IM.</p>
           </SwitchWithOptions>
+          )}
           <SwitchWithOptions
             switchKey="ute"
             label="UTE"

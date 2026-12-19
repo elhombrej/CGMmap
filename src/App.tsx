@@ -22,7 +22,7 @@ import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { readCached, writeCached } from "./browserCache";
-import { fetchTransportRoutes, type TransportHit } from "./transport/transportLines";
+import { canReachTransportServer, fetchTransportRoutes, type TransportHit } from "./transport/transportLines";
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { isWorkInForce } from "./viaPublica/workSchedule";
 import { useServiceDirectory } from "./controllers/serviceNumbers";
@@ -129,6 +129,17 @@ export function App(): ReactElement {
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
+  // Whether the IM's GeoServer answers from this browser (only inside the IM network); the switch is hidden if not.
+  const [canUseTransportLines, setCanUseTransportLines] = useState<boolean>(false);
+  useEffect(() => {
+    let isCancelled: boolean = false;
+    void canReachTransportServer().then((isReachable: boolean) => {
+      if (!isCancelled) setCanUseTransportLines(isReachable);
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
   // Routes found by the last click on the "Líneas de transporte" layer (selection kind "transport").
   const [transportHit, setTransportHit] = useState<TransportHit | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
@@ -1064,7 +1075,7 @@ export function App(): ReactElement {
         showAllControllers={settings.watchControllers}
         uteZones={coveredUteZones}
         showUte={settings.showUte}
-        showTransportLines={settings.showTransportLines}
+        showTransportLines={settings.showTransportLines && canUseTransportLines}
         onTransportClick={handleTransportClick}
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
@@ -1107,6 +1118,7 @@ export function App(): ReactElement {
         sensorStatus={sensorLoadStatus}
         sensorDownCount={sensorStatus.downCount}
         uteRedCount={coveredUteRedCount}
+        canUseTransportLines={canUseTransportLines}
         uteUpdatedAtText={uteStatus.updatedAtText}
         uteError={uteStatus.errorMessage}
         controllerStatus={controllerLoadStatus}
