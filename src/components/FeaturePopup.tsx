@@ -869,11 +869,37 @@ function useTransportLineNames(coordinates: LatitudeLongitude | undefined): stri
 
 // "Publicar en X": a single button. With one preset it publishes at once; with several it opens a short list of
 // them to pick from. Publishing opens the post with its text and copies its picture, to paste into it.
+// Choosing a post means it was published: the button then reads "Publicado" (kept in this browser, per place and
+// kind of post, for a day) and still lets the operator post again.
+const POSTED_STORAGE_KEY: string = "cgm.postedOnX";
+const POSTED_KEEP_MILLISECONDS: number = 24 * 60 * 60 * 1000;
+function readPostedKeys(): Record<string, number> {
+  try {
+    const stored: Record<string, number> = JSON.parse(localStorage.getItem(POSTED_STORAGE_KEY) ?? "{}");
+    const now: number = Date.now();
+    return Object.fromEntries(Object.entries(stored).filter(([, postedAt]: [string, number]) => now - postedAt < POSTED_KEEP_MILLISECONDS));
+  } catch {
+    return {};
+  }
+}
+
 function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values: PostValues; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
   const [isOpen, setIsOpen] = useState<boolean>(false);
+  const postKey: string = `${presets.map((preset: XPreset) => preset.label).join("|")}@${values.place}`;
+  const [postedAt, setPostedAt] = useState<number | null>(() => readPostedKeys()[postKey] ?? null);
+  useEffect(() => {
+    setPostedAt(readPostedKeys()[postKey] ?? null);
+  }, [postKey]);
   const menuReference = useRevealOnOpen<HTMLDivElement>(isOpen);
   const publish = (preset: XPreset): void => {
     setIsOpen(false);
+    const now: number = Date.now();
+    setPostedAt(now);
+    try {
+      localStorage.setItem(POSTED_STORAGE_KEY, JSON.stringify({ ...readPostedKeys(), [postKey]: now }));
+    } catch {
+      // Storage can be full or blocked: the button still shows "Publicado" for this popup.
+    }
     void publishOnX(preset, values).then((hasImage: boolean) =>
       onNotify(hasImage ? "Imagen copiada: pegala en el post de X (Cmd/Ctrl+V)" : "No se pudo copiar la imagen: adjuntala a mano", hasImage),
     );
@@ -881,8 +907,8 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
   const hasChoices: boolean = presets.length > 1;
   return (
     <div className="post-menu">
-      <button className="button" aria-expanded={hasChoices ? isOpen : undefined} onClick={() => (hasChoices ? setIsOpen(!isOpen) : publish(presets[0]))} title={hasChoices ? "Elegir el tipo de post" : presets[0].label}>
-        <Icon name="send" size={16} /> Publicar en X{hasChoices && <Icon name="chevron-down" size={14} />}
+      <button className={`button ${postedAt ? "is-posted" : ""}`} aria-expanded={hasChoices ? isOpen : undefined} onClick={() => (hasChoices ? setIsOpen(!isOpen) : publish(presets[0]))} title={postedAt ? `Publicado a las ${formatClockTime(postedAt)}. Tocá para publicar de nuevo` : hasChoices ? "Elegir el tipo de post" : presets[0].label}>
+        <Icon name={postedAt ? "check" : "send"} size={16} /> {postedAt ? "Publicado en X" : "Publicar en X"}{hasChoices && <Icon name="chevron-down" size={14} />}
       </button>
       {hasChoices && isOpen && (
         <div className="post-menu-list" role="menu" ref={menuReference}>

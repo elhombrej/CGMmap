@@ -460,6 +460,7 @@ button, input, select { font: inherit; color: inherit; }
 .post-note.is-required { --note-color: #059669; }
 .post-note.is-optional { --note-color: #ea580c; }
 .post-menu { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; }
+.post-menu > .button.is-posted { border-color: #059669; color: #059669; }
 .post-menu > .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .post-menu-list { display: flex; flex-direction: column; border: 1px solid var(--adg-border); background: var(--adg-card); }
 .post-menu-item { border: 0; background: none; padding: 9px 12px; text-align: left; cursor: pointer; color: inherit; font: inherit; }
