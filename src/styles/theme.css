@@ -460,6 +460,11 @@ button, input, select { font: inherit; color: inherit; }
 .popup-title { font-size: 15px; font-weight: 500; line-height: 1.25; }
 .popup-copy-name { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 6px; padding: 3px; border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: 0.55; cursor: pointer; }
 .popup-copy-name:hover, .popup-copy-name:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.08); }
+.popup-section { margin-top: 14px; }
+.popup-section-title { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--adg-muted-fg); }
+.popup-section .popup-table { margin-top: 4px; }
+.popup-subsection { margin-top: 8px; padding: 6px 10px 8px; border: 1px solid var(--adg-border); border-radius: 8px; }
+.popup-subsection-title { font-size: 13px; font-weight: 600; }
 .popup-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .popup-table td { padding: 3px 0; vertical-align: top; border-top: 1px solid var(--adg-border); }
 .popup-table td:first-child { color: var(--adg-muted-fg); width: 40%; padding-right: 10px; font-size: 12px; }

@@ -6,7 +6,7 @@
 // backend through useSharedState; the backend stores who did it while the event is in Waze and every user sees it on their next poll (about 5 s).
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import type { EventComment, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
@@ -484,26 +484,28 @@ export function WorkPopup({ work, onNotify, hasPoliceNearby = false }: { work: V
   return (
     <div className="popup">
       <PopupHeader iconName="construction" color={work.color} title={work.streets} eyebrow={`Vía pública · ${work.kindLabel}`} copyText={work.streets} onCopied={onNotify} />
-      <DetailTable
-        rows={[
-          ["Estado", work.stateLabel],
-          ["Fechas", work.dateText],
-          ["Motivo", work.reasonLabel],
-          ["Empresa", work.companyName],
-          ["Referente", work.contactName],
-          ["Solicitud", work.requestNumber],
-        ]}
-      />
-      {work.phoneNumbers.length > 0 && (
-        <div className="work-phones">
-          {work.phoneNumbers.map((phone: string) => (
-            <a key={phone} className="text-link" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
-              {phone}
-            </a>
-          ))}
-        </div>
+      <PopupSection title="Obra">
+        <DetailTable rows={[["Estado", work.stateLabel], ["Fechas", work.dateText], ["Motivo", work.reasonLabel]]} />
+      </PopupSection>
+      {(work.companyName || work.contactName || work.requestNumber || work.phoneNumbers.length > 0) && (
+        <PopupSection title="Contacto">
+          <DetailTable rows={[["Empresa", work.companyName], ["Referente", work.contactName], ["Solicitud", work.requestNumber]]} />
+          {work.phoneNumbers.length > 0 && (
+            <div className="work-phones">
+              {work.phoneNumbers.map((phone: string) => (
+                <a key={phone} className="text-link" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
+                  {phone}
+                </a>
+              ))}
+            </div>
+          )}
+        </PopupSection>
       )}
-      {work.description && <div className="popup-html work-description">{work.description}</div>}
+      {work.description && (
+        <PopupSection title="Detalle del permiso">
+          <div className="popup-html work-description">{work.description}</div>
+        </PopupSection>
+      )}
       <div className="popup-actions">
         <CopyInfoButton onNotify={onNotify} text={`${work.kindLabel || "Obras"} por ${work.streets}.`} />
         <PostButtons presets={CLOSED_STREET_PRESETS} values={{ place: work.streets, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
@@ -582,6 +584,17 @@ function formatDateAndTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Montevideo" });
 }
 
+// A titled block of a detail drawer (`title` is a small uppercase heading), so a long popup reads as a few groups
+// instead of one stack of rows. Used by TransportPopup and WorkPopup.
+function PopupSection({ title, children }: { title: string; children: ReactNode }): ReactElement {
+  return (
+    <section className="popup-section">
+      <h4 className="popup-section-title">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
 // The bus routes under a click on the "Líneas de transporte" layer (src/transport/transportLines.ts): every
 // line that passes there, with its sub-line code, route and direction, and the street the click is on.
 export function TransportPopup({ hit }: { hit: TransportHit | null }): ReactElement | null {
@@ -591,16 +604,29 @@ export function TransportPopup({ hit }: { hit: TransportHit | null }): ReactElem
   return (
     <div className="popup">
       <PopupHeader iconName="route" color="#d9707a" title={hit.isLoading ? "Buscando líneas…" : lineNames.length ? `Línea${lineNames.length === 1 ? "" : "s"} ${lineNames.join(", ")}` : "Sin líneas aquí"} eyebrow="Líneas de transporte" />
-      <DetailTable rows={[["Calle", streetLookup.location.streetName], ["Entre", crossStreetsRow(streetLookup)]]} />
-      {hit.errorMessage && <p className="small muted">No se pudo leer la capa: {hit.errorMessage}. Solo funciona desde la red de la IM.</p>}
-      {!hit.isLoading && !hit.errorMessage && !hit.routes.length && <p className="small muted">No hay recorridos justo en el punto clicado. Probá más cerca de la línea.</p>}
-      {hit.routes.map((route: TransportRoute) => (
-        <DetailTable
-          key={`${route.lineName}|${route.subLineCode}|${route.directionDescription}`}
-          rows={[["Línea", route.lineName], ["Sublínea", route.subLineCode], ["Recorrido", route.routeDescription], ["Sentido", route.directionDescription]]}
-        />
-      ))}
-      {hit.routes.length > 0 && <p className="small muted">Principal línea de transporte: si hay incidentes sobre esta calle, publicarlos en X.</p>}
+      <PopupSection title="Ubicación">
+        <DetailTable rows={[["Calle", streetLookup.location.streetName], ["Entre", crossStreetsRow(streetLookup)]]} />
+      </PopupSection>
+      <PopupSection title={hit.routes.length ? `Recorridos (${hit.routes.length})` : "Recorridos"}>
+        {hit.errorMessage && <p className="small muted">No se pudo leer la capa: {hit.errorMessage}. Solo funciona desde la red de la IM.</p>}
+        {!hit.isLoading && !hit.errorMessage && !hit.routes.length && <p className="small muted">No hay recorridos justo en el punto clicado. Probá más cerca de la línea.</p>}
+        {hit.isLoading && <p className="small muted">Buscando…</p>}
+        {lineNames.map((lineName: string) => (
+          <div key={lineName} className="popup-subsection">
+            <div className="popup-subsection-title">Línea {lineName}</div>
+            {hit.routes
+              .filter((route: TransportRoute) => route.lineName === lineName)
+              .map((route: TransportRoute) => (
+                <DetailTable key={`${route.subLineCode}|${route.directionDescription}`} rows={[["Sublínea", route.subLineCode], ["Recorrido", route.routeDescription], ["Sentido", route.directionDescription]]} />
+              ))}
+          </div>
+        ))}
+      </PopupSection>
+      {hit.routes.length > 0 && (
+        <PopupSection title="Aviso">
+          <p className="small muted" style={{ margin: 0 }}>Principal línea de transporte: si hay incidentes sobre esta calle, publicarlos en X.</p>
+        </PopupSection>
+      )}
     </div>
   );
 }
