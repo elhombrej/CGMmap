@@ -121,7 +121,7 @@ const FESTIVE_ROW_DECORATION: Record<string, { iconName: string; color: string }
   cameras: { iconName: "star", color: "#e0b24f" },
   waze: { iconName: "santa-hat", color: "#d9707a" },
   trafficLights: { iconName: "tree", color: "#4e8a72" },
-  buses: { iconName: "candy-cane", color: "#d9707a" },
+  buses: { iconName: "wreath", color: "#4e8a72" },
   viaPublica: { iconName: "gift", color: "#8f7cc4" },
   sensors: { iconName: "snowflake", color: "#5aa3c7" },
   transportLines: { iconName: "candy-cane", color: "#d9707a" },
