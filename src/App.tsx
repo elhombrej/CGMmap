@@ -694,11 +694,15 @@ export function App(): ReactElement {
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [closeRightPanel]);
   const alarmedControllers: OmniaController[] = useMemo(
-    // Newest alarm first; the ones already alarmed when monitoring started (no known start) go last.
+    // Most recently reported first (Omnia's "Tiempo": the latest to go down on top). Ties and unknown times fall
+    // back to the alarm start seen by this browser.
     () =>
       controllerStatus.controllers
         .filter((controller: OmniaController) => controller.isAlarm)
-        .sort((first: OmniaController, second: OmniaController) => (second.alarmSince ?? 0) - (first.alarmSince ?? 0)),
+        .sort(
+          (first: OmniaController, second: OmniaController) =>
+            (second.lastReportedAt ?? 0) - (first.lastReportedAt ?? 0) || (second.alarmSince ?? 0) - (first.alarmSince ?? 0),
+        ),
     [controllerStatus.controllers],
   );
   const downSensors: AcyclicaSensor[] = useMemo(

@@ -42,6 +42,9 @@ export interface OmniaController {
   activeAlarmCount: number;
   // When this browser first saw the current alarm; null if it was already alarmed when monitoring started.
   alarmSince: number | null;
+  // Omnia's "Tiempo" column: when the controller last reported a status. For a controller that is down this is the
+  // last time it was heard from, so the largest value is the one that went down most recently. Null if unknown.
+  lastReportedAt: number | null;
 }
 
 // A controller whose status changed between two polls (or was alarmed on the first poll).
@@ -80,7 +83,7 @@ export function mercatorToLatitudeLongitude(x: number, y: number): LatitudeLongi
 }
 
 // Reads Omnia's answer into controllers. The alarm-since times are filled in by the hook.
-export function parseOmniaControllers(text: string): Array<Omit<OmniaController, "alarmSince">> {
+export function parseOmniaControllers(text: string): Array<Omit<OmniaController, "alarmSince" | "lastReportedAt">> {
   const answer: { features?: OmniaFeature[] } = JSON.parse(text);
   if (!Array.isArray(answer.features)) throw new Error("Omnia respondió sin controladores (¿sesión vencida?)");
   return answer.features.flatMap((feature: OmniaFeature) => {
@@ -106,6 +109,33 @@ export function parseOmniaControllers(text: string): Array<Omit<OmniaController,
   });
 }
 
+// Omnia's controller grid (the "Controladores" table of System Overview). Unlike the map layer it carries the
+// "Tiempo" column. The area list is the one the CGM's Omnia account uses.
+const OMNIA_CONTROLLER_GRID_URL: string = "http://10.210.0.107/Omnia/WebDesktopApp/SystemOverview.aspx/GetControllers";
+const OMNIA_CONTROLLER_GRID_BODY: string = JSON.stringify({ filterAreas: "AreaID IN (2,10,11,17,18,19,104,105,112,113,114,115,116,117,118,119,120,121,122,125,126,128,131,132,133)" });
+
+// Reads the grid answer into "last reported" milliseconds per code number ("14003"). Each row is an array:
+// row[2] is the code (" 14003-1") and row[6] the .NET date "\/Date(1797701863000)\/" (milliseconds since 1970, UTC).
+export function parseOmniaGridTimes(text: string): Map<string, number> {
+  const answer: { d?: unknown[][] } = JSON.parse(text);
+  const times: Map<string, number> = new Map();
+  for (const row of answer.d ?? []) {
+    const codeNumber: string | undefined = /^\s*(\d+)-/.exec(String(row[2] ?? ""))?.[1];
+    const milliseconds: number = Number(/\d+/.exec(String(row[6] ?? ""))?.[0]);
+    if (codeNumber && Number.isFinite(milliseconds)) times.set(codeNumber, milliseconds);
+  }
+  return times;
+}
+
+// Best effort: the list still works, only unordered, if the grid cannot be read.
+async function fetchGridTimes(): Promise<Map<string, number>> {
+  try {
+    return parseOmniaGridTimes(await connectorFetchText(OMNIA_CONTROLLER_GRID_URL, { method: "POST", body: OMNIA_CONTROLLER_GRID_BODY, contentType: "application/json; charset=utf-8" }));
+  } catch {
+    return new Map();
+  }
+}
+
 // Polls while `isEnabled` and calls `onChange` with the controllers whose status changed. The first poll
 // after switching on reports the ones already alarmed (App groups them in one toast when there are many);
 // later polls report only changes: a new alarm, a change between alarm states, or a return to "On".
@@ -128,7 +158,8 @@ export function useControllerStatus(isEnabled: boolean, onChange: (changes: Cont
         return;
       }
       try {
-        const parsed = parseOmniaControllers(await connectorFetchText(OMNIA_CONTROLLERS_URL));
+        const [layerText, gridTimes] = await Promise.all([connectorFetchText(OMNIA_CONTROLLERS_URL), fetchGridTimes()]);
+        const parsed = parseOmniaControllers(layerText);
         if (isCancelled) return;
         const now: number = Date.now();
         const isFirstPoll: boolean = previousByIdentifier === null;
@@ -138,7 +169,7 @@ export function useControllerStatus(isEnabled: boolean, onChange: (changes: Cont
           const hasChanged: boolean = previous ? previous.status !== raw.status : raw.isAlarm;
           // Keep the start of an alarm across changes between alarm states (Oscuro → Intermitente).
           const alarmSince: number | null = !raw.isAlarm ? null : isFirstPoll ? null : previous && previous.status !== NORMAL_CONTROLLER_STATUS ? previous.alarmSince : now;
-          const controller: OmniaController = { ...raw, alarmSince };
+          const controller: OmniaController = { ...raw, alarmSince, lastReportedAt: gridTimes.get(raw.codeNumber) ?? null };
           if (hasChanged && (raw.isAlarm || previous)) changes.push({ controller, previousStatus: previous?.status ?? null });
           return controller;
         });

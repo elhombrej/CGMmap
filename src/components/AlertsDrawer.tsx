@@ -436,7 +436,11 @@ function ControllerRow({ controller, sources, isLastOpened, now, onOpen }: Contr
         <div className="event-title">{controller.intersection}</div>
         <div className="event-meta">
           Controlador {controller.shortNumber}
-          {controller.alarmSince ? ` · desde ${formatClockTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}` : ""}
+          {controller.alarmSince
+            ? ` · desde ${formatClockTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}`
+            : controller.lastReportedAt
+              ? ` · último reporte ${formatClockTime(controller.lastReportedAt)} · ${formatTimeAgo(controller.lastReportedAt, now)}`
+              : ""}
         </div>
         <div className="event-tags">
           <span className="tag is-not-found">{controller.status}</span>
