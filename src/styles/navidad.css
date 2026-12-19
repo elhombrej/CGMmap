@@ -88,9 +88,6 @@
 /* ---------- Festive icon variants and warmer markers ---------- */
 :root[data-festive="on"] svg.icon-normal:not(:only-child) { display: none; }
 :root[data-festive="on"] svg.icon-festive, :root[data-festive="on"] .icon svg.icon-festive { display: block; }
-/* Gold halo on markers and badges so they read as ornaments; fill colours keep their meaning. */
-:root[data-festive="on"] .map-pin { box-shadow: 0 0 0 2px rgba(232, 199, 122, .85), 0 2px 8px rgba(0, 0, 0, .25); }
-:root[data-festive="on"] .event-badge { box-shadow: 0 0 0 2px rgba(232, 199, 122, .7); }
 /* The mode switch under the portal link: pink instead of black when selected. */
 :root[data-festive="on"] .mode-switch-option.is-selected { background: var(--adg-teal); color: #3a1119; }
 
