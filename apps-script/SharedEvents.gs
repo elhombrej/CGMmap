@@ -1,7 +1,7 @@
 // ---- Shared events: accidents and stopped vehicles with "Visto" / "No ubicable" reviews -------------------
 // The React map (src/hooks/useSharedState.ts) polls ?src=state every 10 s and sends reviews with doPost.
 // Every operator sees the same list of what Waze reports right now. There is no history: an event is deleted
-// a few minutes after it leaves the Waze feed. The grace period only covers Waze briefly dropping an alert and
+// an hour after it leaves the Waze feed. The grace period only covers Waze briefly dropping an alert and
 // sending it again, so its review and comments are not lost when it comes back.
 //
 // Storage, no database:
@@ -17,7 +17,7 @@ const EVENT_LIST_CACHE_KEY = "ev_list";
 const EVENT_TRACKED_AT_CACHE_KEY = "ev_tracked_at";
 const EVENT_SWEPT_CACHE_KEY = "ev_swept";
 const PRESENCE_CACHE_KEY = "presence";
-const EVENT_RETENTION_MS = 10 * 60 * 1000;   // kept 10 minutes after Waze last reported it
+const EVENT_RETENTION_MS = 60 * 60 * 1000;   // kept 60 minutes after Waze last reported it, so a re-sent report still finds its incident
 const EVENT_REFRESH_MS = 55 * 1000;
 const PRESENCE_WINDOW_MS = 35 * 1000;   // a user counts as online if they polled in the last 35 s
 const STOPPED_VEHICLE_SUBTYPES = ["HAZARD_ON_ROAD_CAR_STOPPED", "HAZARD_ON_SHOULDER_CAR_STOPPED"];
@@ -42,6 +42,7 @@ function handleSharedState(event) {
 
 // POST {"action":"review", ...} stores a "Visto" / "No ubicable" decision.
 // POST {"action":"comment", text} adds an operator note to the event.
+// POST {"action":"relocate", coordinates} stores the corrected point of the incident (validatedCoordinates).
 // POST {"action":"view", ...} records that someone opened the event's popup (light blue ring on the map,
 // and the "Abierto por" list in the popup). Each name is kept once, with the time it first opened the event.
 // The page sends both as text/plain so the browser makes no CORS preflight.
@@ -54,7 +55,7 @@ function doPost(event) {
     if (request.action === "login") return jsonOutput(handleLogin(request));   // the only call that needs no token (Auth.gs)
     if (!isTokenValid(request.token)) return jsonOutput({ error: AUTH_ERROR_TEXT });
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
-    if (request.action !== "review" && request.action !== "view" && request.action !== "comment") return jsonOutput({ error: "unknown action" });
+    if (request.action !== "review" && request.action !== "view" && request.action !== "comment" && request.action !== "relocate") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);
     if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });
     const status = request.status === "confirmed" || request.status === "not_found" ? request.status : null;
@@ -69,6 +70,14 @@ function doPost(event) {
         const alreadyViewed = viewers.some((viewer) => viewer.userName === reviewerName);
         if (alreadyViewed || viewers.length >= MAXIMUM_VIEWERS_PER_EVENT) return jsonOutput({ events: events, serverTime: Date.now() });
         target.viewers = viewers.concat([{ userName: reviewerName, viewedAt: Date.now() }]);
+      } else if (request.action === "relocate") {
+        // The corrected point of the incident ("Reubicar"); null clears it and goes back to Waze's point.
+        const point = request.coordinates;
+        const isValidPoint = Array.isArray(point) && isFinite(Number(point[0])) && isFinite(Number(point[1]));
+        if (point && !isValidPoint) return jsonOutput({ error: "Punto inválido." });
+        target.validatedCoordinates = isValidPoint ? [Number(point[0]), Number(point[1])] : null;
+        target.validatedBy = isValidPoint ? reviewerName : "";
+        target.validatedAt = isValidPoint ? Date.now() : 0;
       } else if (request.action === "comment") {
         const text = String(request.text || "").trim().slice(0, 200);
         if (!text) return jsonOutput({ error: "El comentario está vacío." });
@@ -218,7 +227,7 @@ function trimEventsToBudget(events) {
   let totalBytes = 0;
   events.forEach((item) => { totalBytes += storedSize(item); });
   if (totalBytes <= EVENT_STORAGE_BUDGET_BYTES) return [];
-  const hasOperatorWork = (item) => Boolean(item.review || (item.comments && item.comments.length));
+  const hasOperatorWork = (item) => Boolean(item.review || item.validatedCoordinates || (item.comments && item.comments.length));
   const candidates = events
     .filter((item) => !item.isActive)
     .sort((first, second) =>

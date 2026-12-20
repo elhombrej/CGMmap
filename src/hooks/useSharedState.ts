@@ -17,7 +17,7 @@
 // "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EventReview, EventViewer, ReviewRequest, CommentRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 import { readCached, writeCached } from "../browserCache";
@@ -38,6 +38,8 @@ export interface SharedState {
   lastServerError: ServerError | null;
   sendReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
   sendComment: (eventIdentifier: string, text: string) => Promise<boolean>;
+  // Saves the corrected point of an incident (null goes back to Waze's point). Resolves to false when not saved.
+  sendRelocation: (eventIdentifier: string, coordinates: LatitudeLongitude | null) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
   // Asks for the Waze feed now (confirmations change quickly); skipped when one was asked for in the last 20 s.
   refreshWaze: () => void;
@@ -302,8 +304,22 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
     }
   }, [applyEvents, reportError]);
 
+  const sendRelocation = useCallback(async (eventIdentifier: string, coordinates: LatitudeLongitude | null): Promise<boolean> => {
+    const request: RelocateRequest = { action: "relocate", eventIdentifier, coordinates, userName: userNameReference.current };
+    try {
+      const response: ReviewResponse = await postApiJson<ReviewResponse>(request);
+      if (response.error) reportError(response.error);
+      else if (response.events) applyEvents(response.events, response.serverTime);
+      return !response.error;
+    } catch (error) {
+      reportError("No se pudo guardar la ubicación: " + (error instanceof Error ? error.message : String(error)));
+      return false;
+    }
+  }, [applyEvents, reportError]);
+
   return {
     sendComment,
+    sendRelocation,
     connectionState,
     wazeSnapshot,
     trackedEvents,

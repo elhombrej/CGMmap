@@ -934,3 +934,12 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .service-values { display: flex; flex-wrap: wrap; gap: 6px; }
 .service-value { padding: 4px 8px; border: 1px solid var(--adg-border); background: var(--adg-muted); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .service-value:hover { border-color: var(--adg-fg); }
+
+/* "Reubicar": the note under the detail table and the draggable pin on the map. */
+.relocation-block { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--adg-border); font-size: 13px; line-height: 1.4; }
+.relocation-block .icon { flex: none; margin-top: 2px; color: var(--adg-muted-fg); }
+.relocation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+.relocation-actions .button { flex: none; padding: 6px 12px; }
+.relocation-pin { color: #7c3aed; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); cursor: grab; }
+.relocation-pin svg { fill: #fff; }
+.popup-table .row-select { width: 100%; padding-top: 3px; padding-bottom: 3px; font-size: 13px; }

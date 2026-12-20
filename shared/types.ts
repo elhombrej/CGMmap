@@ -100,6 +100,11 @@ export interface TrackedEvent {
   // Optional because events stored before this field existed do not have it.
   viewers?: EventViewer[];
   comments?: EventComment[];
+  // Where an operator dragged the point to ("Reubicar"): the true place of the incident. Waze reports of the same kind
+  // near it are treated as the same incident, and the map draws the event here instead of at `coordinates`.
+  validatedCoordinates?: LatitudeLongitude | null;
+  validatedBy?: string;
+  validatedAt?: number;
   // Browser only (src/waze/eventGroups.ts): every report of the group this event stands for, itself included.
   memberIdentifiers?: string[];
 }
@@ -132,6 +137,14 @@ export interface CommentRequest {
   action: "comment";
   eventIdentifier: string;
   text: string;
+  userName: string;
+}
+
+// Body of the relocation POST: the corrected point of an event, or null to go back to where Waze put it.
+export interface RelocateRequest {
+  action: "relocate";
+  eventIdentifier: string;
+  coordinates: LatitudeLongitude | null;
   userName: string;
 }
 

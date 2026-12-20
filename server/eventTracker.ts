@@ -5,7 +5,7 @@
 // server/index.ts calls `applyWazeSnapshot` after each Waze poll and `setReview` when a client
 // clicks "Visto" or "No ubicable"; both return data that server/index.ts broadcasts to clients.
 
-import type { EventReview, EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeSnapshot } from "../shared/types.js";
+import type { LatitudeLongitude, EventReview, EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeSnapshot } from "../shared/types.js";
 import type { SharedCache } from "./sharedCache.js";
 
 export const EVENT_KEY_PREFIX: string = "event:";
@@ -64,6 +64,9 @@ export class EventTracker {
           review: previous?.review ?? null,
           viewers: previous?.viewers ?? [],
           comments: previous?.comments ?? [],
+          validatedCoordinates: previous?.validatedCoordinates ?? null,
+          validatedBy: previous?.validatedBy,
+          validatedAt: previous?.validatedAt,
         };
         if (!previous && !isSeedingRun) newEventIdentifiers.push(alert.identifier);
         this.store(trackedEvent);
@@ -104,6 +107,14 @@ export class EventTracker {
     const trackedEvent: TrackedEvent | undefined = this.cache.get<TrackedEvent>(EVENT_KEY_PREFIX + eventIdentifier);
     if (!trackedEvent) return null;
     this.store({ ...trackedEvent, comments: [...(trackedEvent.comments ?? []), { userName, text, createdAt: Date.now() }].slice(-15) }, trackedEvent.lastSeenAt);
+    return this.listEvents();
+  }
+
+  // Saves the corrected point of an event (or clears it with null). Returns the updated list, or null when unknown.
+  setValidatedLocation(eventIdentifier: string, coordinates: LatitudeLongitude | null, userName: string): TrackedEvent[] | null {
+    const trackedEvent: TrackedEvent | undefined = this.cache.get<TrackedEvent>(EVENT_KEY_PREFIX + eventIdentifier);
+    if (!trackedEvent) return null;
+    this.store({ ...trackedEvent, validatedCoordinates: coordinates, validatedBy: coordinates ? userName : undefined, validatedAt: coordinates ? Date.now() : undefined }, trackedEvent.lastSeenAt);
     return this.listEvents();
   }
 

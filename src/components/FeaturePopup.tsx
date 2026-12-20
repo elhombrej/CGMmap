@@ -7,7 +7,7 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import type { EventComment, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -92,14 +92,14 @@ function cityIfNotMontevideo(city: string): string {
 
 interface CopyRowButtonProps {
   source: ReportSource;
-  // The dropdowns of ReportChoicesFields, copied as "Tipo de obstrucción" and "Dirección".
+  // The dropdowns of reportChoiceRows, copied as "Tipo de obstrucción" and "Dirección".
   choices: ReportChoices;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
 }
 
 // The popup's "Dirección" and "Tipo de obstrucción", preset from Waze (defaultReportChoices) and reset whenever
-// another event is opened. AlertPopup and LinePopup show them with ReportChoicesFields and hand them to "Copiar fila".
+// another event is opened. AlertPopup and LinePopup show them as detail rows (reportChoiceRows) and hand them to "Copiar fila".
 function useReportChoices(source: ReportSource, identifier: string): [ReportChoices, (change: Partial<ReportChoices>) => void] {
   const [choices, setChoices] = useState<ReportChoices>(() => defaultReportChoices(source));
   useEffect(() => {
@@ -110,34 +110,28 @@ function useReportChoices(source: ReportSource, identifier: string): [ReportChoi
   return [choices, (change: Partial<ReportChoices>) => setChoices((previous: ReportChoices) => ({ ...previous, ...change }))];
 }
 
-interface ReportChoicesFieldsProps {
-  choices: ReportChoices;
-  onChange: (change: Partial<ReportChoices>) => void;
-}
-
-// Two small dropdowns with the incident sheet's options. "Dirección" can be left as "Sin dato" when Waze gave none.
-function ReportChoicesFields({ choices, onChange }: ReportChoicesFieldsProps): ReactElement {
-  return (
-    <div className="report-choices">
-      <label>
-        <span className="field-label">Dirección</span>
-        <select className="select-input" value={choices.direction} onChange={(changeEvent) => onChange({ direction: changeEvent.target.value })}>
-          <option value="">Sin dato</option>
-          {DIRECTION_OPTIONS.map((option: string) => (
-            <option key={option} value={option}>{option}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span className="field-label">Tipo de obstrucción</span>
-        <select className="select-input" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
-          {OBSTRUCTION_OPTIONS.map((option: string) => (
-            <option key={option} value={option}>{option}</option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
+// "Dirección" and "Tipo de obstrucción" as two rows of the detail table, each with a small dropdown holding the
+// incident sheet's options. "Dirección" can be left as "Sin dato" when Waze gave none.
+function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<ReportChoices>) => void): Array<[string, ReactNode]> {
+  return [
+    [
+      "Dirección",
+      <select key="direction" className="select-input row-select" aria-label="Dirección" value={choices.direction} onChange={(changeEvent) => onChange({ direction: changeEvent.target.value })}>
+        <option value="">Sin dato</option>
+        {DIRECTION_OPTIONS.map((option: string) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>,
+    ],
+    [
+      "Tipo de obstrucción",
+      <select key="obstruction" className="select-input row-select" aria-label="Tipo de obstrucción" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
+        {OBSTRUCTION_OPTIONS.map((option: string) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>,
+    ],
+  ];
 }
 
 // "Copiar fila": copies the event as one row of the incident sheet (src/events/eventReportRow.ts builds it).
@@ -214,8 +208,8 @@ function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeC
 }
 
 // Two-column label/value table that skips empty values.
-function DetailTable({ rows }: { rows: Array<[string, string]> }): ReactElement | null {
-  const filledRows: Array<[string, string]> = rows.filter(([, value]) => value !== "" && value !== "0");
+function DetailTable({ rows }: { rows: Array<[string, ReactNode]> }): ReactElement | null {
+  const filledRows: Array<[string, ReactNode]> = rows.filter(([, value]) => value !== "" && value !== "0" && value !== null && value !== false);
   if (!filledRows.length) return null;
   return (
     <table className="popup-table">
@@ -313,52 +307,7 @@ export interface NearbyWork {
   distanceMeters: number;
 }
 
-interface CommentsSectionProps {
-  trackedEvent: TrackedEvent;
-  isOnline: boolean;
-  // Resolves to false when the comment was not saved, so the typed text is kept for another try.
-  onComment: (eventIdentifier: string, text: string) => Promise<boolean>;
-}
-
-// Notes the operators leave on an accident or stopped vehicle. Everyone sees them; they live as long as the event.
-function CommentsSection({ trackedEvent, isOnline, onComment }: CommentsSectionProps): ReactElement {
-  const [draft, setDraft] = useState<string>("");
-  const [isSending, setIsSending] = useState<boolean>(false);
-  const send = async (): Promise<void> => {
-    if (!draft.trim() || isSending) return;
-    setIsSending(true);
-    if (await onComment(trackedEvent.identifier, draft.trim())) setDraft("");
-    setIsSending(false);
-  };
-  return (
-    <div className="comments">
-      <div className="viewers-label">Comentarios</div>
-      {(trackedEvent.comments ?? []).map((comment: EventComment) => (
-        <div key={`${comment.createdAt}-${comment.userName}`} className="comment">
-          <span className="small muted">
-            <strong title={comment.userName}>{firstNameOf(comment.userName)}</strong> · {formatClockTime(comment.createdAt)}
-          </span>
-          <span>{comment.text}</span>
-        </div>
-      ))}
-      <form
-        className="comment-form"
-        onSubmit={(submitEvent) => {
-          submitEvent.preventDefault();
-          void send();
-        }}
-      >
-        <input value={draft} maxLength={200} placeholder="Escribir un comentario" aria-label="Escribir un comentario" onChange={(changeEvent) => setDraft(changeEvent.target.value)} />
-        <button type="submit" className="text-link" disabled={!isOnline || isSending || !draft.trim()}>
-          {isSending ? "Enviando…" : "Enviar"}
-        </button>
-      </form>
-    </div>
-  );
-}
-
 interface AlertPopupProps {
-  onComment: (eventIdentifier: string, text: string) => Promise<boolean>;
   alert: WazeAlertFeature | undefined;
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
@@ -377,6 +326,55 @@ interface AlertPopupProps {
   onOpenSource?: (selection: MapSelection) => void;
   // For a "Semáforo con falla": removes it, and the other Waze faults of the same corner, from everyone's map.
   onRemoveWazeFaults?: (identifiers: string[]) => void;
+  // "Reubicar" (App.tsx): the point being dragged, if it is this event's, and what the buttons do.
+  relocation?: { identifier: string; coordinates: LatitudeLongitude } | null;
+  onStartRelocation?: (identifier: string, coordinates: LatitudeLongitude) => void;
+  onSaveRelocation?: () => void;
+  onCancelRelocation?: () => void;
+  onResetRelocation?: (identifier: string) => void;
+}
+
+// "¿El punto es incorrecto?": the operator drags the incident's pin to where it really is (the map shows a draggable
+// pin), saves it for everyone, and later reports near it join the same incident. A corrected point can go back to Waze's.
+function RelocationBlock({ trackedEvent, relocation, onStart, onSave, onCancel, onReset }: {
+  trackedEvent: TrackedEvent;
+  relocation: { identifier: string; coordinates: LatitudeLongitude } | null | undefined;
+  onStart?: (identifier: string, coordinates: LatitudeLongitude) => void;
+  onSave?: () => void;
+  onCancel?: () => void;
+  onReset?: (identifier: string) => void;
+}): ReactElement {
+  const isRelocating: boolean = relocation?.identifier === trackedEvent.identifier;
+  return (
+    <div className="relocation-block">
+      <Icon name="map-pin" size={14} />
+      <div className="grow">
+        {isRelocating ? (
+          <>
+            <span>Arrastrá el punto del mapa al lugar exacto y guardá.</span>
+            <span className="relocation-actions">
+              <button className="button primary" onClick={onSave}>Guardar ubicación</button>
+              <button className="text-link" onClick={onCancel}>Cancelar</button>
+            </span>
+          </>
+        ) : (
+          <>
+            <span>
+              {trackedEvent.validatedCoordinates
+                ? `Ubicación validada por ${firstNameOf(trackedEvent.validatedBy ?? "")}${trackedEvent.validatedAt ? ` · ${formatClockTime(trackedEvent.validatedAt)}` : ""}.`
+                : "¿El punto del incidente es incorrecto?"}
+            </span>
+            <span className="relocation-actions">
+              <button className="text-link" onClick={() => onStart?.(trackedEvent.identifier, trackedEvent.coordinates)}>Reubicar</button>
+              {trackedEvent.validatedCoordinates && (
+                <button className="text-link" onClick={() => onReset?.(trackedEvent.identifier)}>Volver a la de Waze</button>
+              )}
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 // "Posible evento previsto": a permitted work, closure or parking reservation right where a vehicle stopped
@@ -396,7 +394,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -425,18 +423,20 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
           ["Descripción", source.description],
           ["Publicado", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
           ["Confiabilidad", alert ? `${alert.reliability}/10` : ""],
+          // The feed sends "nThumbsUp" as 0 for every report, so Waze's "confidence" (its score from other drivers'
+          // reactions) is what tells whether anyone backed the report. A real count shows if Waze ever sends one.
+          [
+            "Apoyo de conductores",
+            alert
+              ? `${alert.confidence}/10${alert.thumbsUpCount > 0 ? ` · ${alert.thumbsUpCount} ${alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : ""}${wazeFetchedAt ? ` · actualizado ${formatTimeAgo(wazeFetchedAt)}` : ""}`
+              : "",
+          ],
+          ...reportChoiceRows(choices, changeChoices),
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="waze" onOpen={onOpenSource} />
-      <ReportChoicesFields choices={choices} onChange={changeChoices} />
-      {/* The feed sends "nThumbsUp" as 0 for every report, so Waze's "confidence" (its score from other drivers'
-          reactions) is what tells whether anyone backed the report. A real count shows if Waze ever sends one. */}
-      {alert && (
-        <div className="thumbs-line" title="Puntaje de Waze según las reacciones de otros conductores">
-          <Icon name="thumbs-up" size={14} /> Apoyo de conductores: {alert.confidence}/10
-          {alert.thumbsUpCount > 0 ? ` · ${alert.thumbsUpCount} ${alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : ""}
-          {wazeFetchedAt ? <span className="muted"> · actualizado {formatTimeAgo(wazeFetchedAt)}</span> : null}
-        </div>
+      {isPriority && trackedEvent && trackedEvent.isActive && (
+        <RelocationBlock trackedEvent={trackedEvent} relocation={relocation} onStart={onStartRelocation} onSave={onSaveRelocation} onCancel={onCancelRelocation} onReset={onResetRelocation} />
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
       {/* Only for crashes: whether "Publicar en X" is required, because the crash is on a bus route (emerald) or not (orange). */}
@@ -452,7 +452,6 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onComment,
       )}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
-      {isPriority && trackedEvent && <CommentsSection key={trackedEvent.identifier} trackedEvent={trackedEvent} isOnline={isOnline} onComment={onComment} />}
       <div className="popup-actions is-pinned">
         <CopyInfoButton
           onNotify={onNotify}
@@ -545,10 +544,9 @@ export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby =
   return (
     <div className="popup">
       <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={line.street || line.name} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
-      <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsRow(streetLookup)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details]} />
+      <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsRow(streetLookup)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details, ...(line.layer === "jams" ? reportChoiceRows(choices, changeChoices) : [])]} />
       {line.layer === "jams" && (
         <>
-          <ReportChoicesFields choices={choices} onChange={changeChoices} />
           <div className="popup-actions is-pinned">
             <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
             <PostButtons
@@ -1021,7 +1019,6 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
         ))}
       </ul>
       <div className="popup-actions">
-        <PostButtons presets={TRAFFIC_LIGHT_PRESETS} values={{ place: group.place.label || newest.locationText, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
         {openKeys.length > 0 && !seenReport && (
           <button className="text-link" onClick={() => onMark(openKeys, "seen")} title="Alguien lo está atendiendo: los nuevos reportes de esta esquina no vuelven a avisar">
             Marcar visto
@@ -1041,6 +1038,10 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
         <button className="text-link" onClick={() => onMark(group.reports.map((report: TrafficLightReport) => report.key), "hidden")}>
           Quitar del mapa
         </button>
+      </div>
+      {/* Like the Waze drawer: "Publicar en X" stays pinned at the bottom of the drawer whatever loads above it. */}
+      <div className="popup-actions is-pinned">
+        <PostButtons presets={TRAFFIC_LIGHT_PRESETS} values={{ place: group.place.label || newest.locationText, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
       </div>
     </div>
   );

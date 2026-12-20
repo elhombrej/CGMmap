@@ -177,8 +177,6 @@ export function App(): ReactElement {
   settingsReference.current = settings;
   // The current Waze area filter, for the new-event handler (which is created before the cameras load).
   const areaFilterReference = useRef<WazeAreaFilter | null>(null);
-  // Driver heading of each Waze report, for "Combinar reportes similares" (src/waze/eventGroups.ts).
-  const headingByIdentifierReference = useRef<Map<string, number | null>>(new Map());
 
   // Applies the chosen theme to the whole page (theme.css switches its tokens on data-theme="dark").
   useEffect(() => {
@@ -242,8 +240,8 @@ export function App(): ReactElement {
     const watchedEvents: TrackedEvent[] = newEvents
       .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped))
       .filter((trackedEvent: TrackedEvent) => !areaFilter || (areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt)))
-      // One more report of an incident already on the map (or seen in the last 10 minutes) is not announced.
-      .filter((trackedEvent: TrackedEvent) => !currentSettings.combineSimilarReports || !joinsExistingGroup(trackedEvent, headingByIdentifierReference.current.get(trackedEvent.identifier) ?? null));
+      // One more report of an incident already on the map (or seen in the last 45 minutes) is not announced.
+      .filter((trackedEvent: TrackedEvent) => !currentSettings.combineSimilarReports || !joinsExistingGroup(trackedEvent));
     if (!watchedEvents.length) return;
     if (watchedEvents.length <= 3) {
       watchedEvents.forEach((trackedEvent: TrackedEvent) =>
@@ -500,16 +498,13 @@ export function App(): ReactElement {
   // case Waze sends it again, and it is hidden here as soon as it ends.
   // With "Combinar reportes similares" on, several reports of one incident show as one event: the earliest,
   // with `memberIdentifiers` (src/waze/eventGroups.ts); the other reports' pins are hidden.
-  headingByIdentifierReference.current = useMemo(
-    () => new Map((sharedState.wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => [alert.identifier, alert.heading])),
-    [sharedState.wazeSnapshot],
-  );
   const groupedEvents: GroupedEvents = useMemo(
     () =>
       groupEvents(
         sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
-        (identifier: string) => headingByIdentifierReference.current.get(identifier) ?? null,
         settings.combineSimilarReports,
+        // Reports that already left the feed but are still kept: remembered so a re-sent report joins its incident.
+        sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => !trackedEvent.isActive),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sharedState.trackedEvents, areaFilter, staleSignature, settings.combineSimilarReports],
@@ -522,6 +517,7 @@ export function App(): ReactElement {
     const snapshot: WazeSnapshot | null = sharedState.wazeSnapshot;
     if (!snapshot) return null;
     const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
+    const correctedPointByIdentifier: Map<string, LatitudeLongitude> = new Map(trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.validatedCoordinates).map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.validatedCoordinates!]));
     const groupSizeByIdentifier: Map<string, number> = new Map(trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.memberIdentifiers?.length ?? 1]));
     // With combining on, Waze traffic-light faults are merged by corner, and the ones at a corner that already has
     // an open sheet report or an alarmed Omnia controller are left to that incident (its popup lists them under
@@ -551,6 +547,8 @@ export function App(): ReactElement {
         .filter((alert: WazeAlertFeature) => isAlertKindShown(alert, hiddenKinds))
         .filter((alert: WazeAlertFeature) => !isSettledFault(alert))
         .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert))
+        // Where an operator corrected the incident ("Reubicar"), the pin follows.
+        .map((alert: WazeAlertFeature) => (correctedPointByIdentifier.get(alert.identifier) ? { ...alert, coordinates: correctedPointByIdentifier.get(alert.identifier)! } : alert))
         .map((alert: WazeAlertFeature) => {
           const reportCount: number = groupSizeByIdentifier.get(alert.identifier) ?? 1;
           return reportCount > 1 ? { ...alert, reportCount } : alert;
@@ -658,14 +656,32 @@ export function App(): ReactElement {
     memberIdentifiersOf(eventsByIdentifier.get(eventIdentifier), eventIdentifier).forEach((identifier: string) => sendReview(identifier, status));
   }, [sendReview, eventsByIdentifier]);
 
-  const sendComment = sharedState.sendComment;
-  const handleComment = useCallback(async (eventIdentifier: string, text: string): Promise<boolean> => {
+  // "Reubicar": the operator drags the point of an accident or stopped vehicle to where it really is. The point is
+  // saved for everyone (validatedCoordinates), and later reports near it join the same incident (eventGroups.ts).
+  const sendRelocation = sharedState.sendRelocation;
+  const [relocation, setRelocation] = useState<{ identifier: string; coordinates: LatitudeLongitude } | null>(null);
+  const startRelocation = useCallback((identifier: string, coordinates: LatitudeLongitude): void => {
     if (!settingsReference.current.userName) {
       setIsNameDialogOpen(true);
-      return false;
+      return;
     }
-    return sendComment(eventIdentifier, text);
-  }, [sendComment]);
+    setRelocation({ identifier, coordinates });
+  }, []);
+  const saveRelocation = useCallback(async (): Promise<void> => {
+    if (!relocation) return;
+    const isSaved: boolean = await sendRelocation(relocation.identifier, relocation.coordinates);
+    if (isSaved) {
+      setRelocation(null);
+      notify("Ubicación guardada", true);
+    }
+  }, [relocation, sendRelocation, notify]);
+  // Opening anything else ends the relocation.
+  useEffect(() => {
+    if (relocation && selection?.identifier !== relocation.identifier) setRelocation(null);
+  }, [selection, relocation]);
+  const resetRelocation = useCallback(async (identifier: string): Promise<void> => {
+    if (await sendRelocation(identifier, null)) notify("Vuelve a la ubicación de Waze", true);
+  }, [sendRelocation, notify]);
 
   // Opening an accident or stopped vehicle (on the map, in the drawer or from a toast) tells everyone this
   // user looked at it: useSharedState adds the name to the event's viewers once, and the pin gets a light
@@ -848,7 +864,11 @@ export function App(): ReactElement {
           trackedEvent={eventsByIdentifier.get(selection.identifier)}
           isOnline={isOnline}
           onReview={handleReview}
-          onComment={handleComment}
+          relocation={relocation}
+          onStartRelocation={startRelocation}
+          onSaveRelocation={() => void saveRelocation()}
+          onCancelRelocation={() => setRelocation(null)}
+          onResetRelocation={(identifier: string) => void resetRelocation(identifier)}
           operatorFirstName={operatorFirstName}
           onNotify={notify}
           nearbyWork={selectedNearbyWork}
@@ -874,7 +894,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, handleComment, selectionTrafficLightSources, openSource, removeWazeFaults]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1115,6 +1135,8 @@ export function App(): ReactElement {
         keepDownSensors={settings.keepDownSensors}
         controllers={controllerStatus.controllers}
         showAllControllers={settings.watchControllers}
+        relocation={relocation}
+        onRelocationMove={(coordinates: LatitudeLongitude) => setRelocation((previous) => (previous ? { ...previous, coordinates } : previous))}
         keepDownControllers={settings.keepDownControllers}
         uteZones={coveredUteZones}
         showUte={settings.showUte}

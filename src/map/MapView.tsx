@@ -13,6 +13,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
+import { iconSvgMarkup } from "../icons";
 import type { CameraFeature } from "./parseKml";
 import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
 import { OverlapFan, type FanPin } from "./overlapFan";
@@ -73,6 +74,9 @@ interface MapViewProps {
   // `showAllControllers` (the "Controladores Omnia" switch).
   controllers: OmniaController[];
   showAllControllers: boolean;
+  // "Reubicar": a draggable point where the operator drags an incident to its true place; `onRelocationMove` reports the drop.
+  relocation: { identifier: string; coordinates: LatitudeLongitude } | null;
+  onRelocationMove: (coordinates: LatitudeLongitude) => void;
   // "Mantener controladores fuera de On": with `showAllControllers` off, still draw the ones out of "On".
   keepDownControllers: boolean;
   // UTE outage zones (useUteOutages; empty while neither UTE switch is on). Every zone in UTE's colours with
@@ -486,6 +490,33 @@ export function MapView(props: MapViewProps): ReactElement {
     });
     overlapFanReference.current?.registerPins("waze", fanPins);
   }, [props.wazeSnapshot, props.showWaze, ringStateByIdentifier]);
+
+  // "Reubicar": one draggable pin, dropped where the incident really is. Only its first position is read from
+  // props (it follows the operator's drag by itself), so a drop does not rebuild it under the pointer.
+  const relocationIdentifier: string | null = props.relocation?.identifier ?? null;
+  const relocationStart: LatitudeLongitude | null = props.relocation?.coordinates ?? null;
+  const relocationStartReference = useRef<LatitudeLongitude | null>(null);
+  relocationStartReference.current = relocationStart;
+  const onRelocationMoveReference = useRef(props.onRelocationMove);
+  onRelocationMoveReference.current = props.onRelocationMove;
+  useEffect(() => {
+    const start: LatitudeLongitude | null = relocationStartReference.current;
+    if (!map || !relocationIdentifier || !start) return;
+    const marker: L.Marker = L.marker(start, {
+      draggable: true,
+      zIndexOffset: 5000,
+      icon: L.divIcon({ className: "", iconSize: [34, 34], iconAnchor: [17, 34], html: `<div class="relocation-pin">${iconSvgMarkup("map-pin", 28, 2)}</div>` }),
+    });
+    marker.bindTooltip("Arrastrá al lugar exacto", { permanent: true, direction: "top", offset: [0, -34] });
+    marker.on("dragend", () => {
+      const point: L.LatLng = marker.getLatLng();
+      onRelocationMoveReference.current([point.lat, point.lng]);
+    });
+    marker.addTo(map);
+    return () => {
+      marker.remove();
+    };
+  }, [map, relocationIdentifier]);
 
   // Opens the shared popup wherever the current selection is, and closes it when the selection clears.
   useEffect(() => {

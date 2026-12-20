@@ -4,13 +4,16 @@
 //
 // Accidents and stopped vehicles (the shared tracked events) join one group when they are:
 //   - the same kind (accident with accident, stopped vehicle with stopped vehicle),
-//   - within 150 m of a report already in the group,
-//   - on a similar street (same name after removing "Av.", "Bv."…, one inside the other, or one blank),
-//   - going a similar way (driver headings at most 60° apart, or one unknown).
+//   - within 200 m of a report already in the group (any street: a corner is reported under either street), or
+//     within 500 m of it on a similar street (same name after removing "Av.", "Bv."…, one inside the other, or
+//     one blank). Drivers going the other way mark the report on the other carriageway and often far from the
+//     spot, so the driver heading is not used.
+//   - Where an operator corrected the point ("Reubicar", `validatedCoordinates`) that point counts too, so later
+//     reports near the true place join the same incident.
 // A group shows as its earliest report (its start time is the first report's), with "N reportes" on the pin,
 // in the drawer and in the popup. Marking it "Visto" / "No ubicable" marks every report of the group.
 //
-// Keep-alive: a group is remembered for 10 minutes after its last report leaves the feed. Waze drops and
+// Keep-alive: a group is remembered for 45 minutes after its last report leaves the feed. Waze drops and
 // re-sends reports all the time (a driver says "ya no está", another reports it again a minute later with a new
 // identifier); a new report that matches a remembered group joins it instead of being announced as new, so
 // toasts, sound and notices only come when a group is created (see `joinsExistingGroup` in App.tsx).
@@ -25,19 +28,18 @@ import type { TrackedEvent, WazeAlertFeature } from "../../shared/types";
 import { distanceMeters } from "../map/geometry";
 import { wazeAlertKind } from "./wazeKinds";
 
-const GROUP_RADIUS_METERS: number = 150;
-const MAXIMUM_HEADING_DIFFERENCE_DEGREES: number = 60;
-const GROUP_GRACE_MILLISECONDS: number = 10 * 60 * 1000;
+const CLOSE_RADIUS_METERS: number = 200;
+const SAME_STREET_RADIUS_METERS: number = 500;
+const GROUP_GRACE_MILLISECONDS: number = 45 * 60 * 1000;
 const TRAFFIC_LIGHT_RADIUS_METERS: number = 60;
 
-// One remembered group: its kind, street and heading (of the report that created it), and every report that
+// One remembered group: its kind and street (of the report that created it), and every report that
 // has been part of it with where it was.
 interface RememberedGroup {
   kind: TrackedEvent["kind"];
   // The report that created the group: the only one announced.
   creatorIdentifier: string;
   street: string;
-  heading: number | null;
   members: Map<string, TrackedEvent["coordinates"]>;
   lastSeenAt: number;
 }
@@ -63,47 +65,42 @@ function areStreetsSimilar(first: string, second: string): boolean {
   return firstName === secondName || firstName.includes(secondName) || secondName.includes(firstName);
 }
 
-function areHeadingsSimilar(first: number | null, second: number | null): boolean {
-  if (first === null || second === null) return true;
-  const difference: number = Math.abs(first - second) % 360;
-  return Math.min(difference, 360 - difference) <= MAXIMUM_HEADING_DIFFERENCE_DEGREES;
-}
-
 function groupOf(identifier: string): RememberedGroup | undefined {
   return rememberedGroups.find((group: RememberedGroup) => group.members.has(identifier));
 }
 
 // The remembered group a new report belongs to, if any.
-function matchingGroup(trackedEvent: TrackedEvent, heading: number | null, now: number): RememberedGroup | undefined {
-  return rememberedGroups.find(
-    (group: RememberedGroup) =>
-      now - group.lastSeenAt <= GROUP_GRACE_MILLISECONDS &&
-      group.kind === trackedEvent.kind &&
-      areStreetsSimilar(group.street, trackedEvent.street) &&
-      areHeadingsSimilar(group.heading, heading) &&
-      [...group.members.values()].some((coordinates) => distanceMeters(coordinates, trackedEvent.coordinates) <= GROUP_RADIUS_METERS),
-  );
+function matchingGroup(trackedEvent: TrackedEvent, now: number): RememberedGroup | undefined {
+  return rememberedGroups.find((group: RememberedGroup) => {
+    if (now - group.lastSeenAt > GROUP_GRACE_MILLISECONDS || group.kind !== trackedEvent.kind) return false;
+    const nearestMeters: number = Math.min(...[...group.members.values()].map((coordinates) => distanceMeters(coordinates, trackedEvent.coordinates)));
+    return nearestMeters <= CLOSE_RADIUS_METERS || (nearestMeters <= SAME_STREET_RADIUS_METERS && areStreetsSimilar(group.street, trackedEvent.street));
+  });
 }
 
 // Puts a report in its group, creating one when nothing matches. Returns whether it joined an existing group
 // (false when it created one, also when it had already been placed as the creator by `groupEvents`).
-function placeInGroup(trackedEvent: TrackedEvent, heading: number | null, now: number): boolean {
+function placeInGroup(trackedEvent: TrackedEvent, now: number): boolean {
   const knownGroup: RememberedGroup | undefined = groupOf(trackedEvent.identifier);
-  if (knownGroup) return knownGroup.creatorIdentifier !== trackedEvent.identifier;
-  const group: RememberedGroup | undefined = matchingGroup(trackedEvent, heading, now);
+  if (knownGroup) {
+    // A corrected point moves the member, so the group follows the operator's correction.
+    knownGroup.members.set(trackedEvent.identifier, trackedEvent.coordinates);
+    return knownGroup.creatorIdentifier !== trackedEvent.identifier;
+  }
+  const group: RememberedGroup | undefined = matchingGroup(trackedEvent, now);
   if (group) {
     group.members.set(trackedEvent.identifier, trackedEvent.coordinates);
     group.lastSeenAt = now;
     return true;
   }
-  rememberedGroups.push({ kind: trackedEvent.kind, creatorIdentifier: trackedEvent.identifier, street: trackedEvent.street, heading, members: new Map([[trackedEvent.identifier, trackedEvent.coordinates]]), lastSeenAt: now });
+  rememberedGroups.push({ kind: trackedEvent.kind, creatorIdentifier: trackedEvent.identifier, street: trackedEvent.street, members: new Map([[trackedEvent.identifier, trackedEvent.coordinates]]), lastSeenAt: now });
   return false;
 }
 
 // Called by App for each new event before announcing it: true when it is one more report of a group that
-// already exists (or existed less than 10 minutes ago), so it is not announced again.
-export function joinsExistingGroup(trackedEvent: TrackedEvent, heading: number | null, now: number = Date.now()): boolean {
-  return placeInGroup(trackedEvent, heading, now);
+// already exists (or existed less than 45 minutes ago), so it is not announced again.
+export function joinsExistingGroup(trackedEvent: TrackedEvent, now: number = Date.now()): boolean {
+  return placeInGroup(trackedEvent, now);
 }
 
 export interface GroupedEvents {
@@ -114,14 +111,26 @@ export interface GroupedEvents {
   hiddenIdentifiers: Set<string>;
 }
 
-// Groups the active events. `headingOf` gives the driver heading of a report from the Waze feed.
-export function groupEvents(trackedEvents: TrackedEvent[], headingOf: (identifier: string) => number | null, isCombining: boolean, now: number = Date.now()): GroupedEvents {
-  // Known reports first, then new ones by start time, so a group's earliest report creates it.
-  const ordered: TrackedEvent[] = [...trackedEvents].sort((first: TrackedEvent, second: TrackedEvent) => (first.publishedAt || first.firstSeenAt) - (second.publishedAt || second.firstSeenAt));
-  ordered.filter((trackedEvent: TrackedEvent) => groupOf(trackedEvent.identifier)).forEach((trackedEvent: TrackedEvent) => placeInGroup(trackedEvent, headingOf(trackedEvent.identifier), now));
-  ordered.filter((trackedEvent: TrackedEvent) => !groupOf(trackedEvent.identifier)).forEach((trackedEvent: TrackedEvent) => placeInGroup(trackedEvent, headingOf(trackedEvent.identifier), now));
+// An event drawn where the operator corrected it, when someone did.
+function atValidatedPoint(trackedEvent: TrackedEvent): TrackedEvent {
+  return trackedEvent.validatedCoordinates ? { ...trackedEvent, coordinates: trackedEvent.validatedCoordinates } : trackedEvent;
+}
 
-  // Groups with a report on screen stay alive; groups gone for more than 10 minutes are forgotten.
+// Groups the active events. `recentEnded` are events that already left the Waze feed but are still kept by the
+// backend: they are not shown, only remembered, so a report that Waze sends again with a new identifier (or a
+// reload of the page) still finds its incident and keeps the operator's corrected point.
+export function groupEvents(activeEvents: TrackedEvent[], isCombining: boolean, recentEnded: TrackedEvent[] = [], now: number = Date.now()): GroupedEvents {
+  const trackedEvents: TrackedEvent[] = activeEvents.map(atValidatedPoint);
+  const endedEvents: TrackedEvent[] = recentEnded.map(atValidatedPoint);
+  const byStart = (first: TrackedEvent, second: TrackedEvent): number => (first.publishedAt || first.firstSeenAt) - (second.publishedAt || second.firstSeenAt);
+  // Known reports first, then new ones by start time, so a group's earliest report creates it. Ended reports
+  // are placed first (as of when they were last seen) so the groups they started exist before the live ones arrive.
+  const ordered: TrackedEvent[] = [...trackedEvents].sort(byStart);
+  [...endedEvents].sort(byStart).forEach((trackedEvent: TrackedEvent) => placeInGroup(trackedEvent, trackedEvent.lastSeenAt));
+  ordered.filter((trackedEvent: TrackedEvent) => groupOf(trackedEvent.identifier)).forEach((trackedEvent: TrackedEvent) => placeInGroup(trackedEvent, now));
+  ordered.filter((trackedEvent: TrackedEvent) => !groupOf(trackedEvent.identifier)).forEach((trackedEvent: TrackedEvent) => placeInGroup(trackedEvent, now));
+
+  // Groups with a report on screen stay alive; groups gone for more than 45 minutes are forgotten.
   const presentIdentifiers: Set<string> = new Set(trackedEvents.map((trackedEvent: TrackedEvent) => trackedEvent.identifier));
   rememberedGroups.forEach((group: RememberedGroup) => {
     if ([...group.members.keys()].some((identifier: string) => presentIdentifiers.has(identifier))) group.lastSeenAt = now;
@@ -132,6 +141,7 @@ export function groupEvents(trackedEvents: TrackedEvent[], headingOf: (identifie
 
   if (!isCombining) return { events: trackedEvents, hiddenIdentifiers: new Set() };
 
+  const correctedByIdentifier: Map<string, TrackedEvent> = new Map([...endedEvents, ...trackedEvents].filter((trackedEvent: TrackedEvent) => trackedEvent.validatedCoordinates).map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent]));
   const hiddenIdentifiers: Set<string> = new Set();
   const events: TrackedEvent[] = [];
   const handled: Set<string> = new Set();
@@ -140,8 +150,13 @@ export function groupEvents(trackedEvents: TrackedEvent[], headingOf: (identifie
     const group: RememberedGroup | undefined = groupOf(trackedEvent.identifier);
     const members: TrackedEvent[] = group ? ordered.filter((candidate: TrackedEvent) => group.members.has(candidate.identifier)) : [trackedEvent];
     members.forEach((member: TrackedEvent) => handled.add(member.identifier));
+    // The newest correction made by anyone on any report of the group, ended ones included, places the whole incident.
+    const corrected: TrackedEvent | undefined = [...correctedByIdentifier.values()]
+      .filter((candidate: TrackedEvent) => group?.members.has(candidate.identifier) || candidate.identifier === trackedEvent.identifier)
+      .sort((first: TrackedEvent, second: TrackedEvent) => (second.validatedAt ?? 0) - (first.validatedAt ?? 0))[0];
+    const correction = corrected ? { coordinates: corrected.coordinates, validatedCoordinates: corrected.validatedCoordinates, validatedBy: corrected.validatedBy, validatedAt: corrected.validatedAt } : {};
     if (members.length === 1) {
-      events.push(trackedEvent);
+      events.push({ ...trackedEvent, ...correction });
       return;
     }
     // `ordered` is by start time, so the first member is the earliest report.
@@ -151,6 +166,7 @@ export function groupEvents(trackedEvents: TrackedEvent[], headingOf: (identifie
     const viewers = members.flatMap((member: TrackedEvent) => member.viewers ?? []);
     events.push({
       ...leader,
+      ...correction,
       memberIdentifiers: members.map((member: TrackedEvent) => member.identifier),
       review: leader.review ?? reviewed?.review ?? null,
       viewers: viewers.filter((viewer, index: number) => viewers.findIndex((other) => other.userName === viewer.userName) === index),

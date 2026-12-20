@@ -5,6 +5,7 @@
 // (vite.config.ts), and this server answers the same requests the same way:
 //   GET  /api/gas?src=state&user=Name  -> shared accidents / stopped vehicles with reviews, and who is online
 //   POST /api/gas  {"action":"review",…} -> stores a "Visto" / "No ubicable" review
+//   POST /api/gas  {"action":"relocate",…} -> stores the corrected point of an event
 //   POST /api/gas  {"action":"view",…}   -> records who opened an event (light blue ring)
 //   GET  /api/gas?src=waze|kml|bus|tt…  -> forwarded to the real Apps Script with short shared caches
 //
@@ -17,7 +18,7 @@ import { resolve } from "node:path";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
-import type { ReviewRequest, ReviewResponse, CommentRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import type { ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { SharedCache } from "./sharedCache.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
 
@@ -255,23 +256,28 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
 async function handlePost(request: IncomingMessage, response: ServerResponse): Promise<void> {
   let rawBody: string = "";
   for await (const chunk of request) rawBody += chunk;
-  let reviewRequest: ReviewRequest | ViewRequest | CommentRequest;
+  let reviewRequest: ReviewRequest | ViewRequest | CommentRequest | RelocateRequest;
   try {
     const parsedBody: { action?: string; token?: string; userName?: unknown; password?: unknown } = JSON.parse(rawBody);
     // The one call that needs no token: it is how the page gets one.
     if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
-    reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest;
+    reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);
   }
-  if (reviewRequest.action !== "review" && reviewRequest.action !== "view" && reviewRequest.action !== "comment") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
+  if (reviewRequest.action !== "review" && reviewRequest.action !== "view" && reviewRequest.action !== "comment" && reviewRequest.action !== "relocate") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
   const reviewerName: string = String(reviewRequest.userName || "").trim().slice(0, 40);
   if (!reviewerName) return sendJson(response, { error: "Ingresá tu nombre antes de marcar un evento." } satisfies ReviewResponse);
   const eventIdentifier: string = String(reviewRequest.eventIdentifier);
   let events: TrackedEvent[] | null;
   if (reviewRequest.action === "view") {
     events = eventTracker.addViewer(eventIdentifier, reviewerName);
+  } else if (reviewRequest.action === "relocate") {
+    const [latitude, longitude] = reviewRequest.coordinates ?? [NaN, NaN];
+    const isValidPoint: boolean = Number.isFinite(latitude) && Number.isFinite(longitude);
+    if (reviewRequest.coordinates && !isValidPoint) return sendJson(response, { error: "Punto inválido." } satisfies ReviewResponse);
+    events = eventTracker.setValidatedLocation(eventIdentifier, isValidPoint ? [latitude, longitude] : null, reviewerName);
   } else if (reviewRequest.action === "comment") {
     const text: string = String(reviewRequest.text || "").trim().slice(0, 200);
     if (!text) return sendJson(response, { error: "El comentario está vacío." } satisfies ReviewResponse);
