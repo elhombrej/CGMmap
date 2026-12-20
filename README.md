@@ -70,9 +70,31 @@ keeping reviews in `.cache/` so a restart keeps them. Settings are in `.env` (se
 
 ## Deploy
 
-1. Paste `apps-script/Code.gs` into the Apps Script project, then Deploy > Manage deployments > edit the
-   existing deployment > Version: New version. The URL stays the same.
+1. Deploy the backend (see "Deploy the backend (Apps Script)" below). The web app URL stays the same.
 2. Push to `main`. The workflow in `.github/workflows/deploy-pages.yml` builds the app and publishes it to
    https://elhombrej.github.io/CGMmap/ (repository Settings > Pages > Source must be "GitHub Actions").
 
 The old single-file page is kept at `/legacy/` (`public/legacy/index.html`).
+
+### Deploy the backend (Apps Script)
+
+Pushing to `main` only publishes the web page. The backend (`apps-script/*.gs`) has its own copy in the Apps
+Script project and keeps running the old code until it is redeployed. Do this after any change in `apps-script/`.
+
+With [clasp](https://github.com/google/clasp) (`apps-script/.clasp.json` already links the folder to the project):
+
+```
+npm install -g @google/clasp      # once
+clasp login                       # once; opens the browser to sign in with the Google account that owns the project
+cd apps-script
+clasp push                        # uploads every .gs file (see .claspignore)
+clasp deployments                 # lists the deployments; copy the id of the web app one
+clasp deploy --deploymentId <id> --description "short note"
+```
+
+Always pass `--deploymentId`: a plain `clasp deploy` creates a new deployment with a new URL, and the app would
+keep calling the old one. By hand it is the same: paste the `.gs` files into the Apps Script editor, then
+Deploy > Manage deployments > edit the existing deployment > Version: New version.
+
+If a change adds a feature the page depends on (for example the "relocate" action or the longer event retention),
+the page works with the old backend but that feature does not, so redeploy right after publishing.
