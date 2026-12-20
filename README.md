@@ -70,31 +70,38 @@ keeping reviews in `.cache/` so a restart keeps them. Settings are in `.env` (se
 
 ## Deploy
 
-1. Deploy the backend (see "Deploy the backend (Apps Script)" below). The web app URL stays the same.
-2. Push to `main`. The workflow in `.github/workflows/deploy-pages.yml` builds the app and publishes it to
-   https://elhombrej.github.io/CGMmap/ (repository Settings > Pages > Source must be "GitHub Actions").
+Pushing to `main` deploys both halves, each by its own workflow in `.github/workflows/`:
+
+- **Web page** (`deploy-pages.yml`): builds the app and publishes it to https://elhombrej.github.io/CGMmap/
+  (repository Settings > Pages > Source must be "GitHub Actions"). `dev` publishes the test site at `/CGMmap/dev/`.
+- **Backend** (`deploy-apps-script.yml`): when a push changes `apps-script/`, it runs `clasp push`, creates a
+  numbered Apps Script version and points the branch's deployment at it. `main` updates the live deployment the
+  operators use; `dev` updates a separate test deployment the dev site calls, so a backend change can be tried
+  there first. The web app URLs never change.
+
+Nothing to do by hand. To check a backend deploy, open the repository's Actions tab > "Deploy Apps Script", or run
+`clasp deployments` from `apps-script/`: the newest version's description is the commit message.
 
 The old single-file page is kept at `/legacy/` (`public/legacy/index.html`).
 
-### Deploy the backend (Apps Script)
+### Backend deploy fails
 
-Pushing to `main` only publishes the web page. The backend (`apps-script/*.gs`) has its own copy in the Apps
-Script project and keeps running the old code until it is redeployed. Do this after any change in `apps-script/`.
+The workflow needs the repository secret `CLASPRC_JSON`: the full contents of `~/.clasprc.json` from a machine where
+`clasp login` was run with the Google account that owns the script. If the job stops at "Write clasp login", the
+secret is missing; if Google revoked the login, run `clasp login` again and replace the secret.
 
-With [clasp](https://github.com/google/clasp) (`apps-script/.clasp.json` already links the folder to the project):
+As a fallback, deploy by hand with [clasp](https://github.com/google/clasp) (`apps-script/.clasp.json` links the
+folder to the project):
 
 ```
-npm install -g @google/clasp      # once
-clasp login                       # once; opens the browser to sign in with the Google account that owns the project
+npm install -g @google/clasp
+clasp login                       # opens the browser to sign in with the Google account that owns the project
 cd apps-script
-clasp push                        # uploads every .gs file (see .claspignore)
-clasp deployments                 # lists the deployments; copy the id of the web app one
+clasp push
+clasp deployments                 # copy the id of the web app deployment
 clasp deploy --deploymentId <id> --description "short note"
 ```
 
-Always pass `--deploymentId`: a plain `clasp deploy` creates a new deployment with a new URL, and the app would
-keep calling the old one. By hand it is the same: paste the `.gs` files into the Apps Script editor, then
-Deploy > Manage deployments > edit the existing deployment > Version: New version.
-
-If a change adds a feature the page depends on (for example the "relocate" action or the longer event retention),
-the page works with the old backend but that feature does not, so redeploy right after publishing.
+Always pass `--deploymentId`: a plain `clasp deploy` creates a new deployment with a new URL, and the app would keep
+calling the old one. Do it from a clean checkout of the branch you are shipping, never from an old or half-edited
+copy: `clasp push` overwrites the live code with whatever is in the folder.
