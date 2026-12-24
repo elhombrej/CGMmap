@@ -21,14 +21,8 @@ export interface CheckedCorner {
 }
 
 // Builds one sheet row. A cell with alternatives is written "PLAN_A o PLAN_B", which accepts either one.
-// "PLAN / FA" also accepts the "FA" variant of the same plan (NOLDMASS02 or FALDMASS02).
 function sheetRow(spot: number, corner: string, morningLabel: string, eveningLabel: string): CheckedCorner {
-  const readCell = (label: string): ExpectedPlan => {
-    const hasFaVariant: boolean = /\/\s*FA$/.test(label);
-    const listedCodes: string[] = label.replace(/\/\s*FA$/, "").split(/\s+o\s+/).map((code: string) => code.trim());
-    const faCodes: string[] = hasFaVariant ? listedCodes.map((code: string) => code.replace(/^NO/, "FA")) : [];
-    return { label, acceptedCodes: [...listedCodes, ...faCodes] };
-  };
+  const readCell = (label: string): ExpectedPlan => ({ label, acceptedCodes: label.split(/\s+o\s+/).map((code: string) => code.trim()) });
   return { spot, corner, plans: { morning: readCell(morningLabel), evening: readCell(eveningLabel) } };
 }
 
@@ -44,7 +38,7 @@ export const CHECKED_CORNERS: CheckedCorner[] = [
   sheetRow(7017, "Bv Artigas y Bv España", "NOLDMASS05 o NOLDVAEQ03", "NOLDTASS05"),
   sheetRow(7024, "Bv Artigas y Millán", "NOLDMAEE02", "NOLDTAWW02"),
   sheetRow(9005, "Gral Flores y Vilardebó, Colorado, Garibaldi, Terra", "NOLDMASS02", "NOLDTANN01 o FALDTDEQ01"),
-  sheetRow(9007, "Gral Flores y Bv Artigas", "NOLDMASS02 / FA", "NOLDTANN02 / FA"),
+  sheetRow(9007, "Gral Flores y Bv Artigas", "NOLDMASS02", "NOLDTANN02"),
   sheetRow(10012, "8 de Octubre y Serrato, Miro, Larravide", "FELDMAWW01", "NOLDTAEE01"),
   sheetRow(10019, "8 de Octubre y Centenario", "NOLDMAWW03", "NOLDTAEE04"),
   sheetRow(11008, "Rivera y L A de Herrera", "NOLDMAWW03", "NOLDTAEE03"),
