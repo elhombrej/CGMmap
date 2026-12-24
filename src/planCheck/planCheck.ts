@@ -1,6 +1,7 @@
 // Finds which signal plan each checked corner was running at 08:00 or 17:00 today and compares it with the
 // expected one (expectedPlans.ts). The history comes from Omnia's "Status Report" (GetRoadsideUnits), read
-// through the CGM Conector extension (src/connector/extensionConnector.ts), one request per controller.
+// through the CGM Conector extension (src/connector/extensionConnector.ts), one request per controller and page.
+// Omnia only records changes, so the plan running at an hour is the last one reported before it.
 // src/components/PlanCheckDrawer.tsx calls `checkPlans` and shows the rows it returns.
 
 import { connectorFetchText } from "../connector/extensionConnector";
@@ -8,10 +9,10 @@ import { OMNIA_LOGIN_MESSAGE } from "../controllers/useControllerStatus";
 import type { CheckedCorner, PlanShift } from "./expectedPlans";
 
 export const STATUS_REPORT_URL: string = "http://10.210.0.107/Omnia/WebDesktopApp/StatusReport.aspx/GetRoadsideUnits";
-// The areas of the CGM's Omnia account, written exactly as Omnia's own page sends them.
-const STATUS_REPORT_AREAS: string = "AreaID IN ,(2,10,11,17,18,19,104,105,112,113,114,115,116,117,118,119,120,121,122,125,126,128,131,132,133)";
 const ROWS_PER_PAGE: number = 25;
-// A controller that keeps restarting can push the wanted moment past the first page; this many pages are read at most.
+// Omnia answers newest first, so a busy day can push the wanted moment past the first page, and a controller that
+// keeps restarting needs
+// several pages; this many are read at most.
 const MAXIMUM_PAGES: number = 8;
 // How far back the history is asked for, so a plan that started days before is still found.
 const HISTORY_DAYS: number = 3;
@@ -41,6 +42,8 @@ export interface PlanCheckRow {
   executedPlan: string;
   // When the executed plan was reported (milliseconds since 1970); null when there is none.
   reportedAt: number | null;
+  // Set when the plan was concluded from the reports around the checked hour instead of read directly.
+  note: string;
   errorMessage: string;
 }
 
@@ -66,7 +69,8 @@ export function historyStartText(day: string): string {
   return `${String(start.getUTCMonth() + 1).padStart(2, "0")}/${String(start.getUTCDate()).padStart(2, "0")}/${start.getUTCFullYear()} 0:0:0`;
 }
 
-// The request body Omnia's "Status Report" page sends. Also used by planDiagnostics.ts, which varies it.
+// The request body of Omnia's "Status Report". Unlike Omnia's own page it filters by controller only: with the page's
+// area list added, Omnia answered 0 records for these controllers. Also used by planDiagnostics.ts, which varies it.
 export function buildHistoryBody(spot: number, fromText: string | null, pageNumber: number): Record<string, unknown> {
   return {
     Direction: "",
@@ -74,7 +78,7 @@ export function buildHistoryBody(spot: number, fromText: string | null, pageNumb
     PageNumber: pageNumber,
     SortField: "",
     filters: null,
-    sArea: `${STATUS_REPORT_AREAS} AND ControllerID = ${spot}`,
+    sArea: `ControllerID = ${spot}`,
     sFrom: fromText,
     sTo: null,
   };
@@ -95,24 +99,51 @@ export function formatMontevideoDateTime(milliseconds: number): string {
   return new Date(milliseconds).toLocaleString("es-UY", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Montevideo" });
 }
 
-// The newest history entry at or before `moment`, reading older pages until one reaches that far. When there is
-// none it throws, saying what Omnia did send, so the table shows whether the answer was empty or only too recent.
-async function findEntryRunningAt(spot: number, day: string, moment: number): Promise<RoadsideUnitEntry> {
-  const receivedTimes: number[] = [];
+// What the history says about one moment.
+interface RunningPlan {
+  entry: RoadsideUnitEntry;
+  note: string;
+}
+
+// True when the entry names a plan; "Sin Info" entries (communication lost) do not.
+function hasPlan(entry: RoadsideUnitEntry): boolean {
+  return entry.RoadsideUnitPlanName.trim() !== "";
+}
+
+// Picks the plan running at `moment` from entries sorted oldest first: the last report at or before it. When that
+// report is a communication drop without a plan, the plan is concluded only if the last one before the drop and the
+// first one after the moment are the same; otherwise the drop itself is returned and shows as "Sin Info".
+function pickRunningPlan(entries: RoadsideUnitEntry[], moment: number): RunningPlan | null {
+  const earlierEntries: RoadsideUnitEntry[] = entries.filter((entry: RoadsideUnitEntry) => parseOmniaDate(entry.StatusTime) <= moment);
+  const lastEntry: RoadsideUnitEntry | undefined = earlierEntries[earlierEntries.length - 1];
+  if (!lastEntry) return null;
+  if (hasPlan(lastEntry)) return { entry: lastEntry, note: "" };
+  const planBefore: RoadsideUnitEntry | undefined = [...earlierEntries].reverse().find(hasPlan);
+  const planAfter: RoadsideUnitEntry | undefined = entries.find((entry: RoadsideUnitEntry) => parseOmniaDate(entry.StatusTime) > moment && hasPlan(entry));
+  if (planBefore && planAfter && planCodeOf(planBefore.RoadsideUnitPlanName) === planCodeOf(planAfter.RoadsideUnitPlanName)) {
+    return { entry: planBefore, note: "sin comunicación a esa hora; mismo plan antes y después" };
+  }
+  return { entry: lastEntry, note: "" };
+}
+
+// Reads pages, newest first, until they reach a plan reported at or before `moment`. When none does it throws,
+// saying what Omnia did send, so the table shows whether the answer was empty or only too recent.
+async function findPlanRunningAt(spot: number, day: string, moment: number): Promise<RunningPlan> {
+  const receivedEntries: RoadsideUnitEntry[] = [];
   for (let pageNumber: number = 0; pageNumber < MAXIMUM_PAGES; pageNumber += 1) {
     const entries: RoadsideUnitEntry[] = await fetchHistoryPage(spot, day, pageNumber);
     // Guards against Omnia answering for another controller, if its ControllerID and number ever differ.
     const otherEntry: RoadsideUnitEntry | undefined = entries.find((entry: RoadsideUnitEntry) => Number.parseInt(entry.ExternalCode, 10) !== spot);
     if (otherEntry) throw new Error(`Omnia devolvió el controlador ${otherEntry.ExternalCode.trim()}`);
-    const earlierEntries: RoadsideUnitEntry[] = entries
-      .filter((entry: RoadsideUnitEntry) => parseOmniaDate(entry.StatusTime) <= moment)
-      .sort((first: RoadsideUnitEntry, second: RoadsideUnitEntry) => parseOmniaDate(second.StatusTime) - parseOmniaDate(first.StatusTime));
-    if (earlierEntries.length) return earlierEntries[0];
-    receivedTimes.push(...entries.map((entry: RoadsideUnitEntry) => parseOmniaDate(entry.StatusTime)));
-    if (entries.length < ROWS_PER_PAGE) break;
+    receivedEntries.push(...entries);
+    const reachedFarEnough: boolean = entries.some((entry: RoadsideUnitEntry) => parseOmniaDate(entry.StatusTime) <= moment && hasPlan(entry));
+    if (reachedFarEnough || entries.length < ROWS_PER_PAGE) break;
   }
-  if (!receivedTimes.length) throw new Error("Omnia devolvió 0 registros");
-  throw new Error(`${receivedTimes.length} registros, todos posteriores (el más viejo: ${formatMontevideoDateTime(Math.min(...receivedTimes))})`);
+  const sortedEntries: RoadsideUnitEntry[] = [...receivedEntries].sort((first: RoadsideUnitEntry, second: RoadsideUnitEntry) => parseOmniaDate(first.StatusTime) - parseOmniaDate(second.StatusTime));
+  const runningPlan: RunningPlan | null = pickRunningPlan(sortedEntries, moment);
+  if (runningPlan) return runningPlan;
+  if (!sortedEntries.length) throw new Error("Omnia devolvió 0 registros");
+  throw new Error(`${sortedEntries.length} registros, todos posteriores (el más viejo: ${formatMontevideoDateTime(parseOmniaDate(sortedEntries[0].StatusTime))})`);
 }
 
 // Turns a failed request into the text shown in the table.
@@ -126,12 +157,12 @@ function describeFailure(error: unknown): string {
 // Checks one corner. Never throws: a failure becomes an "error" row so the other corners still show.
 async function checkCorner(corner: CheckedCorner, day: string, shift: PlanShift): Promise<PlanCheckRow> {
   try {
-    const entry: RoadsideUnitEntry = await findEntryRunningAt(corner.spot, day, checkMoment(day, shift));
+    const { entry, note }: RunningPlan = await findPlanRunningAt(corner.spot, day, checkMoment(day, shift));
     const executedPlan: string = entry.RoadsideUnitPlanName.trim() || NO_PLAN_TEXT;
     const isExpected: boolean = corner.plans[shift].acceptedCodes.includes(planCodeOf(executedPlan));
-    return { corner, outcome: isExpected ? "match" : "mismatch", executedPlan, reportedAt: parseOmniaDate(entry.StatusTime), errorMessage: "" };
+    return { corner, outcome: isExpected ? "match" : "mismatch", executedPlan, reportedAt: parseOmniaDate(entry.StatusTime), note, errorMessage: "" };
   } catch (error) {
-    return { corner, outcome: "error", executedPlan: "", reportedAt: null, errorMessage: describeFailure(error) };
+    return { corner, outcome: "error", executedPlan: "", reportedAt: null, note: "", errorMessage: describeFailure(error) };
   }
 }
 

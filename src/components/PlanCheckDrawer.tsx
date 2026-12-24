@@ -12,7 +12,7 @@ import { montevideoToday } from "../travelTimes/timeWindow";
 import { OMNIA_LOGIN_MESSAGE, OMNIA_LOGIN_URL, type OmniaController } from "../controllers/useControllerStatus";
 import { diagnoseController } from "../planCheck/planDiagnostics";
 import { CHECKED_CORNERS, type CheckedCorner, type PlanShift } from "../planCheck/expectedPlans";
-import { checkMoment, checkPlans, SHIFT_CHECK_TIMES, type PlanCheckRow } from "../planCheck/planCheck";
+import { checkMoment, checkPlans, formatMontevideoDateTime, SHIFT_CHECK_TIMES, type PlanCheckRow } from "../planCheck/planCheck";
 import { copyExceptionsTable, copyPlanColumn } from "../planCheck/planCheckClipboard";
 
 interface PlanCheckDrawerProps {
@@ -215,6 +215,7 @@ export function PlanCheckDrawer({ isOpen, operatorName, controllers, onClose, on
                 <th>SPOT</th>
                 <th>Cruce</th>
                 <th>Plan ejecutado</th>
+                <th>Vigente desde</th>
                 <th>Plan esperado</th>
                 <th>Valor</th>
               </tr>
@@ -224,8 +225,10 @@ export function PlanCheckDrawer({ isOpen, operatorName, controllers, onClose, on
                 <tr key={row.corner.spot}>
                   <td>{row.corner.spot}</td>
                   <td>{row.corner.corner}</td>
-                  <td title={row.reportedAt ? `Informado ${new Date(row.reportedAt).toLocaleString("es-UY", { timeZone: "America/Montevideo" })}` : ""}>
-                    {row.outcome === "error" ? <span className="plan-check-error">{row.errorMessage}</span> : row.executedPlan}
+                  <td>{row.outcome === "error" ? <span className="plan-check-error">{row.errorMessage}</span> : row.executedPlan}</td>
+                  <td>
+                    {row.reportedAt ? formatMontevideoDateTime(row.reportedAt) : "—"}
+                    {row.note && <div className="small muted">{row.note}</div>}
                   </td>
                   <td>{row.corner.plans[shift].label}</td>
                   <td className={`plan-check-value is-${row.outcome}`}>{row.outcome === "match" ? "1" : row.outcome === "mismatch" ? "0" : "—"}</td>

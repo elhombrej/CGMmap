@@ -15,12 +15,6 @@ interface Attempt {
   body: Record<string, unknown>;
 }
 
-// "12/22/2026 17:26:0", two days before now on the UTC clock, as Omnia's own page appeared to send it.
-function twoDaysAgoText(): string {
-  const start: Date = new Date(Date.now() - 2 * 86400000);
-  return `${start.getUTCMonth() + 1}/${start.getUTCDate()}/${start.getUTCFullYear()} ${start.getUTCHours()}:${start.getUTCMinutes()}:0`;
-}
-
 // Sends one attempt and describes the answer. Never throws: a failure is part of the report.
 async function describeAttempt(attempt: Attempt): Promise<string> {
   const lines: string[] = [`--- ${attempt.name}`, `enviado: ${JSON.stringify(attempt.body)}`];
@@ -52,12 +46,11 @@ export async function diagnoseController(spot: number, day: string, controllerId
   const toolBody: Record<string, unknown> = buildHistoryBody(spot, historyStartText(day), 0);
   const attempts: Attempt[] = [
     { name: "1. como lo pide la herramienta", body: toolBody },
-    { name: "2. desde hace dos días, con hora (como la página de Omnia)", body: buildHistoryBody(spot, twoDaysAgoText(), 0) },
+    { name: "2. segunda página", body: buildHistoryBody(spot, historyStartText(day), 1) },
     { name: "3. sin fecha de inicio", body: buildHistoryBody(spot, null, 0) },
-    { name: "4. sin la lista de áreas", body: { ...toolBody, sArea: `ControllerID = ${spot}` } },
   ];
   if (controllerId && controllerId !== String(spot)) {
-    attempts.push({ name: `5. con el ControllerID del mapa (${controllerId})`, body: buildHistoryBody(Number(controllerId), historyStartText(day), 0) });
+    attempts.push({ name: `4. con el ControllerID del mapa (${controllerId})`, body: buildHistoryBody(Number(controllerId), historyStartText(day), 0) });
   }
   const reports: string[] = [];
   for (const attempt of attempts) reports.push(await describeAttempt(attempt));
