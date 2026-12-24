@@ -540,6 +540,14 @@ button, input, select { font: inherit; color: inherit; }
 .travel-table thead th:first-child { z-index: 3; }
 .travel-table tbody tr:nth-child(even) td { background: var(--adg-muted); }
 .travel-table td.is-empty { color: var(--adg-muted-fg); }
+/* Plan check drawer: text columns read from the left, and the 1 / 0 value is filled like in the operators' sheet. */
+.plan-check-table { margin-bottom: 16px; }
+.plan-check-table th, .plan-check-table td { text-align: left; white-space: normal; }
+.plan-check-table td.plan-check-value { text-align: center; font-weight: 700; }
+.travel-table tbody tr td.plan-check-value.is-match { background: #00b050; color: #121212; }
+.travel-table tbody tr td.plan-check-value.is-mismatch { background: #ff0000; color: #fff; }
+.plan-check-error { color: var(--adg-danger); }
+.plan-check-heading { padding: 10px 12px 4px; }
 .travel-table th.is-error b { color: var(--adg-danger); }
 .travel-table tbody tr.is-to-publish td { font-weight: 700; color: var(--adg-fg); box-shadow: inset 0 -2px 0 var(--adg-teal); }
 .publish-tag { margin-left: 6px; font-size: 9px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-teal-ink); }

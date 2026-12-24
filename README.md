@@ -62,6 +62,18 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 - Waze is refreshed at most once every 55 seconds, whichever operator polls first. Optionally add a
   time-driven trigger every minute on `refreshSharedEventsTrigger` so the history fills in when nobody is online.
 
+## Herramientas
+
+The sidebar tiles open their own right drawers:
+
+- **Tiempos de viaje:** the minutes to publish and the raw Acyclica table.
+- **Reporte de comunicación:** six routes, one value per minute for the last 10 minutes.
+- **Validar planes** (needs CGM Conector and an open Omnia session): the signal plan each corner of the
+  operators' sheet was running at 08:00 or 17:00 today, against the expected one. The corners and expected
+  plans are in `src/planCheck/expectedPlans.ts`; edit that file when the sheet changes. "Copiar columna"
+  pastes the 1 / 0 column and the operator's name into the sheet, "Copiar correo" the exceptions table
+  into Outlook.
+
 ## Local testing
 
 `npm run dev` also starts `server/index.ts`, a local stand-in for Apps Script on port 8787. Vite forwards

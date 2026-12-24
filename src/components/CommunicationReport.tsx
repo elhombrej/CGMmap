@@ -1,4 +1,4 @@
-// "Reporte de comunicación", the third tab of the travel-times drawer (src/components/TravelTimesDrawer.tsx).
+// "Reporte de comunicación", the content of its own right drawer (src/components/CommunicationDrawer.tsx).
 // "Generar" asks Apps Script (?src=ttreport, handleCommunicationReport in apps-script/TravelTimes.gs) for the
 // 10 whole minutes before now, one Acyclica value per minute, for six fixed "Total" routes. The table can be
 // copied for Excel like the Acyclica table. Nothing is requested until the operator presses the button.

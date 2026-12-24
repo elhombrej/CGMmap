@@ -3,8 +3,8 @@
 //   - loadCameras: the My Maps camera layer, loaded once on open,
 //   - useBusSession: the 40-second live-bus sessions,
 //   - useViaPublica: the Intendencia's street works and closures, while that layer is on,
-// and renders the map (MapView), the left Sidebar, one right drawer at a time (alerts, travel times or
-// "vía pública"), toasts and the name dialog. All cross-panel state (what is selected, which drawer is
+// and renders the map (MapView), the left Sidebar, one right drawer at a time (alerts, travel times,
+// communication report or plan check), the "vía pública" drawer, toasts and the name dialog. All cross-panel state (what is selected, which drawer is
 // open) lives here.
 
 import { findCameraLink } from "./map/cameraLink";
@@ -36,6 +36,8 @@ import { AlertsDrawer } from "./components/AlertsDrawer";
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
+import { CommunicationDrawer } from "./components/CommunicationDrawer";
+import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
 import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
@@ -116,7 +118,7 @@ function playBeep(): void {
 }
 
 // The drawers that open on the right. Only one is open at a time, so they never cover each other.
-type RightPanel = "alerts" | "travelTimes";
+type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
 
 const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
 
@@ -126,6 +128,8 @@ export function App(): ReactElement {
   const [rightPanel, setRightPanel] = useState<RightPanel | null>(null);
   const isAlertsDrawerOpen: boolean = rightPanel === "alerts";
   const isTravelTimesOpen: boolean = rightPanel === "travelTimes";
+  const isCommunicationOpen: boolean = rightPanel === "communication";
+  const isPlanCheckOpen: boolean = rightPanel === "planCheck";
   // "Vía pública" is its own drawer, independent of the right panel (like Omnia): it opens beside whatever is open.
   const [isViaPublicaOpen, setIsViaPublicaOpen] = useState<boolean>(false);
   // Opens a drawer, or closes it when it is already the open one.
@@ -1092,7 +1096,7 @@ export function App(): ReactElement {
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
   const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   const isDetailOpen: boolean = isDetailDrawerStyle && Boolean(selection && selectionCoordinates);
-  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", hasConnector && isViaPublicaOpen ? "has-via" : "", isTravelTimesOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", hasConnector && isViaPublicaOpen ? "has-via" : "", isTravelTimesOpen || isCommunicationOpen || isPlanCheckOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
 
   return (
     <div className={shellClasses}>
@@ -1194,6 +1198,10 @@ export function App(): ReactElement {
         busSession={busSession}
         isTravelTimesOpen={isTravelTimesOpen}
         onToggleTravelTimes={() => toggleRightPanel("travelTimes")}
+        isCommunicationOpen={isCommunicationOpen}
+        onToggleCommunication={() => toggleRightPanel("communication")}
+        isPlanCheckOpen={isPlanCheckOpen}
+        onTogglePlanCheck={() => toggleRightPanel("planCheck")}
         viaPublicaCount={viaPublica.works.length}
         onSetViaPublicaLayer={setViaPublicaLayer}
         onClose={() => setIsSidebarOpen(false)}
@@ -1239,6 +1247,8 @@ export function App(): ReactElement {
       />
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
+      <CommunicationDrawer isOpen={isCommunicationOpen} onClose={() => closeRightPanel("communication")} onNotify={notify} />
+      <PlanCheckDrawer isOpen={isPlanCheckOpen} operatorName={operatorFirstName} onClose={() => closeRightPanel("planCheck")} onNotify={notify} />
 
       <ViaPublicaDrawer
         isOpen={hasConnector && isViaPublicaOpen}

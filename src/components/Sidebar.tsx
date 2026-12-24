@@ -1,5 +1,5 @@
-// Left sidebar: layer switches, which Waze reports count, the tiles that open the right drawers (travel times
-// and "vía pública") and the view options. Every section folds with a click on its title; the folded ones are
+// Left sidebar: layer switches, which Waze reports count, the "Herramientas" tiles that open the right drawers
+// (travel times, communication report, plan check) and the view options. Every section folds with a click on its title; the folded ones are
 // remembered per browser (settings.collapsedSections). Turning on the "Vía pública" switch also opens its
 // drawer, where its options live. Search and the operator's name live in the top bar (src/components/TopBar.tsx).
 // src/App.tsx renders this component and owns all the state it displays.
@@ -58,6 +58,10 @@ interface SidebarProps {
   busSession: BusSessionState;
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
+  isCommunicationOpen: boolean;
+  onToggleCommunication: () => void;
+  isPlanCheckOpen: boolean;
+  onTogglePlanCheck: () => void;
   viaPublicaCount: number;
   onSetViaPublicaLayer: (isChecked: boolean) => void;
   onClose: () => void;
@@ -341,14 +345,10 @@ export function Sidebar(props: SidebarProps): ReactElement {
         </FoldingSection>
 
         <FoldingSection sectionKey="tools" title="Herramientas" {...sectionProps}>
-          <button className={`launch-tile ${props.isTravelTimesOpen ? "is-active" : ""}`} onClick={props.onToggleTravelTimes} aria-expanded={props.isTravelTimesOpen}>
-            <Icon name="clock" size={20} />
-            <span className="grow">
-              <span className="tile-title" style={{ display: "block" }}>Tiempos de viaje</span>
-              <span className="small muted">Consultá los tiempos de viaje entre puntos</span>
-            </span>
-            <span aria-hidden="true">{props.isTravelTimesOpen ? "←" : "→"}</span>
-          </button>
+          <DrawerTile iconName="clock" title="Tiempos de viaje" description="Consultá los tiempos de viaje entre puntos" isOpen={props.isTravelTimesOpen} onToggle={props.onToggleTravelTimes} />
+          <DrawerTile iconName="table" title="Reporte de comunicación" description="Los últimos 10 minutos, minuto a minuto" isOpen={props.isCommunicationOpen} onToggle={props.onToggleCommunication} />
+          {/* Reads Omnia through the CGM Conector, so it is hidden without the extension, like the Omnia layer. */}
+          {hasConnector && <DrawerTile iconName="traffic-light" title="Validar planes" description="Planes de los controladores a las 08:00 y 17:00" isOpen={props.isPlanCheckOpen} onToggle={props.onTogglePlanCheck} />}
           <BlankPostTile onNotify={props.onNotify} />
         </FoldingSection>
 
@@ -383,6 +383,29 @@ export function Sidebar(props: SidebarProps): ReactElement {
   );
 }
 
+interface DrawerTileProps {
+  iconName: string;
+  title: string;
+  description: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}
+
+// A tile of the "Herramientas" section that opens or closes one of the right drawers, which App.tsx renders.
+// The top margin separates each tile from the one above it.
+function DrawerTile({ iconName, title, description, isOpen, onToggle }: DrawerTileProps): ReactElement {
+  return (
+    <button className={`launch-tile ${isOpen ? "is-active" : ""}`} onClick={onToggle} aria-expanded={isOpen} style={{ marginBottom: 8 }}>
+      <Icon name={iconName} size={20} />
+      <span className="grow">
+        <span className="tile-title" style={{ display: "block" }}>{title}</span>
+        <span className="small muted">{description}</span>
+      </span>
+      <span aria-hidden="true">{isOpen ? "←" : "→"}</span>
+    </button>
+  );
+}
+
 // "Publicar en X" without an event: every kind of post the popups offer, with its emojis and picture but no
 // street, for incidents that are not on the map. Clicking one opens X with the text and copies the picture;
 // the operator writes the place (and the rest) by hand in X.
@@ -396,7 +419,7 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
   };
   return (
     <>
-      <button className={`launch-tile ${isOpen ? "is-active" : ""}`} onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} style={{ marginTop: 8 }}>
+      <button className={`launch-tile ${isOpen ? "is-active" : ""}`} onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
         <Icon name="send" size={20} />
         <span className="grow">
           <span className="tile-title" style={{ display: "block" }}>Publicar en X</span>
