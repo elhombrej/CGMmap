@@ -1,10 +1,12 @@
 // "Reporte de comunicación", the content of its own right drawer (src/components/CommunicationDrawer.tsx).
 // "Generar" asks Apps Script (?src=ttreport, handleCommunicationReport in apps-script/TravelTimes.gs) for the
 // 10 whole minutes before now, one Acyclica value per minute, for six fixed "Total" routes. The table can be
-// copied for Excel like the Acyclica table. Nothing is requested until the operator presses the button.
+// copied for Excel like the Acyclica table. The report is generated on its own every time the drawer is opened
+// (src/useWhenShown.ts); "Generar" asks again while it stays open.
 
 import { useState, type ReactElement } from "react";
 import { Icon } from "../icons";
+import { useWhenShown } from "../useWhenShown";
 import { fetchApiText, friendlyLoadError } from "../api";
 import { formatTravelTime } from "../travelTimes/timeWindow";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
@@ -27,6 +29,8 @@ interface CommunicationReportData {
 }
 
 interface CommunicationReportProps {
+  // Whether the drawer around the report is open.
+  isOpen: boolean;
   onNotify: (message: string, isOk: boolean) => void;
 }
 
@@ -52,7 +56,7 @@ function formatMinuteLabel(timestamp: number): string {
   return new Date(timestamp + MONTEVIDEO_OFFSET_MILLISECONDS).toISOString().slice(11, 16);
 }
 
-export function CommunicationReport({ onNotify }: CommunicationReportProps): ReactElement {
+export function CommunicationReport({ isOpen, onNotify }: CommunicationReportProps): ReactElement {
   const [report, setReport] = useState<CommunicationReportData | null>(null);
   const [status, setStatus] = useState<LoadStatus>({ message: "", isError: false });
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -79,6 +83,11 @@ export function CommunicationReport({ onNotify }: CommunicationReportProps): Rea
     }
   };
 
+  // Opening the drawer brings a fresh report, unless one is already on its way.
+  useWhenShown(isOpen, () => {
+    if (!isLoading) void generate();
+  });
+
   // Row indexes from the newest minute to the oldest: the first row is the one to communicate.
   const rowIndexes: number[] = report ? Array.from({ length: report.minuteCount }, (_unused: unknown, index: number) => report.minuteCount - 1 - index) : [];
   const minuteStartOf = (rowIndex: number): number => (report ? report.firstMinute + rowIndex * MINUTE_MILLISECONDS : 0);
@@ -100,7 +109,7 @@ export function CommunicationReport({ onNotify }: CommunicationReportProps): Rea
       <div className="travel-head">
         <div className="travel-controls">
           <p className="small muted grow" style={{ margin: 0 }}>
-            Los 10 minutos anteriores a cuando tocás Generar, del más nuevo al más viejo. El primero es el que se publica.
+            Los 10 minutos anteriores a cuando abrís el reporte o tocás Generar, del más nuevo al más viejo. El primero es el que se publica.
           </p>
           <button type="button" className="button primary with-brackets" onClick={() => void generate()} disabled={isLoading}>
             <Icon name="refresh-cw" size={14} className={isLoading ? "is-spinning" : ""} /> {isLoading ? "Generando…" : "Generar"} <span className="arrow">→</span>

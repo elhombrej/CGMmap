@@ -9,19 +9,21 @@
 //   shift: "Mañana" (the 7 morning points) or "Tarde" (the 14 evening VMS signs). Both "Para publicar" and
 //   this tab have their own Mañana / Tarde switch; the shifts are defined in src/travelTimes/shifts.ts.
 //
-// Nothing is requested until the operator presses "Buscar" or "Calcular": every day asked for costs one Apps
+// The tab in sight loads on its own when the drawer is opened or the tab is chosen (src/useWhenShown.ts), so
+// "Buscar" and "Calcular" are only needed after changing the form. Every day asked for costs one Apps
 // Script call (?src=tt, see src/api.ts), and a day not in Apps Script's cache costs one Acyclica call per route
 // of both shifts (21). The table form starts on today's part of the chosen shift (its start up to the quarter
 // hour that has already started, see src/travelTimes/timeWindow.ts), and a range may span several days, one
 // request per day. The shift switch starts on the morning before noon and on the evening after.
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useMemo, useRef, useState, type ReactElement } from "react";
 import type { TravelTimeColumn, TravelTimeTable } from "../../shared/types";
 import { Icon } from "../icons";
 import { formatClockTime } from "../format";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
 import { PublishList } from "./PublishList";
 import { fetchApiText, friendlyLoadError } from "../api";
+import { useWhenShown } from "../useWhenShown";
 import {
   SLOT_LABELS,
   currentMontevideoSlot,
@@ -107,17 +109,12 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
   const [isSearching, setIsSearching] = useState<boolean>(false);
   // Past days never change, so they are kept here and not asked for again in this session.
   const pastDayTablesReference = useRef<Map<string, TravelTimeTable>>(new Map());
+  // Numbers the searches, so a slow earlier answer never replaces a later one.
+  const latestSearchReference = useRef<number>(0);
+  // Whether the operator chose the shift by hand; until then opening the tab follows the clock.
+  const hasPickedShiftReference = useRef<boolean>(false);
 
   const today: string = montevideoToday();
-
-  // Opening the drawer, or switching the shift, moves an untouched form to today's part of that shift.
-  // It does not fetch anything.
-  useEffect(() => {
-    if (!isOpen || hasEditedRange) return;
-    const range = shiftRange(tableShift);
-    setRangeStart(range.start);
-    setRangeEnd(range.end);
-  }, [isOpen, hasEditedRange, tableShift]);
 
   const updateStart = (changes: Partial<RangeEnd>): void => {
     setRangeStart((previous: RangeEnd) => ({ ...previous, ...changes }));
@@ -136,24 +133,34 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
   // Switching the shift also brings the form back to that shift's hours, even after a manual edit:
   // the morning routes have nothing useful at evening hours, and the other way round.
   const switchTableShift = (shiftName: ShiftName): void => {
+    hasPickedShiftReference.current = true;
+    const range = shiftRange(shiftName);
     setTableShift(shiftName);
+    setRangeStart(range.start);
+    setRangeEnd(range.end);
     setHasEditedRange(false);
+    void search(range.start, range.end, shiftName);
   };
 
-  // Checks the form and returns a reason it cannot be searched, or null when it is fine.
-  const validationMessage: string | null = useMemo(() => {
-    if (!rangeStart.day || !rangeEnd.day) return "Elegí fecha de inicio y de fin.";
-    if (rangeStart.day > today || rangeEnd.day > today) return "No hay datos de días futuros.";
-    if (rangePosition(rangeEnd) < rangePosition(rangeStart)) return "El fin tiene que ser después del inicio.";
-    if (listDays(rangeStart.day, rangeEnd.day).length > MAXIMUM_SEARCH_DAYS) return `Elegí como máximo ${MAXIMUM_SEARCH_DAYS} días.`;
+  // Why a range cannot be searched, or null when it is fine.
+  const findRangeProblem = (start: RangeEnd, end: RangeEnd): string | null => {
+    if (!start.day || !end.day) return "Elegí fecha de inicio y de fin.";
+    if (start.day > today || end.day > today) return "No hay datos de días futuros.";
+    if (rangePosition(end) < rangePosition(start)) return "El fin tiene que ser después del inicio.";
+    if (listDays(start.day, end.day).length > MAXIMUM_SEARCH_DAYS) return `Elegí como máximo ${MAXIMUM_SEARCH_DAYS} días.`;
     return null;
-  }, [rangeStart, rangeEnd, today]);
+  };
+  // The same check for what the form holds now.
+  const validationMessage: string | null = findRangeProblem(rangeStart, rangeEnd);
 
   // Loads each day of the range (past days from memory when possible), then builds the rows.
   // Rows of today stop at the quarter hour that has already started, because later slots have no data yet.
-  const search = async (): Promise<void> => {
-    if (validationMessage) return setStatus({ message: validationMessage, isError: true });
-    const days: string[] = listDays(rangeStart.day, rangeEnd.day);
+  const search = async (start: RangeEnd = rangeStart, end: RangeEnd = rangeEnd, shiftName: ShiftName = tableShift): Promise<void> => {
+    const rangeProblem: string | null = findRangeProblem(start, end);
+    if (rangeProblem) return setStatus({ message: rangeProblem, isError: true });
+    latestSearchReference.current += 1;
+    const searchNumber: number = latestSearchReference.current;
+    const days: string[] = listDays(start.day, end.day);
     const tablesByDay: Map<string, TravelTimeTable> = new Map();
     setIsSearching(true);
     try {
@@ -169,16 +176,18 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
         if (day < today) pastDayTablesReference.current.set(day, loadedTable);
       }
     } catch (error) {
+      if (searchNumber !== latestSearchReference.current) return;
       setIsSearching(false);
       return setStatus({ message: "No se pudo cargar: " + friendlyLoadError(error instanceof Error ? error.message : String(error)).replace(/^no se pudo actualizar; /, ""), isError: true });
     }
+    if (searchNumber !== latestSearchReference.current) return;
     setIsSearching(false);
 
     const lastAvailableSlot: number = currentMontevideoSlot();
     const rows: ResultRow[] = [];
     days.forEach((day: string) => {
-      const firstSlot: number = day === rangeStart.day ? rangeStart.slot : 0;
-      let lastSlot: number = day === rangeEnd.day ? rangeEnd.slot : SLOT_LABELS.length - 1;
+      const firstSlot: number = day === start.day ? start.slot : 0;
+      let lastSlot: number = day === end.day ? end.slot : SLOT_LABELS.length - 1;
       if (day === today) lastSlot = Math.min(lastSlot, lastAvailableSlot);
       for (let slot: number = firstSlot; slot <= lastSlot; slot += 1) rows.push({ day, slot });
     });
@@ -186,7 +195,7 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
     const columns: TravelTimeColumn[] = tablesByDay.get(days[0])?.columns ?? [];
     setResult({ rows, tablesByDay, columns });
 
-    const shiftColumns: TravelTimeColumn[] = columns.filter((column: TravelTimeColumn) => columnShiftName(column) === tableShift);
+    const shiftColumns: TravelTimeColumn[] = columns.filter((column: TravelTimeColumn) => columnShiftName(column) === shiftName);
     const failedColumns: TravelTimeColumn[] = shiftColumns.filter((column: TravelTimeColumn) => column.error);
     const newestTable: TravelTimeTable | undefined = tablesByDay.get(days[days.length - 1]);
     setStatus({
@@ -197,6 +206,17 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
       isError: shiftColumns.length > 0 && failedColumns.length === shiftColumns.length,
     });
   };
+
+  // Coming into sight searches right away. An untouched form first moves to today's part of the current shift;
+  // a range the operator edited is searched as it is.
+  useWhenShown(isOpen && activeTab === "table", () => {
+    const shiftName: ShiftName = hasPickedShiftReference.current ? tableShift : currentShiftName();
+    const range = hasEditedRange ? { start: rangeStart, end: rangeEnd } : shiftRange(shiftName);
+    setTableShift(shiftName);
+    setRangeStart(range.start);
+    setRangeEnd(range.end);
+    void search(range.start, range.end, shiftName);
+  });
 
   // The columns of the selected shift, in the backend's order. Switching the shift after "Buscar" just
   // shows the other shift's routes of the same days, without asking Apps Script again.
@@ -262,7 +282,7 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
       </div>
       {/* Both tabs stay mounted so switching keeps their results; the hidden one is just not shown. */}
       <div className="travel-tab-body" hidden={activeTab !== "publish"}>
-        <PublishList userName={userName} onNotify={onNotify} />
+        <PublishList isShown={isOpen && activeTab === "publish"} userName={userName} onNotify={onNotify} />
       </div>
       <div className="travel-tab-body" hidden={activeTab !== "table"}>
       <div className="travel-head">

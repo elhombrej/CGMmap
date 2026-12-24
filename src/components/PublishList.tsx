@@ -7,6 +7,9 @@
 // VMS signs, 15:45 to 20:30 and reported from 16:30. It starts on the morning
 // before noon and on the evening after.
 //
+// The list is calculated on its own every time this tab comes into sight (src/useWhenShown.ts). Until the
+// operator picks a day or a shift, both follow the clock.
+//
 // How it works: "Calcular" loads one day of Acyclica times (one ?src=tt call,
 // the same source as the "Tabla Acyclica" tab, with the routes of both shifts),
 // loads the historic summary (src/travelTimes/publishReference.json, built from
@@ -22,6 +25,7 @@ import type { TravelTimeColumn, TravelTimeTable } from "../../shared/types";
 import { Icon } from "../icons";
 import { formatClockTime } from "../format";
 import { fetchApiText, friendlyLoadError } from "../api";
+import { useWhenShown } from "../useWhenShown";
 import { currentMontevideoSlot, montevideoToday, SLOT_MINUTES } from "../travelTimes/timeWindow";
 import {
   calculateTravelTimes,
@@ -37,6 +41,8 @@ import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard
 import { currentShiftName, routeLabel, SHIFT_NAMES, SHIFTS, type ShiftName } from "../travelTimes/shifts";
 
 interface PublishListProps {
+  // Whether the drawer is open on this tab.
+  isShown: boolean;
   userName: string;
   onNotify: (message: string, isOk: boolean) => void;
 }
@@ -59,7 +65,7 @@ interface PublishResult {
   routeResults: RouteResult[];
 }
 
-// What "Calcular" loaded; the list is recalculated from it when the shift changes.
+// What the last calculation loaded; the list is recalculated from it when the shift changes.
 interface LoadedDay {
   day: string;
   reference: PublishReference;
@@ -74,7 +80,7 @@ interface LoadStatus {
 // Spanish weekday names exactly as the workbook's pivots use them (index 0 is Sunday).
 const WEEKDAY_NAMES: string[] = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
-// The summary is about 100 KB, so it is loaded the first time "Calcular" is pressed instead of with the page.
+// The summary is about 100 KB, so it is loaded with the first calculation instead of with the page.
 let referencePromise: Promise<PublishReference> | null = null;
 function loadPublishReference(): Promise<PublishReference> {
   referencePromise ??= import("../travelTimes/publishReference.json").then((module) => module.default as unknown as PublishReference);
@@ -177,7 +183,7 @@ function shortVmsName(vmsName: string): string {
     .trim();
 }
 
-export function PublishList({ userName, onNotify }: PublishListProps): ReactElement {
+export function PublishList({ isShown, userName, onNotify }: PublishListProps): ReactElement {
   const [day, setDay] = useState<string>(() => montevideoToday());
   const [loaded, setLoaded] = useState<LoadedDay | null>(null);
   const [status, setStatus] = useState<LoadStatus>({ message: "", isError: false });
@@ -185,6 +191,9 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
   const [shiftName, setShiftName] = useState<ShiftName>(() => currentShiftName());
   // Past days never change, so their Acyclica tables are kept for the session.
   const pastDayTablesReference = useRef<Map<string, TravelTimeTable>>(new Map());
+  // What the operator chose by hand, which opening the tab must not override.
+  const hasPickedDayReference = useRef<boolean>(false);
+  const hasPickedShiftReference = useRef<boolean>(false);
   const today: string = montevideoToday();
 
   // The list and grid below: recalculated when the day is loaded or the shift is switched.
@@ -193,19 +202,20 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
     [loaded, shiftName],
   );
 
-  const calculate = async (): Promise<void> => {
-    if (!day || day > today) return setStatus({ message: "Elegí hoy o un día anterior.", isError: true });
+  // Loads `requestedDay` and shows it for `requestedShift`. Called by the form and when the tab comes into sight.
+  const calculate = async (requestedDay: string = day, requestedShift: ShiftName = shiftName): Promise<void> => {
+    if (!requestedDay || requestedDay > today) return setStatus({ message: "Elegí hoy o un día anterior.", isError: true });
     setIsLoading(true);
     setStatus({ message: "Cargando Acyclica y el histórico…", isError: false });
     try {
       const reference: PublishReference = await loadPublishReference();
-      let table: TravelTimeTable | undefined = pastDayTablesReference.current.get(day);
+      let table: TravelTimeTable | undefined = pastDayTablesReference.current.get(requestedDay);
       if (!table) {
-        table = JSON.parse(await fetchApiText("tt", { day })) as TravelTimeTable;
-        if (day < today) pastDayTablesReference.current.set(day, table);
+        table = JSON.parse(await fetchApiText("tt", { day: requestedDay })) as TravelTimeTable;
+        if (requestedDay < today) pastDayTablesReference.current.set(requestedDay, table);
       }
-      const calculated: PublishResult = calculateAllRoutes(reference, table, day, shiftName);
-      setLoaded({ day, reference, table });
+      const calculated: PublishResult = calculateAllRoutes(reference, table, requestedDay, requestedShift);
+      setLoaded({ day: requestedDay, reference, table });
       const blockedCount: number = calculated.routeResults.filter((routeResult: RouteResult) => isBlockedValue(routeResult.rows[calculated.focusSlotIndex]?.published ?? null)).length;
       setStatus({
         message: `${calculated.weekday} · datos de Acyclica de ${formatClockTime(table.generatedAt)} · histórico al ${reference.builtAt}` + (blockedCount ? ` · ${blockedCount} sin publicar` : ""),
@@ -217,6 +227,16 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
       setIsLoading(false);
     }
   };
+
+  // Coming into sight calculates right away, moving an untouched day and shift to the current ones first.
+  useWhenShown(isShown, () => {
+    if (isLoading) return;
+    const requestedDay: string = hasPickedDayReference.current ? day : today;
+    const requestedShift: ShiftName = hasPickedShiftReference.current ? shiftName : currentShiftName();
+    setDay(requestedDay);
+    setShiftName(requestedShift);
+    void calculate(requestedDay, requestedShift);
+  });
 
   // Rows in the layout of the workbook's "Reporte Final": one block per VMS, from the shift's report start
   // (7:00 or 16:30; the workbook's evening report copies X9:X25) to the end of the shift.
@@ -272,7 +292,10 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
             <span className="field-label">Turno</span>
             <div className="segmented" role="group" aria-label="Turno a calcular">
               {SHIFT_NAMES.map((name: ShiftName) => (
-                <button key={name} type="button" className={shiftName === name ? "is-on" : ""} aria-pressed={shiftName === name} onClick={() => setShiftName(name)}>
+                <button key={name} type="button" className={shiftName === name ? "is-on" : ""} aria-pressed={shiftName === name} onClick={() => {
+                  hasPickedShiftReference.current = true;
+                  setShiftName(name);
+                }}>
                   {SHIFTS[name].label}
                 </button>
               ))}
@@ -280,7 +303,10 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
           </div>
           <div className="control">
             <span className="field-label">Día</span>
-            <input className="text-input" type="date" value={day} max={today} onChange={(changeEvent) => setDay(changeEvent.target.value)} aria-label="Día a calcular" />
+            <input className="text-input" type="date" value={day} max={today} onChange={(changeEvent) => {
+              hasPickedDayReference.current = true;
+              setDay(changeEvent.target.value);
+            }} aria-label="Día a calcular" />
           </div>
           <span className="grow" />
           <button type="submit" className="button primary with-brackets" disabled={isLoading}>
@@ -291,7 +317,7 @@ export function PublishList({ userName, onNotify }: PublishListProps): ReactElem
           </button>
         </form>
         <div className={`status-line ${status.isError ? "is-error" : status.message && !isLoading ? "is-ok" : ""}`}>
-          {status.message || "Tocá Calcular para ver los tiempos listos para publicar. Es 1 consulta a Acyclica."}
+          {status.message || "Tocá Calcular para ver los tiempos listos para publicar."}
         </div>
       </div>
       <div className="travel-scroll">

@@ -27,7 +27,7 @@ export function CommunicationDrawer({ isOpen, onClose, onNotify }: Communication
         </button>
       </header>
       <div className="travel-tab-body">
-        <CommunicationReport onNotify={onNotify} />
+        <CommunicationReport isOpen={isOpen} onNotify={onNotify} />
       </div>
     </aside>
   );

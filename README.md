@@ -64,7 +64,7 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 
 ## Herramientas
 
-The sidebar tiles open their own right drawers:
+The sidebar tiles open their own right drawers, which load their information as soon as they are opened:
 
 - **Tiempos de viaje:** the minutes to publish and the raw Acyclica table.
 - **Reporte de comunicación:** six routes, one value per minute for the last 10 minutes.

@@ -2,10 +2,11 @@
 // The operator picks "Mañana" (08:00) or "Tarde" (17:00) and "Validar" asks Omnia which plan each corner of the
 // sheet was running at that hour today (src/planCheck/planCheck.ts). The result can be copied as the sheet's
 // column or as a table of exceptions for an email (src/planCheck/planCheckClipboard.ts). App.tsx keeps the drawer
-// mounted, so each shift keeps its last result. Nothing is requested until the operator presses a button.
+// mounted, so each shift keeps its last result. Opening the drawer or switching the shift validates on its own when
+// there is no result of today, or retries the corners that failed; a complete result is not asked for again.
 // When a corner cannot be checked, "Diagnosticar" (src/planCheck/planDiagnostics.ts) writes a report to copy.
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Icon } from "../icons";
 import { copyPlainText, formatClockTime } from "../format";
 import { montevideoToday } from "../travelTimes/timeWindow";
@@ -68,6 +69,22 @@ export function PlanCheckDrawer({ isOpen, operatorName, controllers, onClose, on
     setResults((previous: Partial<Record<PlanShift, ShiftResult>>) => ({ ...previous, [requestedShift]: { day: today, checkedAt: Date.now(), rows: mergedRows } }));
     setProgress(null);
   };
+
+  // The shift already handled since the drawer was opened, so a run that ends with failures is not repeated
+  // over and over. A shift chosen while another one is validating is handled when that run ends.
+  const handledShiftReference = useRef<PlanShift | null>(null);
+  const isIdle: boolean = progress === null;
+  useEffect(() => {
+    if (!isOpen) {
+      handledShiftReference.current = null;
+      return;
+    }
+    if (!isIdle || handledShiftReference.current === shift) return;
+    handledShiftReference.current = shift;
+    if (!result) void validate(false);
+    else if (failedRows.length > 0) void validate(true);
+    // Only opening, switching the shift and finishing a run start a validation.
+  }, [isOpen, shift, isIdle]);
 
   // Copies the Excel column, saying which cells were left empty.
   const copyColumn = async (): Promise<void> => {
