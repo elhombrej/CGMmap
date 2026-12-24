@@ -1,6 +1,6 @@
 // Finds which signal plan each checked corner was running at 08:00 or 17:00 today and compares it with the
 // expected one (expectedPlans.ts). The history comes from Omnia's "Status Report" (GetRoadsideUnits), read
-// through the CGM Conector extension (src/connector/extensionConnector.ts), one request per controller and page.
+// through the CGM Conector extension (src/connector/extensionConnector.ts), at least one request per controller.
 // Omnia only records changes, so the plan running at an hour is the last one reported before it.
 // src/components/PlanCheckDrawer.tsx calls `checkPlans` and shows the rows it returns.
 
@@ -9,13 +9,12 @@ import { OMNIA_LOGIN_MESSAGE } from "../controllers/useControllerStatus";
 import type { CheckedCorner, PlanShift } from "./expectedPlans";
 
 export const STATUS_REPORT_URL: string = "http://10.210.0.107/Omnia/WebDesktopApp/StatusReport.aspx/GetRoadsideUnits";
-const ROWS_PER_PAGE: number = 25;
-// Omnia answers newest first, so a busy day can push the wanted moment past the first page, and a controller that
-// keeps restarting needs
-// several pages; this many are read at most.
-const MAXIMUM_PAGES: number = 8;
-// How far back the history is asked for, so a plan that started days before is still found.
-const HISTORY_DAYS: number = 3;
+// Rows of the first request. When they do not reach back to the checked hour, all the rows Omnia says it has are asked for.
+const FIRST_REQUEST_ROWS: number = 25;
+// Added to that total, so entries reported between the two requests do not push the oldest ones out.
+const SPARE_ROWS: number = 10;
+// How far back the history is asked for. The longer one is tried only when the short one has no plan old enough.
+const HISTORY_DAYS: number[] = [3, 30];
 // Controllers asked at the same time, kept low so Omnia is not flooded.
 const SIMULTANEOUS_REQUESTS: number = 4;
 // Shown as the executed plan when the controller reported no plan at that time.
@@ -63,18 +62,18 @@ function planCodeOf(planName: string): string {
   return planName.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
 }
 
-// "12/21/2026 0:0:0", the date format of Omnia's "sFrom", `HISTORY_DAYS` before the checked day.
-export function historyStartText(day: string): string {
-  const start: Date = new Date(Date.parse(`${day}T00:00:00Z`) - HISTORY_DAYS * 86400000);
+// "12/21/2026 0:0:0", the date format of Omnia's "sFrom", some days before the checked day.
+export function historyStartText(day: string, historyDays: number = HISTORY_DAYS[0]): string {
+  const start: Date = new Date(Date.parse(`${day}T00:00:00Z`) - historyDays * 86400000);
   return `${String(start.getUTCMonth() + 1).padStart(2, "0")}/${String(start.getUTCDate()).padStart(2, "0")}/${start.getUTCFullYear()} 0:0:0`;
 }
 
 // The request body of Omnia's "Status Report". Unlike Omnia's own page it filters by controller only: with the page's
 // area list added, Omnia answered 0 records for these controllers. Also used by planDiagnostics.ts, which varies it.
-export function buildHistoryBody(spot: number, fromText: string | null, pageNumber: number): Record<string, unknown> {
+export function buildHistoryBody(spot: number, fromText: string | null, pageNumber: number, maximumRows: number = FIRST_REQUEST_ROWS): Record<string, unknown> {
   return {
     Direction: "",
-    MaximumRows: ROWS_PER_PAGE,
+    MaximumRows: maximumRows,
     PageNumber: pageNumber,
     SortField: "",
     filters: null,
@@ -84,14 +83,23 @@ export function buildHistoryBody(spot: number, fromText: string | null, pageNumb
   };
 }
 
-// Asks Omnia for one page of a controller's history, newest entry first.
-async function fetchHistoryPage(spot: number, day: string, pageNumber: number): Promise<RoadsideUnitEntry[]> {
-  const body: string = JSON.stringify(buildHistoryBody(spot, historyStartText(day), pageNumber));
+// One answer of Omnia: the newest entries first, and how many it has in total for that start date.
+interface HistoryAnswer {
+  entries: RoadsideUnitEntry[];
+  totalCount: number;
+}
+
+// Asks Omnia for the newest `maximumRows` entries of a controller's history.
+async function fetchHistory(spot: number, fromText: string, maximumRows: number): Promise<HistoryAnswer> {
+  const body: string = JSON.stringify(buildHistoryBody(spot, fromText, 0, maximumRows));
   const text: string = await connectorFetchText(STATUS_REPORT_URL, { method: "POST", body, contentType: "application/json; charset=utf-8" });
-  const answer: { d?: { lstRoadsideUnits?: RoadsideUnitEntry[] } } = JSON.parse(text);
+  const answer: { d?: { lstRoadsideUnits?: RoadsideUnitEntry[]; RowCount?: number } } = JSON.parse(text);
   const entries: RoadsideUnitEntry[] | undefined = answer.d?.lstRoadsideUnits;
   if (!Array.isArray(entries)) throw new Error("Omnia respondió sin datos");
-  return entries;
+  // Guards against Omnia answering for another controller, if its ControllerID and number ever differ.
+  const otherEntry: RoadsideUnitEntry | undefined = entries.find((entry: RoadsideUnitEntry) => Number.parseInt(entry.ExternalCode, 10) !== spot);
+  if (otherEntry) throw new Error(`Omnia devolvió el controlador ${otherEntry.ExternalCode.trim()}`);
+  return { entries, totalCount: answer.d?.RowCount ?? entries.length };
 }
 
 // A date and time as the operators read them, "24/12 08:00".
@@ -126,24 +134,26 @@ function pickRunningPlan(entries: RoadsideUnitEntry[], moment: number): RunningP
   return { entry: lastEntry, note: "" };
 }
 
-// Reads pages, newest first, until they reach a plan reported at or before `moment`. When none does it throws,
-// saying what Omnia did send, so the table shows whether the answer was empty or only too recent.
+// Asks for a controller's history until it reaches a plan reported at or before `moment`: first the newest rows,
+// then every row Omnia has, then the same over more days. When none does it throws, saying what Omnia did send, so
+// the table shows whether the answer was empty, cut short or only too recent.
 async function findPlanRunningAt(spot: number, day: string, moment: number): Promise<RunningPlan> {
-  const receivedEntries: RoadsideUnitEntry[] = [];
-  for (let pageNumber: number = 0; pageNumber < MAXIMUM_PAGES; pageNumber += 1) {
-    const entries: RoadsideUnitEntry[] = await fetchHistoryPage(spot, day, pageNumber);
-    // Guards against Omnia answering for another controller, if its ControllerID and number ever differ.
-    const otherEntry: RoadsideUnitEntry | undefined = entries.find((entry: RoadsideUnitEntry) => Number.parseInt(entry.ExternalCode, 10) !== spot);
-    if (otherEntry) throw new Error(`Omnia devolvió el controlador ${otherEntry.ExternalCode.trim()}`);
-    receivedEntries.push(...entries);
-    const reachedFarEnough: boolean = entries.some((entry: RoadsideUnitEntry) => parseOmniaDate(entry.StatusTime) <= moment && hasPlan(entry));
-    if (reachedFarEnough || entries.length < ROWS_PER_PAGE) break;
+  const reachesBack = (entries: RoadsideUnitEntry[]): boolean => entries.some((entry: RoadsideUnitEntry) => parseOmniaDate(entry.StatusTime) <= moment && hasPlan(entry));
+  let answer: HistoryAnswer = { entries: [], totalCount: 0 };
+  for (const historyDays of HISTORY_DAYS) {
+    const fromText: string = historyStartText(day, historyDays);
+    answer = await fetchHistory(spot, fromText, FIRST_REQUEST_ROWS);
+    if (!reachesBack(answer.entries) && answer.totalCount > answer.entries.length) {
+      answer = await fetchHistory(spot, fromText, answer.totalCount + SPARE_ROWS);
+    }
+    if (reachesBack(answer.entries)) break;
   }
-  const sortedEntries: RoadsideUnitEntry[] = [...receivedEntries].sort((first: RoadsideUnitEntry, second: RoadsideUnitEntry) => parseOmniaDate(first.StatusTime) - parseOmniaDate(second.StatusTime));
+  const sortedEntries: RoadsideUnitEntry[] = [...answer.entries].sort((first: RoadsideUnitEntry, second: RoadsideUnitEntry) => parseOmniaDate(first.StatusTime) - parseOmniaDate(second.StatusTime));
   const runningPlan: RunningPlan | null = pickRunningPlan(sortedEntries, moment);
   if (runningPlan) return runningPlan;
   if (!sortedEntries.length) throw new Error("Omnia devolvió 0 registros");
-  throw new Error(`${sortedEntries.length} registros, todos posteriores (el más viejo: ${formatMontevideoDateTime(parseOmniaDate(sortedEntries[0].StatusTime))})`);
+  const oldestText: string = formatMontevideoDateTime(parseOmniaDate(sortedEntries[0].StatusTime));
+  throw new Error(`${sortedEntries.length} de ${answer.totalCount} registros, todos posteriores (el más viejo: ${oldestText})`);
 }
 
 // Turns a failed request into the text shown in the table.
