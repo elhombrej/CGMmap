@@ -1248,7 +1248,7 @@ export function App(): ReactElement {
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
       <CommunicationDrawer isOpen={isCommunicationOpen} onClose={() => closeRightPanel("communication")} onNotify={notify} />
-      <PlanCheckDrawer isOpen={isPlanCheckOpen} operatorName={operatorFirstName} onClose={() => closeRightPanel("planCheck")} onNotify={notify} />
+      <PlanCheckDrawer isOpen={isPlanCheckOpen} operatorName={operatorFirstName} controllers={controllerStatus.controllers} onClose={() => closeRightPanel("planCheck")} onNotify={notify} />
 
       <ViaPublicaDrawer
         isOpen={hasConnector && isViaPublicaOpen}

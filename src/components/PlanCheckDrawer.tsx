@@ -3,12 +3,14 @@
 // sheet was running at that hour today (src/planCheck/planCheck.ts). The result can be copied as the sheet's
 // column or as a table of exceptions for an email (src/planCheck/planCheckClipboard.ts). App.tsx keeps the drawer
 // mounted, so each shift keeps its last result. Nothing is requested until the operator presses a button.
+// When a corner cannot be checked, "Diagnosticar" (src/planCheck/planDiagnostics.ts) writes a report to copy.
 
 import { useState, type ReactElement } from "react";
 import { Icon } from "../icons";
-import { formatClockTime } from "../format";
+import { copyPlainText, formatClockTime } from "../format";
 import { montevideoToday } from "../travelTimes/timeWindow";
-import { OMNIA_LOGIN_MESSAGE, OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
+import { OMNIA_LOGIN_MESSAGE, OMNIA_LOGIN_URL, type OmniaController } from "../controllers/useControllerStatus";
+import { diagnoseController } from "../planCheck/planDiagnostics";
 import { CHECKED_CORNERS, type CheckedCorner, type PlanShift } from "../planCheck/expectedPlans";
 import { checkMoment, checkPlans, SHIFT_CHECK_TIMES, type PlanCheckRow } from "../planCheck/planCheck";
 import { copyExceptionsTable, copyPlanColumn } from "../planCheck/planCheckClipboard";
@@ -17,6 +19,8 @@ interface PlanCheckDrawerProps {
   isOpen: boolean;
   // Written in the sheet's "Operador" row by "Copiar columna".
   operatorName: string;
+  // Omnia's map layer (useControllerStatus, through App.tsx), used by the diagnostic to know each ControllerID.
+  controllers: OmniaController[];
   onClose: () => void;
   onNotify: (message: string, isOk: boolean) => void;
 }
@@ -30,13 +34,16 @@ interface ShiftResult {
 
 const SHIFT_KEYS: PlanShift[] = ["morning", "evening"];
 
-export function PlanCheckDrawer({ isOpen, operatorName, onClose, onNotify }: PlanCheckDrawerProps): ReactElement {
+export function PlanCheckDrawer({ isOpen, operatorName, controllers, onClose, onNotify }: PlanCheckDrawerProps): ReactElement {
   const [shift, setShift] = useState<PlanShift>(() => (Date.now() < checkMoment(montevideoToday(), "evening") ? "morning" : "evening"));
   const [results, setResults] = useState<Partial<Record<PlanShift, ShiftResult>>>({});
   // The shift being validated and how far it is; only one validation runs at a time.
   const [progress, setProgress] = useState<{ shift: PlanShift; doneCount: number; totalCount: number } | null>(null);
   // Why the last press of "Validar" did nothing.
   const [refusal, setRefusal] = useState<string>("");
+  // The last diagnostic report, and whether one is being written.
+  const [diagnosis, setDiagnosis] = useState<string>("");
+  const [isDiagnosing, setIsDiagnosing] = useState<boolean>(false);
 
   const today: string = montevideoToday();
   const storedResult: ShiftResult | undefined = results[shift];
@@ -74,6 +81,23 @@ export function PlanCheckDrawer({ isOpen, operatorName, onClose, onNotify }: Pla
     const isCopied: boolean = await copyExceptionsTable(exceptions, shift);
     const missingNote: string = failedRows.length ? ` · faltan ${failedRows.length} sin validar` : "";
     onNotify(isCopied ? `Tabla de excepciones copiada (${exceptions.length})${missingNote}` : "No se pudo copiar", isCopied);
+  };
+
+  // Writes the report for the first corner that failed.
+  const diagnose = async (): Promise<void> => {
+    const spot: number | undefined = failedRows[0]?.corner.spot;
+    if (spot === undefined) return;
+    setIsDiagnosing(true);
+    setDiagnosis("");
+    const controllerId: string | null = controllers.find((controller: OmniaController) => controller.codeNumber === String(spot))?.identifier ?? null;
+    setDiagnosis(await diagnoseController(spot, today, controllerId));
+    setIsDiagnosing(false);
+  };
+
+  // Copies the report so it can be pasted into a chat or a message.
+  const copyDiagnosis = async (): Promise<void> => {
+    const isCopied: boolean = await copyPlainText(diagnosis);
+    onNotify(isCopied ? "Diagnóstico copiado" : "No se pudo copiar", isCopied);
   };
 
   // The status line under the buttons.
@@ -143,6 +167,21 @@ export function PlanCheckDrawer({ isOpen, operatorName, onClose, onNotify }: Pla
       </div>
 
       <div className="travel-scroll">
+        {(failedRows.length > 0 || diagnosis) && (
+          <div className="plan-check-diagnosis">
+            <div className="button-row">
+              <button type="button" className="button" onClick={() => void diagnose()} disabled={isDiagnosing || progress !== null || !failedRows.length}>
+                {isDiagnosing ? "Diagnosticando…" : failedRows.length ? `Diagnosticar SPOT ${failedRows[0].corner.spot}` : "Diagnosticar"}
+              </button>
+              {diagnosis && (
+                <button type="button" className="button" onClick={() => void copyDiagnosis()}>
+                  <Icon name="copy" size={14} /> Copiar diagnóstico
+                </button>
+              )}
+            </div>
+            {diagnosis && <textarea className="plan-check-report" readOnly value={diagnosis} aria-label="Diagnóstico" />}
+          </div>
+        )}
         {exceptions.length > 0 && (
           <>
             <div className="field-label plan-check-heading">Excepciones (lo que copia "Copiar correo")</div>
