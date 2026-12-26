@@ -4,7 +4,7 @@
 // see, and it survives a reload.
 //
 // Each item has a key that changes when the thing happens again, so a new occurrence comes back to the inbox:
-// - Waze: "waze:<event id>" (a new report is a new event).
+// - Waze: "waze:<report id>", one per report of the incident (src/waze/eventGroups.ts); clearing clears them all.
 // - Traffic-light sheet: "tl:<report key>" (one per sheet row).
 // - Acyclica sensor: "sensor:<id>:<last report time>" (the last report is frozen while it is down, and different
 //   the next time it goes down).

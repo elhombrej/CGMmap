@@ -245,8 +245,10 @@ export function App(): ReactElement {
     const areaFilter: WazeAreaFilter | null = areaFilterReference.current;
     const isCovered = (trackedEvent: TrackedEvent): boolean => !areaFilter || (areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt));
     const coveredEvents: TrackedEvent[] = newEvents.filter(isCovered);
+    // Nor is an event that someone already marked "Visto" or "No ubicable" when it first arrives here.
     // One more report of an incident already on the map (or seen in the last 3 hours) is not announced.
     const watchedEvents: TrackedEvent[] = (currentSettings.combineSimilarReports ? selectNewIncidents(coveredEvents, otherEvents.filter(isCovered)) : coveredEvents)
+      .filter((trackedEvent: TrackedEvent) => !trackedEvent.review)
       .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped));
     if (!watchedEvents.length) return;
     if (watchedEvents.length <= 3) {
@@ -1033,7 +1035,8 @@ export function App(): ReactElement {
       new Set(
         trackedEvents
           // An incident is unread only while none of its reports was seen, ended ones included, so one more adds nothing.
-          .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !incidentIdentifiersOf(trackedEvent, trackedEvent.identifier).some((identifier: string) => seenIdentifiers.has(identifier)))
+          // One that someone already marked "Visto" or "No ubicable" needs nobody else's attention.
+          .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !trackedEvent.review && !incidentIdentifiersOf(trackedEvent, trackedEvent.identifier).some((identifier: string) => seenIdentifiers.has(identifier)))
           .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped))
           .map((trackedEvent: TrackedEvent) => trackedEvent.identifier),
       ),

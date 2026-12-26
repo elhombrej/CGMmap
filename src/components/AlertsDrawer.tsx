@@ -36,6 +36,7 @@ import type { MapSelection } from "../map/MapView";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import { trafficLightGroupIdentifier } from "../trafficLights/useTrafficLightReports";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
+import { incidentIdentifiersOf } from "../waze/eventGroups";
 import { recentKeys, type ClearedRecentsState } from "../hooks/useClearedRecents";
 
 type NotificationSource = "recent" | "all" | "waze" | "trafficLights" | "sensors";
@@ -184,19 +185,32 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   );
   // "Recientes": this operator's inbox, every current notification of every source not cleared yet, newest first.
   const { isCleared, clear: clearRecents } = props.clearedRecents;
-  const recentItems: Array<{ key: string; time: number; element: ReactElement }> = [
-    // An event this operator already marked "Visto" or "No ubicable" (by their name, from any PC) leaves their
-    // inbox by itself; "Deshacer" brings it back.
+  // A Waze incident is cleared when any of its reports was, so one that Waze sends again does not come back.
+  const wazeKeysOf = (trackedEvent: TrackedEvent): string[] => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier).map(recentKeys.waze);
+  const currentItems: Array<{ key: string; incidentKeys?: string[]; time: number; element: ReactElement }> = [
+    // An incident anyone already marked "Visto" or "No ubicable" leaves every inbox by itself; "Deshacer" brings
+    // it back.
     ...wazeEvents
-      .filter((trackedEvent: TrackedEvent) => !(trackedEvent.review && settings.userName && trackedEvent.review.reviewerName === settings.userName))
-      .map((trackedEvent: TrackedEvent) => ({ key: recentKeys.waze(trackedEvent.identifier), time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
+      .filter((trackedEvent: TrackedEvent) => !trackedEvent.review)
+      .map((trackedEvent: TrackedEvent) => ({ key: recentKeys.waze(trackedEvent.identifier), incidentKeys: wazeKeysOf(trackedEvent), time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
     ...props.trafficLightReports.map((report: TrafficLightReport) => ({ key: recentKeys.trafficLight(report.key), time: report.reportedAt, element: renderReport(report, true) })),
     ...props.downSensors.map((sensor: AcyclicaSensor) => ({ key: recentKeys.sensor(sensor.identifier, sensor.lastReport), time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
     ...props.downControllers.map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? controller.lastReportedAt ?? 0, element: renderController(controller) })),
-  ]
-    .filter((item) => !isCleared(item.key))
+  ];
+  const recentItems = currentItems
+    .filter((item) => !(item.incidentKeys ?? [item.key]).some(isCleared))
     .sort((first, second) => second.time - first.time);
   sourceOptions[0].count = recentItems.length;
+  // A report that joins a cleared incident is cleared too, so it stays cleared when the earlier reports are gone.
+  useEffect(() => {
+    clearRecents(
+      wazeEvents
+        .map((trackedEvent: TrackedEvent) => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier).map(recentKeys.waze))
+        .filter((keys: string[]) => keys.some(isCleared))
+        .flat()
+        .filter((key: string) => !isCleared(key)),
+    );
+  }, [wazeEvents, isCleared, clearRecents]);
 
   // Baseline on the first opening, then a snapshot every time the drawer closes (see isNewKey above).
   const recentKeysSignature: string = recentItems.map((item) => item.key).join("|");
@@ -240,7 +254,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
             <div className="recent-tools">
               <span className="small muted grow">Tu bandeja, solo en este navegador. Marcá cada aviso como listo hasta dejarla vacía.</span>
               {recentItems.length > 1 && (
-                <button className="text-link small" onClick={() => clearRecents(recentItems.map((item) => item.key))}>
+                <button className="text-link small" onClick={() => clearRecents(recentItems.flatMap((item) => item.incidentKeys ?? [item.key]))}>
                   Limpiar todo
                 </button>
               )}
@@ -251,7 +265,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
               recentItems.map((item) => (
                 <div key={item.key} className="removable-row recent-row">
                   {item.element}
-                  <button className="recent-done" onClick={() => clearRecents([item.key])} title="Quitar de tu bandeja (solo en este navegador; no cambia nada para los demás)" aria-label="Marcar como listo">
+                  <button className="recent-done" onClick={() => clearRecents(item.incidentKeys ?? [item.key])} title="Quitar de tu bandeja (solo en este navegador; no cambia nada para los demás)" aria-label="Marcar como listo">
                     <Icon name="check" size={14} />
                     Listo
                   </button>
