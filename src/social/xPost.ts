@@ -14,6 +14,12 @@ export interface PostValues {
   hasPoliceNearby?: boolean;
 }
 
+// One of the pictures a post can be published with; `name` is what the miniature says on hover.
+export interface PostPicture {
+  name: string;
+  imageFile: string;
+}
+
 export interface XPreset {
   label: string;
   // The short name on the popup button.
@@ -21,6 +27,8 @@ export interface XPreset {
   buildText: (values: PostValues) => string;
   // The picture, in public/x/.
   imageFile: string;
+  // Posts with a choice of pictures: the menu shows their miniatures to pick from (PostMenuList.tsx).
+  pictures?: PostPicture[];
 }
 
 // How each obstruction option reads in a sentence.
@@ -84,6 +92,11 @@ export const CRASH_PRESETS: XPreset[] = [
       return composePost(`📍 ${cleanPlace(values.place)}`, values, what ? [`✖️ ${what}${where}.`] : []);
     },
     imageFile: "siniestro-de-transito.png",
+    pictures: [
+      { name: "Amarillo", imageFile: "siniestro-de-transito-amarillo.png" },
+      { name: "Rosado", imageFile: "siniestro-de-transito.png" },
+      { name: "Bordó", imageFile: "siniestro-de-transito-bordo.png" },
+    ],
   },
   ATTENTION,
 ];
@@ -120,9 +133,12 @@ export const BLANK_POST_VALUES: PostValues = { place: "", obstruction: "", direc
 // shows, icons included, with a made-up place the operator replaces in X.
 export const EXAMPLE_POST_VALUES: PostValues = { place: "Av. 18 de Julio y Ejido", obstruction: "Carril", direction: "Este", hasPoliceNearby: true };
 
+// Where a picture of public/x/ is served from, for the miniatures and for the copy.
+export const pictureUrl = (imageFile: string): string => `${import.meta.env.BASE_URL}x/${imageFile}`;
+
 // The stored picture as a PNG, which is the only image type the clipboard accepts.
 async function loadImage(imageFile: string): Promise<Blob> {
-  const response: Response = await fetch(`${import.meta.env.BASE_URL}x/${imageFile}`);
+  const response: Response = await fetch(pictureUrl(imageFile));
   if (!response.ok) throw new Error(`imagen ${imageFile} no encontrada`);
   const blob: Blob = await response.blob();
   if (blob.type === "image/png") return blob;
@@ -137,10 +153,10 @@ async function loadImage(imageFile: string): Promise<Blob> {
 
 // Opens the compose window with the text and copies the picture. Must run from a click. Resolves to true when
 // the picture reached the clipboard (otherwise the operator attaches one by hand).
-export async function publishOnX(preset: XPreset, values: PostValues): Promise<boolean> {
+export async function publishOnX(preset: XPreset, values: PostValues, imageFile: string = preset.imageFile): Promise<boolean> {
   const text: string = preset.buildText(values);
   // Started before the window opens: the browser only allows the copy while the click is still current.
-  const copying: Promise<void> = navigator.clipboard.write([new ClipboardItem({ "image/png": loadImage(preset.imageFile) })]);
+  const copying: Promise<void> = navigator.clipboard.write([new ClipboardItem({ "image/png": loadImage(imageFile) })]);
   window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   try {
     await copying;

@@ -21,6 +21,7 @@ import { isConnectorInstalled } from "../connector/extensionConnector";
 import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
 import { UTE_LEVEL_COLORS, UTE_LEVEL_LABELS, type UteLevel } from "../ute/useUteOutages";
 import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
+import { PostMenuList } from "./PostMenuList";
 
 // The "Portal de Trabajo" link at the top of the sidebar.
 const PORTAL_DE_TRABAJO_URL: string = "https://filemanagement.sharepoint.com/:u:/r/sites/OperacinCGM/SitePages/Portal-De-Trabajo.aspx?d=wc082e7c571234f2c9097af0a1d5bd191&csf=1&web=2&share=IQDF54LAI3EsT5CXrwodW9GRAe5Co4BSO-VCy0vWz8hYyoU&e=YwklpC";
@@ -412,8 +413,8 @@ function DrawerTile({ iconName, title, description, isOpen, onToggle }: DrawerTi
 function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const listReference = useRevealOnOpen<HTMLDivElement>(isOpen);
-  const publish = (preset: XPreset): void => {
-    void publishOnX(preset, BLANK_POST_VALUES).then((hasImage: boolean) =>
+  const publish = (preset: XPreset, imageFile: string): void => {
+    void publishOnX(preset, BLANK_POST_VALUES, imageFile).then((hasImage: boolean) =>
       onNotify(hasImage ? "Imagen copiada: pegala en el post de X (Cmd/Ctrl+V) y completá la calle" : "No se pudo copiar la imagen: adjuntala a mano", hasImage),
     );
   };
@@ -428,13 +429,7 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
         <span aria-hidden="true">{isOpen ? "↑" : "↓"}</span>
       </button>
       {isOpen && (
-        <div className="post-menu-list blank-post-list" role="menu" ref={listReference}>
-          {ALL_X_PRESETS.map((preset: XPreset) => (
-            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)} title={`Ejemplo:\n\n${preset.buildText(EXAMPLE_POST_VALUES)}`}>
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        <PostMenuList presets={ALL_X_PRESETS} previewValues={EXAMPLE_POST_VALUES} previewPrefix={"Ejemplo:\n\n"} className="blank-post-list" listReference={listReference} onPublish={publish} />
       )}
     </>
   );

@@ -465,7 +465,13 @@ button, input, select { font: inherit; color: inherit; }
 .post-menu-list { display: flex; flex-direction: column; border: 1px solid var(--adg-border); background: var(--adg-card); }
 .post-menu-item { border: 0; background: none; padding: 9px 12px; text-align: left; cursor: pointer; color: inherit; font: inherit; }
 .blank-post-list { margin-top: 4px; }
-.post-menu-item + .post-menu-item { border-top: 1px solid var(--adg-border); }
+.post-menu-entry { display: flex; flex-direction: column; }
+.post-menu-entry + .post-menu-entry { border-top: 1px solid var(--adg-border); }
+/* The miniatures of a post with a choice of pictures (PostMenuList.tsx). */
+.post-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 12px 12px; }
+.post-picture { border: 2px solid transparent; background: none; padding: 0; cursor: pointer; }
+.post-picture img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+.post-picture:hover, .post-picture:focus-visible { border-color: var(--adg-teal); }
 .post-menu-item:hover { background: var(--adg-muted); color: var(--adg-teal-ink); }
 
 /* Operator comments on an event. */

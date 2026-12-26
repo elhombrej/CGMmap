@@ -23,6 +23,7 @@ import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeA
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
+import { PostMenuList } from "./PostMenuList";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
 import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
@@ -889,7 +890,7 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
     setPostedAt(readPostedKeys()[postKey] ?? null);
   }, [postKey]);
   const menuReference = useRevealOnOpen<HTMLDivElement>(isOpen);
-  const publish = (preset: XPreset): void => {
+  const publish = (preset: XPreset, imageFile: string = preset.imageFile): void => {
     setIsOpen(false);
     const now: number = Date.now();
     setPostedAt(now);
@@ -898,7 +899,7 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
     } catch {
       // Storage can be full or blocked: the button still shows "Publicado" for this popup.
     }
-    void publishOnX(preset, values).then((hasImage: boolean) =>
+    void publishOnX(preset, values, imageFile).then((hasImage: boolean) =>
       onNotify(hasImage ? "Imagen copiada: pegala en el post de X (Cmd/Ctrl+V)" : "No se pudo copiar la imagen: adjuntala a mano", hasImage),
     );
   };
@@ -909,13 +910,7 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
         <Icon name={postedAt ? "check" : "send"} size={16} /> {postedAt ? "Publicado en X" : "Publicar en X"}{hasChoices && <Icon name="chevron-down" size={14} />}
       </button>
       {hasChoices && isOpen && (
-        <div className="post-menu-list" role="menu" ref={menuReference}>
-          {presets.map((preset: XPreset) => (
-            <button key={preset.label} className="post-menu-item" role="menuitem" onClick={() => publish(preset)} title={preset.buildText(values)}>
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        <PostMenuList presets={presets} previewValues={values} listReference={menuReference} onPublish={publish} />
       )}
     </div>
   );
