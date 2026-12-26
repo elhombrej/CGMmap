@@ -48,7 +48,7 @@ import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeA
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown, wazeAlertKind } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
-import { groupEvents, joinsExistingGroup, memberIdentifiersOf, mergeTrafficLightFaults, type GroupedEvents } from "./waze/eventGroups";
+import { groupEvents, incidentIdentifiersOf, memberIdentifiersOf, mergeTrafficLightFaults, selectNewIncidents, type GroupedEvents } from "./waze/eventGroups";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
@@ -238,14 +238,14 @@ export function App(): ReactElement {
   }, [showToast]);
 
   // New events from the server: toasts, sound and browser notification, only for the kinds this user follows.
-  const handleNewEvents = useCallback((newEvents: TrackedEvent[]): void => {
+  const handleNewEvents = useCallback((newEvents: TrackedEvent[], otherEvents: TrackedEvent[]): void => {
     const currentSettings = settingsReference.current;
     const areaFilter: WazeAreaFilter | null = areaFilterReference.current;
-    const watchedEvents: TrackedEvent[] = newEvents
-      .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped))
-      .filter((trackedEvent: TrackedEvent) => !areaFilter || (areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt)))
-      // One more report of an incident already on the map (or seen in the last 45 minutes) is not announced.
-      .filter((trackedEvent: TrackedEvent) => !currentSettings.combineSimilarReports || !joinsExistingGroup(trackedEvent));
+    const isCovered = (trackedEvent: TrackedEvent): boolean => !areaFilter || (areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt));
+    const coveredEvents: TrackedEvent[] = newEvents.filter(isCovered);
+    // One more report of an incident already on the map (or seen in the last 3 hours) is not announced.
+    const watchedEvents: TrackedEvent[] = (currentSettings.combineSimilarReports ? selectNewIncidents(coveredEvents, otherEvents.filter(isCovered)) : coveredEvents)
+      .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? currentSettings.watchAccidents : currentSettings.watchStopped));
     if (!watchedEvents.length) return;
     if (watchedEvents.length <= 3) {
       watchedEvents.forEach((trackedEvent: TrackedEvent) =>
@@ -498,7 +498,7 @@ export function App(): ReactElement {
     sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => areaFilter.isStale(trackedEvent.publishedAt, now)).map((trackedEvent: TrackedEvent) => trackedEvent.identifier).join("|");
 
   // The shared accidents and stopped vehicles inside the area that Waze reports right now (drawer, unread
-  // count, map rings, search). There is no history: the server keeps an ended event only for a few minutes, in
+  // count, map rings, search). There is no history: the server keeps an ended event for three hours, in
   // case Waze sends it again, and it is hidden here as soon as it ends.
   // With "Combinar reportes similares" on, several reports of one incident show as one event: the earliest,
   // with `memberIdentifiers` (src/waze/eventGroups.ts); the other reports' pins are hidden.
@@ -508,7 +508,7 @@ export function App(): ReactElement {
         sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
         settings.combineSimilarReports,
         // Reports that already left the feed but are still kept: remembered so a re-sent report joins its incident.
-        sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => !trackedEvent.isActive),
+        sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => !trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sharedState.trackedEvents, areaFilter, staleSignature, settings.combineSimilarReports],
@@ -593,8 +593,9 @@ export function App(): ReactElement {
     [wazeSnapshot],
   );
   const eventsByIdentifier: Map<string, TrackedEvent> = useMemo(
-    // Every report of a group leads to the group, so a hidden report found by search opens the combined event.
-    () => new Map(trackedEvents.flatMap((trackedEvent: TrackedEvent) => memberIdentifiersOf(trackedEvent, trackedEvent.identifier).map((identifier: string): [string, TrackedEvent] => [identifier, trackedEvent]))),
+    // Every report of a group leads to the group, so a hidden report found by search opens the combined event,
+    // and so does the toast of a report that Waze has since replaced with another one.
+    () => new Map(trackedEvents.flatMap((trackedEvent: TrackedEvent) => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier).map((identifier: string): [string, TrackedEvent] => [identifier, trackedEvent]))),
     [trackedEvents],
   );
   const camerasByIdentifier: Map<string, CameraFeature> = useMemo(() => new Map(cameras.map((camera: CameraFeature) => [camera.identifier, camera])), [cameras]);
@@ -650,15 +651,20 @@ export function App(): ReactElement {
       });
   }, []);
 
+  const sharedTrackedEvents: TrackedEvent[] = sharedState.trackedEvents;
   // Reviewing needs a name, because the name is what everybody else sees.
   const handleReview = useCallback((eventIdentifier: string, status: ReviewStatus | null): void => {
     if (!settingsReference.current.userName) {
       setIsNameDialogOpen(true);
       return;
     }
-    // A combined event marks every report of its group.
-    memberIdentifiersOf(eventsByIdentifier.get(eventIdentifier), eventIdentifier).forEach((identifier: string) => sendReview(identifier, status));
-  }, [sendReview, eventsByIdentifier]);
+    // A combined event marks every report of its incident the backend still has, ended ones included, because their
+    // review shows on the incident too (otherwise undoing it would bring the old one back).
+    const storedIdentifiers: Set<string> = new Set(sharedTrackedEvents.map((trackedEvent: TrackedEvent) => trackedEvent.identifier));
+    incidentIdentifiersOf(eventsByIdentifier.get(eventIdentifier), eventIdentifier)
+      .filter((identifier: string) => identifier === eventIdentifier || storedIdentifiers.has(identifier))
+      .forEach((identifier: string) => sendReview(identifier, status));
+  }, [sendReview, eventsByIdentifier, sharedTrackedEvents]);
 
   // "Reubicar": the operator drags the point of an accident or stopped vehicle to where it really is. The point is
   // saved for everyone (validatedCoordinates), and later reports near it join the same incident (eventGroups.ts).
@@ -1024,8 +1030,8 @@ export function App(): ReactElement {
     () =>
       new Set(
         trackedEvents
-          // A group is unread only while none of its reports was seen, so a new report joining it adds nothing.
-          .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !memberIdentifiersOf(trackedEvent, trackedEvent.identifier).some((identifier: string) => seenIdentifiers.has(identifier)))
+          // An incident is unread only while none of its reports was seen, ended ones included, so one more adds nothing.
+          .filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !incidentIdentifiersOf(trackedEvent, trackedEvent.identifier).some((identifier: string) => seenIdentifiers.has(identifier)))
           .filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped))
           .map((trackedEvent: TrackedEvent) => trackedEvent.identifier),
       ),
@@ -1033,14 +1039,25 @@ export function App(): ReactElement {
   );
 
   // Whatever was in the drawer counts as read when it closes, not while it is open, so the events that arrive while
-  // the operator is looking at it stay highlighted. Only identifiers still in the 24-hour list are kept.
+  // the operator is looking at it stay highlighted. The ones that ended stay
+  // read while the backend still has them, so a re-sent report is not unread again.
   const wasAlertsDrawerOpenReference = useRef<boolean>(false);
   useEffect(() => {
     const justClosed: boolean = wasAlertsDrawerOpenReference.current && !isAlertsDrawerOpen;
     wasAlertsDrawerOpenReference.current = isAlertsDrawerOpen;
     if (!justClosed || unreadIdentifiers.size === 0) return;
-    updateSettings({ seenEventIdentifiers: trackedEvents.flatMap((trackedEvent: TrackedEvent) => memberIdentifiersOf(trackedEvent, trackedEvent.identifier)) });
-  }, [isAlertsDrawerOpen, unreadIdentifiers, trackedEvents, updateSettings]);
+    const stillStored: string[] = sharedTrackedEvents.map((trackedEvent: TrackedEvent) => trackedEvent.identifier).filter((identifier: string) => seenIdentifiers.has(identifier));
+    updateSettings({ seenEventIdentifiers: [...new Set([...stillStored, ...trackedEvents.flatMap((trackedEvent: TrackedEvent) => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier))])] });
+  }, [isAlertsDrawerOpen, unreadIdentifiers, trackedEvents, updateSettings, sharedTrackedEvents, seenIdentifiers]);
+  // A report that joins an incident already read is read too, so it stays read when the earlier reports are gone.
+  useEffect(() => {
+    const joined: string[] = trackedEvents
+      .map((trackedEvent: TrackedEvent) => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier))
+      .filter((identifiers: string[]) => identifiers.some((identifier: string) => seenIdentifiers.has(identifier)))
+      .flat()
+      .filter((identifier: string) => !seenIdentifiers.has(identifier));
+    if (joined.length) updateSettings({ seenEventIdentifiers: [...seenIdentifiers, ...joined] });
+  }, [trackedEvents, seenIdentifiers, updateSettings]);
 
   // Opening the drawer tucks the toasts to the right (CSS) and then drops them: they are in the drawer now.
   // Confirmations and the update notices stay.

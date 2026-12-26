@@ -107,6 +107,8 @@ export interface TrackedEvent {
   validatedAt?: number;
   // Browser only (src/waze/eventGroups.ts): every report of the group this event stands for, itself included.
   memberIdentifiers?: string[];
+  // Browser only: `memberIdentifiers` plus the remembered reports of the incident that already left the feed.
+  incidentIdentifiers?: string[];
 }
 
 // Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.

@@ -1,8 +1,8 @@
 // ---- Shared events: accidents and stopped vehicles with "Visto" / "No ubicable" reviews -------------------
 // The React map (src/hooks/useSharedState.ts) polls ?src=state every 10 s and sends reviews with doPost.
 // Every operator sees the same list of what Waze reports right now. There is no history: an event is deleted
-// an hour after it leaves the Waze feed. The grace period only covers Waze briefly dropping an alert and
-// sending it again, so its review and comments are not lost when it comes back.
+// a little over three hours after it leaves the Waze feed. The grace period covers Waze dropping an alert and
+// sending it again, often with a new identifier, so its review and comments are not lost when it comes back.
 //
 // Storage, no database:
 //   Script Properties hold one entry per event ("ev:<id>") so reviews survive a lost cache copy.
@@ -17,7 +17,9 @@ const EVENT_LIST_CACHE_KEY = "ev_list";
 const EVENT_TRACKED_AT_CACHE_KEY = "ev_tracked_at";
 const EVENT_SWEPT_CACHE_KEY = "ev_swept";
 const PRESENCE_CACHE_KEY = "presence";
-const EVENT_RETENTION_MS = 60 * 60 * 1000;   // kept 60 minutes after Waze last reported it, so a re-sent report still finds its incident
+// Kept this long after Waze last reported it, so a re-sent report still finds its incident. A little more than the
+// browser's memory of an incident (GROUP_GRACE_MILLISECONDS in src/waze/eventGroups.ts, 3 hours).
+const EVENT_RETENTION_MS = 195 * 60 * 1000;
 const EVENT_REFRESH_MS = 55 * 1000;
 const PRESENCE_WINDOW_MS = 35 * 1000;   // a user counts as online if they polled in the last 35 s
 const STOPPED_VEHICLE_SUBTYPES = ["HAZARD_ON_ROAD_CAR_STOPPED", "HAZARD_ON_SHOULDER_CAR_STOPPED"];

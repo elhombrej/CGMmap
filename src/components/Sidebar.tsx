@@ -477,7 +477,7 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
       <div style={{ marginTop: 10 }}>
         <ToggleRow label="Combinar reportes similares" isChecked={settings.combineSimilarReports} onChange={(isChecked) => updateSettings({ combineSimilarReports: isChecked })} />
       </div>
-      <p className="small muted switch-note">Varios reportes del mismo incidente se ven como uno, con la cantidad: a menos de 200 m (aunque sean de calles distintas, como una esquina) o a menos de 500 m en la misma calle, sin importar el sentido. Se recuerdan 45 minutos, así que un reporte que Waze vuelve a enviar no avisa de nuevo. Avisa solo el primero.</p>
+      <p className="small muted switch-note">Varios reportes del mismo incidente se ven como uno, con la cantidad: a menos de 200 m (aunque sean de calles distintas, como una esquina) o a menos de 500 m en la misma calle, sin importar el sentido. Se recuerdan 3 horas desde el último reporte, así que uno que Waze vuelve a enviar no avisa de nuevo y conserva su "Visto" y sus comentarios. Avisa solo el primero.</p>
       <label className="field-label" htmlFor="waze-area-select" style={{ marginTop: 14 }}>Zona</label>
       <select id="waze-area-select" className="select-input" value={settings.wazeArea} onChange={(changeEvent) => updateSettings({ wazeArea: changeEvent.target.value as WazeAreaPreset })}>
         {WAZE_AREA_PRESETS.map((preset) => (

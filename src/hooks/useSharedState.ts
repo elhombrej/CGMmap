@@ -73,8 +73,9 @@ function isSameReview(serverReview: EventReview | null | undefined, localReview:
   return serverReview.status === localReview.status && serverReview.reviewerName === localReview.reviewerName;
 }
 
-// `onNewEvents` receives events that appeared since the previous poll, so App can show toasts and play a sound.
-export function useSharedState(userName: string, onNewEvents: (events: TrackedEvent[]) => void): SharedState {
+// `onNewEvents` receives the events that appeared since the previous poll, so App can show toasts and play a sound,
+// and the rest of the list, ended ones included, so App can tell which are one more report of a known incident.
+export function useSharedState(userName: string, onNewEvents: (newEvents: TrackedEvent[], otherEvents: TrackedEvent[]) => void): SharedState {
   const [connectionState, setConnectionState] = useState<ConnectionState>("connecting");
   // Copies from the last minutes (see src/browserCache.ts) fill the map at once; the first polls replace them.
   const [wazeSnapshot, setWazeSnapshot] = useState<WazeSnapshot | null>(() => readCached<WazeSnapshot>("waze", RECENT_COPY_MILLISECONDS)?.value ?? null);
@@ -150,7 +151,7 @@ export function useSharedState(userName: string, onNewEvents: (events: TrackedEv
         (trackedEvent: TrackedEvent) =>
           trackedEvent.isActive && !knownIdentifiers.has(trackedEvent.identifier) && serverTime - trackedEvent.firstSeenAt < NEW_EVENT_WINDOW_MILLISECONDS,
       );
-      if (newEvents.length) newEventsCallbackReference.current(newEvents);
+      if (newEvents.length) newEventsCallbackReference.current(newEvents, events.filter((trackedEvent: TrackedEvent) => !newEvents.includes(trackedEvent)));
     }
     knownIdentifiersReference.current = new Set(events.map((trackedEvent: TrackedEvent) => trackedEvent.identifier));
   }, [overlayPendingReviews]);

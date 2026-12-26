@@ -56,8 +56,8 @@ and accepts the answer pasted in.
 
 Polling pauses while the tab is hidden. Apps Script keeps the shared state without a database:
 
-- one Script Property per event (`ev:<id>`), kept for 24 hours after the event was last seen. This is both
-  the "Activos" list and the shared history.
+- one Script Property per event (`ev:<id>`), kept a little over 3 hours after the event was last seen, so a
+  report that Waze sends again still finds its incident (`src/waze/eventGroups.ts`).
 - a CacheService copy of the whole list, so the frequent polls do not hit the Properties quota.
 - Waze is refreshed at most once every 55 seconds, whichever operator polls first. Optionally add a
   time-driven trigger every minute on `refreshSharedEventsTrigger` so the history fills in when nobody is online.
