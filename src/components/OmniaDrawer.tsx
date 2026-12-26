@@ -1,6 +1,6 @@
 // The Omnia drawer: the traffic-light controllers that are not "On" right now, newest first. It is opened from the
 // Omnia button in the top bar (src/components/TopBar.tsx) and is a panel of its own, so it can stay open next to the
-// notification drawer (src/components/AlertsDrawer.tsx, whose "Omnia" tab lists the same controllers) or any other
+// notification drawer (src/components/AlertsDrawer.tsx, whose "Recientes" lists the same controllers until cleared) or any other
 // right drawer; it sits to the left of that one (see "omnia-panel" in src/styles/theme.css). Clicking a row frames
 // the controller on the map and opens its popup.
 

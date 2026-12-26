@@ -1,7 +1,8 @@
 // Right drawer: every notification of the map in one place, shared by all operators. The chips at the top
-// pick the tab: "Recientes" (a tab of its own), then "Todo" and one per source (Waze / Semáforos / Sensores; Omnia has its own drawer, src/components/OmniaDrawer.tsx).
+// pick the tab: "Recientes" (a tab of its own), then "Todo" and one per source (Waze / Semáforos / Sensores; Omnia has its own drawer, src/components/OmniaDrawer.tsx,
+// and its controllers out of "On" are also in "Recientes").
 // "Recientes" is this operator's own inbox: every current notification of every source (Waze events, open traffic-light reports, down sensors,
-// ...), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
+// controllers out of "On"), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
 // is personal, kept in this browser only (src/hooks/useClearedRecents.ts), and changes nothing for others. "Todo"
 // holds one folding section per source (all open at first), with the same filters as each source's own tab. The row
 // of whatever was opened last is highlighted. Traffic-light rows carry tags for the other sources of the same
@@ -25,6 +26,8 @@ import type { UpdateSettings, UserSettings } from "../settings";
 import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
+import type { OmniaController } from "../controllers/useControllerStatus";
+import { ControllerRow } from "./OmniaDrawer";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
@@ -59,6 +62,9 @@ interface AlertsDrawerProps {
   // Sensors without data right now (the ignored ones are left out).
   downSensors: AcyclicaSensor[];
   onOpenSensor: (sensor: AcyclicaSensor) => void;
+  // Omnia controllers not "On" right now, listed only in "Recientes".
+  downControllers: OmniaController[];
+  onOpenController: (controller: OmniaController) => void;
   // The other sources of a traffic-light problem at a point (src/trafficLights/incidentSources.ts), for the row tags.
   trafficLightSourcesAt: (coordinates: LatitudeLongitude) => TrafficLightSources;
   // What was opened last anywhere in the app; its row is highlighted.
@@ -165,6 +171,17 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const renderSensor = (sensor: AcyclicaSensor): ReactElement => (
     <SensorRow key={`sensor:${sensor.identifier}`} sensor={sensor} isNew={isNewKey(recentKeys.sensor(sensor.identifier, sensor.lastReport))} isLastOpened={isSensorLastOpened(sensor)} now={props.now} onOpen={() => props.onOpenSensor(sensor)} />
   );
+  const renderController = (controller: OmniaController): ReactElement => (
+    <ControllerRow
+      key={`controller:${controller.identifier}`}
+      controller={controller}
+      isNew={isNewKey(recentKeys.controller(controller.identifier, controller.status))}
+      sources={props.trafficLightSourcesAt(controller.coordinates)}
+      isLastOpened={lastOpened?.kind === "controller" && lastOpened.identifier === controller.identifier}
+      now={props.now}
+      onOpen={() => props.onOpenController(controller)}
+    />
+  );
   // "Recientes": this operator's inbox, every current notification of every source not cleared yet, newest first.
   const { isCleared, clear: clearRecents } = props.clearedRecents;
   const recentItems: Array<{ key: string; time: number; element: ReactElement }> = [
@@ -175,6 +192,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       .map((trackedEvent: TrackedEvent) => ({ key: recentKeys.waze(trackedEvent.identifier), time: trackedEvent.publishedAt || trackedEvent.firstSeenAt, element: renderEvent(trackedEvent) })),
     ...props.trafficLightReports.map((report: TrafficLightReport) => ({ key: recentKeys.trafficLight(report.key), time: report.reportedAt, element: renderReport(report, true) })),
     ...props.downSensors.map((sensor: AcyclicaSensor) => ({ key: recentKeys.sensor(sensor.identifier, sensor.lastReport), time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
+    ...props.downControllers.map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? controller.lastReportedAt ?? 0, element: renderController(controller) })),
   ]
     .filter((item) => !isCleared(item.key))
     .sort((first, second) => second.time - first.time);

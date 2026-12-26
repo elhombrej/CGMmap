@@ -122,6 +122,8 @@ type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
 
 const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
 
+const NO_CONTROLLERS: OmniaController[] = [];
+
 export function App(): ReactElement {
   const [settings, updateSettings] = usePersistentSettings();
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(!isNarrowScreen());
@@ -1245,6 +1247,9 @@ export function App(): ReactElement {
         onMarkTrafficLights={markTrafficLights}
         downSensors={downSensors}
         onOpenSensor={openSensor}
+        // Under the same condition as their notices (handleControllerChanges).
+        downControllers={settings.watchControllers || settings.keepDownControllers ? alarmedControllers : NO_CONTROLLERS}
+        onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
         lastOpened={lastOpenedSelection}
         clearedRecents={clearedRecents}
