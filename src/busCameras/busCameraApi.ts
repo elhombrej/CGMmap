@@ -10,8 +10,6 @@
 // There is no official documentation at hand. The requests follow public programs that use the same service, so
 // every answer is read defensively.
 
-import { md5 } from "js-md5";
-
 const SERVER_HOST: string = "10.210.2.112";
 const SERVICE_ADDRESS: string = `http://${SERVER_HOST}:12056/api/v1/basic`;
 // The platform's own web page, offered when something does not work here.
@@ -76,9 +74,10 @@ function toRecords(data: unknown): LooseRecord[] {
   return Array.isArray(data) ? data.filter((item: unknown): item is LooseRecord => typeof item === "object" && item !== null) : [];
 }
 
-// Exchanges the platform's user and password for a session key. The service takes the password as MD5 text.
+// Exchanges the platform's user and password for a session key. The service takes the password as typed:
+// a sign-in with it as MD5 text, which some installations of the platform ask for, was refused here (code 206).
 export async function signInToBusCameras(userName: string, password: string): Promise<string> {
-  const data = (await callService("/key", { username: userName, password: md5(password) })) as LooseRecord | null;
+  const data = (await callService("/key", { username: userName, password })) as LooseRecord | null;
   const sessionKey: string = String(data?.key ?? "");
   if (!sessionKey) throw new Error("El servidor de cámaras no devolvió una sesión");
   return sessionKey;
