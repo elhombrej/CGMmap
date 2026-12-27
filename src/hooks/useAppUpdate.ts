@@ -5,6 +5,7 @@
 // it with the version this tab was built with (__APP_VERSION__). When they differ, App.tsx shows a persistent
 // toast at the top right and the new version loads by itself 60 seconds later (or at once when the tab is in
 // the background), so nobody has to ask for it; the toast can also be clicked to load it right away.
+// While the operator watches live video (`isHeld`) it waits: the reload would cut the picture, maybe when it matters.
 // In development (npm run dev) there is no version.json, so the hook does nothing.
 
 import { useCallback, useEffect, useState } from "react";
@@ -29,7 +30,8 @@ export interface AppUpdate {
   applyUpdate: () => void;
 }
 
-export function useAppUpdate(): AppUpdate {
+// `isHeld`: whether the page must not reload by itself now. The click still works.
+export function useAppUpdate(isHeld: boolean): AppUpdate {
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
 
   // A reload from applyUpdate adds ?v=…; take it off the address so a bookmark or copy stays clean.
@@ -77,18 +79,21 @@ export function useAppUpdate(): AppUpdate {
 
   // The automatic part: once a newer version is known, load it without waiting for a click.
   useEffect(() => {
-    if (!availableVersion) return;
-    try {
-      if (sessionStorage.getItem(AUTOMATIC_RELOAD_STORAGE_KEY) === availableVersion) return;
-      sessionStorage.setItem(AUTOMATIC_RELOAD_STORAGE_KEY, availableVersion);
-    } catch {
-      // Storage blocked: skip the automatic reload and leave the click.
-      return;
-    }
+    if (!availableVersion || isHeld) return;
     const delay: number = document.visibilityState === "visible" ? AUTOMATIC_RELOAD_DELAY_MILLISECONDS : 0;
-    const timer: number = window.setTimeout(applyUpdate, delay);
+    const timer: number = window.setTimeout(() => {
+      // Remembered only when it reloads, so a wait that is interrupted by `isHeld` starts again later.
+      try {
+        if (sessionStorage.getItem(AUTOMATIC_RELOAD_STORAGE_KEY) === availableVersion) return;
+        sessionStorage.setItem(AUTOMATIC_RELOAD_STORAGE_KEY, availableVersion);
+      } catch {
+        // Storage blocked: skip the automatic reload and leave the click.
+        return;
+      }
+      applyUpdate();
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [availableVersion, applyUpdate]);
+  }, [availableVersion, applyUpdate, isHeld]);
 
   return { availableVersion, applyUpdate };
 }

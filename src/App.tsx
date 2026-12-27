@@ -20,6 +20,7 @@ import type { ControllerMarkState, LatitudeLongitude, ReviewStatus, TrackedEvent
 import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
+import type { BusPosition } from "./buses/busLayer";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { readCached, writeCached } from "./browserCache";
 import { canReachTransportServer, fetchTransportRoutes, type TransportHit } from "./transport/transportLines";
@@ -35,6 +36,10 @@ import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
+import { ApproachingBusList } from "./components/ApproachingBusList";
+import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
+import type { CameraBus } from "./busCameras/busCameraApi";
+import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
@@ -53,8 +58,8 @@ import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./senso
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
-import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
-import { controllerStatusColor } from "./map/mapLayers";
+import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
+import { controllerStatusColor, controllerStatusTextColor } from "./map/mapLayers";
 import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "./trafficLights/resolution";
@@ -120,7 +125,18 @@ function playBeep(): void {
 // The drawers that open on the right. Only one is open at a time, so they never cover each other.
 type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
 
+// How many bus cameras can be open at once; opening another closes the oldest. Browsers keep at most six connections
+// to one server, and each video takes one.
+const MAXIMUM_OPEN_BUS_CAMERAS: number = 6;
+// The selections "Mostrar los que van al punto elegido" works for.
+const BUS_DESTINATION_KINDS: Set<MapSelection["kind"]> = new Set(["alert", "event", "controller", "trafficLight"]);
+// Width the bus cameras drawer gets, at least, when the operator asks for two cameras per row.
+const TWO_CAMERAS_DRAWER_WIDTH: number = 640;
+
 const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
+
+// With the bus cameras open, the left panel closes when the map would be narrower than this.
+const MINIMUM_MAP_WIDTH: number = 250;
 
 const NO_CONTROLLERS: OmniaController[] = [];
 
@@ -132,6 +148,9 @@ export function App(): ReactElement {
   const isTravelTimesOpen: boolean = rightPanel === "travelTimes";
   const isCommunicationOpen: boolean = rightPanel === "communication";
   const isPlanCheckOpen: boolean = rightPanel === "planCheck";
+  // The bus cameras are their own drawer too, so the notifications open beside them without stopping the videos.
+  // This says whether the operator has it open; `isBusCamerasOpen` below, whether it also has something to show.
+  const [isBusCamerasAllowed, setIsBusCamerasOpen] = useState<boolean>(false);
   // "Vía pública" is its own drawer, independent of the right panel (like Omnia): it opens beside whatever is open.
   const [isViaPublicaOpen, setIsViaPublicaOpen] = useState<boolean>(false);
   // Opens a drawer, or closes it when it is already the open one.
@@ -172,7 +191,9 @@ export function App(): ReactElement {
   // The place picked in the address search; MapView draws it and its popup lists the nearest cameras.
   const [pickedPlace, setPickedPlace] = useState<ResolvedPlace | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const appUpdate: AppUpdate = useAppUpdate();
+  // With a bus camera open the page does not reload by itself: it would cut the video in the middle of an incident.
+  const isWatchingBusCameras: boolean = isBusCamerasAllowed && settings.openBusCameras.length > 0;
+  const appUpdate: AppUpdate = useAppUpdate(isWatchingBusCameras);
   // Re-renders "hace X min" texts twice a minute.
   const [now, setNow] = useState<number>(Date.now());
   const toastCounterReference = useRef<number>(0);
@@ -448,6 +469,7 @@ export function App(): ReactElement {
   const sendReview = sharedState.sendReview;
   const sendView = sharedState.sendView;
   const busSession = useBusSession(map);
+
   // With the CGM Conector installed the works load even while the layer is off, so stopped vehicles can be
   // checked against them ("Posible evento previsto"); the map only draws them while the layer is on.
   // Vía pública is read only through the CGM Conector: without it the layer is hidden and nothing is fetched.
@@ -462,7 +484,7 @@ export function App(): ReactElement {
 
   // My Maps loads every time the app opens; no manual refresh needed.
   useEffect(() => {
-    loadCameras()
+    loadCameras(!savedCameras)
       .then((loadedCameras: CameraFeature[]) => {
         // The same list keeps the same array, so the map does not redraw its 600+ pins for nothing.
         setCameras((previous: CameraFeature[]) => (JSON.stringify(previous) === JSON.stringify(loadedCameras) ? previous : loadedCameras));
@@ -636,6 +658,98 @@ export function App(): ReactElement {
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
   }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, trafficLightGroupsByIdentifier]);
+
+  // "Buses OTTO" (src/busCameras/useBusCameras.ts): a click on a camera bus of the map opens its live video in the
+  // drawer. The newest camera goes first, where it is seen without scrolling.
+  const openBusCameras: CameraBus[] = settings.openBusCameras;
+  // How many times each camera was asked to play since the drawer opened. The ones kept from before stay stopped
+  // until "Abrir video", unless "Mantener los videos abiertos" is on.
+  const [playRequests, setPlayRequests] = useState<Record<string, number>>({});
+  // The bus last clicked on the map or located from the drawer. It is marked while its camera is in the drawer or it is
+  // listed there as going to the incident; its route is drawn only with the camera. It is kept through a reload.
+  const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(readStoredChosenBus);
+  useEffect(() => storeChosenBus(chosenBusIdentifier), [chosenBusIdentifier]);
+  const hasChosenBusCamera: boolean = isBusCamerasAllowed && openBusCameras.some((bus: CameraBus) => bus.identifier === chosenBusIdentifier);
+  const openBusCamera = useCallback((bus: CameraBus): void => {
+    setChosenBusIdentifier(bus.identifier);
+    setIsBusCamerasOpen(true);
+    setPlayRequests((previous: Record<string, number>) => ({ ...previous, [bus.identifier]: (previous[bus.identifier] ?? 0) + 1 }));
+    if (openBusCameras.some((openBus: CameraBus) => openBus.identifier === bus.identifier)) return;
+    updateSettings({ openBusCameras: [bus, ...openBusCameras].slice(0, MAXIMUM_OPEN_BUS_CAMERAS) });
+  }, [openBusCameras, updateSettings]);
+  // The city's feed knows the line each bus is running; the camera platform only knows the bus.
+  const cityBusesByKey: Map<string, BusPosition> = useMemo(
+    () => new Map(busSession.latestBuses.map((bus: BusPosition) => [cityBusKey(bus.company, bus.fleetNumber), bus])),
+    [busSession.latestBuses],
+  );
+  // Where the buses may be going: the selected Waze report, followed event, controller or traffic light. Rebuilt only when it moves: every update of the
+  // Waze feed brings new objects with the same position.
+  const incidentCoordinates: LatitudeLongitude | null = selection && BUS_DESTINATION_KINDS.has(selection.kind) ? selectionCoordinates : null;
+  const incidentLatitude: number | undefined = incidentCoordinates?.[0];
+  const incidentLongitude: number | undefined = incidentCoordinates?.[1];
+  const incidentPoint: LatitudeLongitude | null = useMemo(
+    () => (incidentLatitude === undefined || incidentLongitude === undefined ? null : [incidentLatitude, incidentLongitude]),
+    [incidentLatitude, incidentLongitude],
+  );
+  // Outside the CGM network the switch is hidden and nothing about these buses runs.
+  const hasBusCameraAccess: boolean = useBusCameraAccess(canUseTransportLines);
+  const busCameras = useBusCameras(map, {
+    isOn: hasBusCameraAccess && settings.showCameraBuses,
+    showAll: settings.showAllCameraBuses,
+    showApproaching: settings.showApproachingCameraBuses,
+    incidentPoint,
+    chosenBusIdentifier,
+    hasChosenBusCamera,
+    showRoute: settings.showCameraBusRoute && hasChosenBusCamera,
+    cityBusesByKey,
+    refreshCityBuses: busSession.refreshNow,
+    onOpenBus: openBusCamera,
+  });
+  // The switch of the sidebar opens the drawer (once signed in: the form is under the switch) and closes it.
+  const openBusCamerasDrawer = useCallback((): void => setIsBusCamerasOpen(true), []);
+  const closeBusCamerasDrawer = useCallback((): void => {
+    setIsBusCamerasOpen(false);
+    setPlayRequests({});
+  }, []);
+  const changeCameraBuses = useCallback((isOn: boolean): void => {
+    updateSettings({ showCameraBuses: isOn });
+    if (!isOn) closeBusCamerasDrawer();
+    else if (busCameras.sessionKey) openBusCamerasDrawer();
+  }, [updateSettings, openBusCamerasDrawer, closeBusCamerasDrawer, busCameras.sessionKey]);
+  // The detail of the incident is a drawer, or a popup of the map with "Detalle en ventana flotante".
+  const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
+  // The detail drawer lists the buses on their way to the incident. Without it the cameras drawer does, so it opens when
+  // there are some. Once per incident: an operator who closes it is not interrupted again.
+  const hasApproachingBuses: boolean = busCameras.approachingBuses.length > 0;
+  const announcedIncidentReference = useRef<LatitudeLongitude | null>(null);
+  useEffect(() => {
+    if (isDetailDrawerStyle || !hasApproachingBuses || announcedIncidentReference.current === incidentPoint) return;
+    announcedIncidentReference.current = incidentPoint;
+    openBusCamerasDrawer();
+  }, [isDetailDrawerStyle, hasApproachingBuses, incidentPoint, openBusCamerasDrawer]);
+  // With nothing to show the drawer stays hidden, and comes back with the next camera.
+  const isBusCamerasOpen: boolean = isBusCamerasAllowed && Boolean(busCameras.sessionKey) && (openBusCameras.length > 0 || (!isDetailDrawerStyle && hasApproachingBuses));
+  // After a reload with cameras in the drawer, it opens again with them.
+  useEffect(() => {
+    if (hasBusCameraAccess && settings.showCameraBuses && busCameras.sessionKey && openBusCameras.length) openBusCamerasDrawer();
+    // Only when the server is first reached; later changes have their own handlers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasBusCameraAccess]);
+  // Stable callbacks for the drawer, which is memoized.
+  const closeBusCamera = useCallback(
+    (identifier: string): void => updateSettings({ openBusCameras: openBusCameras.filter((bus: CameraBus) => bus.identifier !== identifier) }),
+    [openBusCameras, updateSettings],
+  );
+  const locateCameraBus = useCallback((identifier: string, coordinates: [number, number]): void => {
+    setChosenBusIdentifier(identifier);
+    setFocusRequest({ coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
+  }, []);
+  // Two cameras side by side need a wider drawer; one that is already wide keeps its width.
+  const changeBusCamerasPerRow = useCallback((camerasPerRow: 1 | 2): void => {
+    const width: number = settingsReference.current.busDrawerWidth;
+    updateSettings({ busCamerasPerRow: camerasPerRow, busDrawerWidth: camerasPerRow === 2 ? Math.max(width, TWO_CAMERAS_DRAWER_WIDTH) : width });
+  }, [updateSettings]);
+  const changeBusDrawerWidth = useCallback((width: number): void => updateSettings({ busDrawerWidth: width }), [updateSettings]);
 
   // A click on the bare map with "Líneas de transporte" on: open the drawer at once, then fill in the routes the
   // IM's GeoServer finds under the click. A newer click wins over a slower older answer.
@@ -885,6 +999,11 @@ export function App(): ReactElement {
     if (selection) setLastOpenedSelection(selection);
   }, [selection]);
 
+  // The list of buses in the detail drawer. A popup of the map would jump with every update of the buses.
+  const detailBusList: ReactNode = useMemo(
+    () => (isDetailDrawerStyle ? <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} /> : null),
+    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus],
+  );
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
     if (selection.kind === "alert" || selection.kind === "event") {
@@ -908,23 +1027,24 @@ export function App(): ReactElement {
           trafficLightSources={selectionTrafficLightSources}
           onOpenSource={openSource}
           onRemoveWazeFaults={removeWazeFaults}
+          busList={detailBusList}
         />
       );
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
-    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
+    if (selection.kind === "trafficLight") return <TrafficLightPopup busList={detailBusList} group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
-      return <ControllerPopup controller={controller} mark={sharedState.controllerMarks[selection.identifier]} isOnline={isOnline} onMark={handleControllerMark} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
+      return <ControllerPopup busList={detailBusList} controller={controller} mark={sharedState.controllerMarks[selection.identifier]} isOnline={isOnline} onMark={handleControllerMark} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
     }
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -946,10 +1066,10 @@ export function App(): ReactElement {
         key: `controller:${controller.identifier}`,
         sourceLabel: "Omnia",
         iconName: "traffic-light",
-        color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a",
+        color: controller.isAlarm ? controllerStatusTextColor(controller.status) : "#16a34a",
         title: `Controlador ${controller.shortNumber}`,
         subtitle: `${controller.intersection} · ${controller.status}`,
-        searchText: `${controller.identifier} ${controller.shortNumber} ${controller.intersection} ${controller.status} ${controller.controllerType} controlador omnia`,
+        searchText: `${controller.identifier} ${controller.shortNumber} ${controller.intersection} ${controller.status} controlador omnia`,
         selection: { kind: "controller", identifier: controller.identifier },
         coordinates: controller.coordinates,
       }),
@@ -1110,7 +1230,7 @@ export function App(): ReactElement {
   const sensorLoadStatus: LoadStatus = sensorStatus.errorMessage
     ? { message: friendlyLoadError(sensorStatus.errorMessage), detail: sensorStatus.errorMessage, isError: true }
     : sensorStatus.loadedAt
-      ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: sensorStatus.downCount > 0 }
+      ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: false }
       : { message: "Cargando…", isError: false };
 
   const controllerLoadStatus: LoadStatus = controllerStatus.errorMessage
@@ -1132,12 +1252,19 @@ export function App(): ReactElement {
     : { message: isOnline ? "Cargando…" : "esperando al servidor", isError: sharedState.connectionState === "offline" };
 
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
-  const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   const isDetailOpen: boolean = isDetailDrawerStyle && Boolean(selection && selectionCoordinates);
-  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", hasConnector && isViaPublicaOpen ? "has-via" : "", isTravelTimesOpen || isCommunicationOpen || isPlanCheckOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
+  // Makes room for the map when another drawer opens beside the bus cameras. It runs when a drawer opens or changes
+  // width, not when the operator opens the left panel, which stays open then.
+  useEffect(() => {
+    if (!isBusCamerasOpen || isNarrowScreen()) return;
+    const openPanels: HTMLElement[] = [...document.querySelectorAll<HTMLElement>(".app-shell .side-panel:not(.is-hidden)")];
+    const takenWidth: number = openPanels.reduce((total: number, panel: HTMLElement) => total + panel.offsetWidth, 0);
+    if (window.innerWidth - takenWidth < MINIMUM_MAP_WIDTH) setIsSidebarOpen(false);
+  }, [isBusCamerasOpen, rightPanel, isDetailOpen, isOmniaDrawerOpen, isViaPublicaOpen, settings.busDrawerWidth]);
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isBusCamerasOpen ? "has-bus-cameras" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", hasConnector && isViaPublicaOpen ? "has-via" : "", isTravelTimesOpen || isCommunicationOpen || isPlanCheckOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
 
   return (
-    <div className={shellClasses}>
+    <div className={shellClasses} style={{ ["--bus-drawer-width" as string]: `${settings.busDrawerWidth}px` }}>
       <TopBar
         cameras={cameras}
         trackedEvents={trackedEvents}
@@ -1235,6 +1362,10 @@ export function App(): ReactElement {
         trafficLightOpenCount={trafficLightOpenCount}
         unplacedTrafficLightReports={trafficLights.unplaced}
         busSession={busSession}
+        busCameras={busCameras}
+        hasBusCameraAccess={hasBusCameraAccess}
+        onChangeCameraBuses={changeCameraBuses}
+        onSignedInToBusCameras={openBusCamerasDrawer}
         isTravelTimesOpen={isTravelTimesOpen}
         onToggleTravelTimes={() => toggleRightPanel("travelTimes")}
         isCommunicationOpen={isCommunicationOpen}
@@ -1244,7 +1375,6 @@ export function App(): ReactElement {
         viaPublicaCount={viaPublica.works.length}
         onSetViaPublicaLayer={setViaPublicaLayer}
         onClose={() => setIsSidebarOpen(false)}
-        omniaNeedsLogin={controllerStatus.errorMessage === OMNIA_LOGIN_MESSAGE}
         onNotify={notify}
       />
 
@@ -1294,6 +1424,23 @@ export function App(): ReactElement {
       <CommunicationDrawer isOpen={isCommunicationOpen} onClose={() => closeRightPanel("communication")} onNotify={notify} />
       <PlanCheckDrawer isOpen={isPlanCheckOpen} operatorName={operatorFirstName} controllers={controllerStatus.controllers} onClose={() => closeRightPanel("planCheck")} onNotify={notify} />
 
+      <BusCamerasDrawer
+        isOpen={isBusCamerasOpen}
+        busCameras={busCameras}
+        openCameras={openBusCameras}
+        chosenIdentifier={chosenBusIdentifier}
+        showsApproachingBuses={!isDetailDrawerStyle}
+        playRequests={playRequests}
+        keepsVideosOpen={settings.keepBusVideosOpen}
+        onCloseCamera={closeBusCamera}
+        onLocate={locateCameraBus}
+        camerasPerRow={settings.busCamerasPerRow}
+        onChangeCamerasPerRow={changeBusCamerasPerRow}
+        width={settings.busDrawerWidth}
+        onChangeWidth={changeBusDrawerWidth}
+        onClose={closeBusCamerasDrawer}
+      />
+
       <ViaPublicaDrawer
         isOpen={hasConnector && isViaPublicaOpen}
         settings={settings}
@@ -1318,7 +1465,7 @@ export function App(): ReactElement {
             <span className="update-toast-action">Ver cómo</span>
           </button>
         )}
-        {/* A newer version was published: the page reloads by itself after 60 seconds, or on click (src/hooks/useAppUpdate.ts). */}
+        {/* A newer version was published: the page reloads by itself after 60 seconds (not with a bus camera open), or on click (src/hooks/useAppUpdate.ts). */}
         {appUpdate.availableVersion && (
           <button className="toast update-toast" onClick={appUpdate.applyUpdate}>
             <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
@@ -1326,7 +1473,7 @@ export function App(): ReactElement {
             </span>
             <div className="grow">
               <div className="event-title">Nueva versión {appUpdate.availableVersion}</div>
-              <div className="event-meta">Se actualiza sola en 1 min</div>
+              <div className="event-meta">{isWatchingBusCameras ? "Se actualiza al cerrar las cámaras de buses" : "Se actualiza sola en 1 min"}</div>
             </div>
             <span className="update-toast-action">Ahora</span>
           </button>

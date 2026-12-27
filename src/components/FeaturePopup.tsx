@@ -16,7 +16,7 @@ import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import { CONTROLLER_MARK_CLASSES, CONTROLLER_MARK_LABELS } from "../controllers/controllerMarks";
-import { controllerStatusColor } from "../map/mapLayers";
+import { controllerStatusColor, controllerStatusTextColor } from "../map/mapLayers";
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
@@ -310,6 +310,8 @@ export interface NearbyWork {
 }
 
 interface AlertPopupProps {
+  // The buses on their way to the incident (src/components/ApproachingBusList.tsx), below everything else.
+  busList?: ReactNode;
   alert: WazeAlertFeature | undefined;
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
@@ -396,7 +398,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -454,6 +456,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
       )}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
+      {busList}
       <div className="popup-actions is-pinned">
         <CopyInfoButton
           onNotify={onNotify}
@@ -717,6 +720,8 @@ function ControllerMarkSection({ mark, isOnline, onMark }: ControllerMarkSection
 }
 
 interface ControllerPopupProps {
+  // The buses on their way to it (src/components/ApproachingBusList.tsx).
+  busList?: ReactNode;
   // The operators' mark on this controller, shared by everyone (useSharedState).
   mark: ControllerMark | undefined;
   isOnline: boolean;
@@ -733,7 +738,7 @@ interface ControllerPopupProps {
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, mark, isOnline, onMark, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, mark, isOnline, onMark, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null, busList }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
   // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
@@ -750,9 +755,10 @@ export function ControllerPopup({ controller, mark, isOnline, onMark, now, onCop
           ["Plan", controller.plan],
           ["Unidad", controller.roadsideUnitStatus],
           ["Alarmas", controller.activeAlarmCount ? String(controller.activeAlarmCount) : ""],
-          ["Equipo", [controller.identifier, controller.controllerType].filter(Boolean).join(" · ")],
+          ["Equipo", controller.identifier],
         ]}
       />
+      {busList}
       <ServiceNumbersBlock controller={controller} directory={serviceDirectory} onCopied={onCopied} />
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
       <div className="popup-actions">
@@ -1018,6 +1024,8 @@ function formatShortDateTime(timestamp: number): string {
 // to correct the place by hand (the map picks the change up on its next poll).
 // The buttons at the bottom record a decision for everyone without writing to the sheet (App's markTrafficLights).
 interface TrafficLightPopupProps {
+  // The buses on their way to it (src/components/ApproachingBusList.tsx).
+  busList?: ReactNode;
   group: TrafficLightGroup | undefined;
   onMark: (keys: string[], state: TrafficLightMarkState) => void;
   onNotify: (message: string, isSuccess: boolean) => void;
@@ -1027,7 +1035,7 @@ interface TrafficLightPopupProps {
   onOpenSource?: (selection: MapSelection) => void;
 }
 
-export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = false, trafficLightSources = null, onOpenSource }: TrafficLightPopupProps): ReactElement | null {
+export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, busList }: TrafficLightPopupProps): ReactElement | null {
   if (!group) return null;
   const openKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.statusKind !== "resolved").map((report) => report.key);
   const solvedHereKeys: string[] = group.reports.filter((report: TrafficLightReport) => report.solvedNote).map((report) => report.key);
@@ -1055,6 +1063,7 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="sheet" onOpen={onOpenSource} />
+      {busList}
       <ul className="traffic-light-reports">
         {group.reports.slice(0, 8).map((report: TrafficLightReport) => (
           <li key={report.key} style={{ ["--report-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
@@ -1181,7 +1190,7 @@ function SourcesBlock({ sources, current, onOpen }: SourcesBlockProps): ReactEle
         <button type="button" className="source-line" onClick={() => onOpen?.({ kind: "controller", identifier: controller.identifier })}>
           <span className="source-name">Omnia</span>
           <span className="grow">
-            Controlador {controller.shortNumber} · <strong style={{ color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a" }}>{controller.status}</strong>
+            Controlador {controller.shortNumber} · <strong style={{ color: controller.isAlarm ? controllerStatusTextColor(controller.status) : "#16a34a" }}>{controller.status}</strong>
           </span>
           <Icon name="chevron-right" size={14} />
         </button>
