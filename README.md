@@ -29,7 +29,7 @@ when the map would run out of room.
 Two independent options say which buses are drawn; with neither in use, no bus is requested:
 
 - "Mostrar todos en el mapa": every connected bus, in purple.
-- "Mostrar los que van al incidente elegido": the buses on their way to the selected Waze report or event, in orange, up to
+- "Mostrar los que van al punto elegido": the buses on their way to the selected Waze report, event, controller or traffic light, in orange, up to
   5 km before it (`src/busCameras/approachingBuses.ts`). Each has a dotted line to the incident and a row in the
   detail drawer, which goes to the bus on the map; with none on its way, it says so there. Its camera says "Cerca del punto" in the last 300 m. It joins the line of each bus in the city's feed with the paths of
   the Intendencia's transport layer, which only answers inside its network.

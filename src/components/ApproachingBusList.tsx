@@ -1,4 +1,4 @@
-// The buses on their way to the selected incident, nearest first, or why there are none. A click on a bus goes to it on
+// The buses on their way to the selected incident, controller or traffic light, nearest first, or why there are none. A click on a bus goes to it on
 // the map. src/App.tsx puts this list in the detail drawer; with "Detalle en ventana flotante" there is no such drawer,
 // and src/components/BusCamerasDrawer.tsx shows it above the videos. The data comes from
 // src/busCameras/useBusCameras.ts.
@@ -21,8 +21,8 @@ export function ApproachingBusList({ busCameras, chosenIdentifier, onLocate }: A
   }
   if (!approachingBuses.length) return null;
   return (
-    <section className="approaching-buses" aria-label="Buses que van al incidente">
-      <h3 className="approaching-buses-title">Van al incidente · {approachingBuses.length}</h3>
+    <section className="approaching-buses" aria-label="Buses que van al punto">
+      <h3 className="approaching-buses-title">Van al punto · {approachingBuses.length}</h3>
       {approachingBuses.map((bus: ApproachingBus) => (
         <button
           key={bus.identifier}

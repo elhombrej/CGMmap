@@ -128,6 +128,8 @@ type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
 // How many bus cameras can be open at once; opening another closes the oldest. Browsers keep at most six connections
 // to one server, and each video takes one.
 const MAXIMUM_OPEN_BUS_CAMERAS: number = 6;
+// The selections "Mostrar los que van al punto elegido" works for.
+const BUS_DESTINATION_KINDS: Set<MapSelection["kind"]> = new Set(["alert", "event", "controller", "trafficLight"]);
 // Width the bus cameras drawer gets, at least, when the operator asks for two cameras per row.
 const TWO_CAMERAS_DRAWER_WIDTH: number = 640;
 
@@ -680,9 +682,9 @@ export function App(): ReactElement {
     () => new Map(busSession.latestBuses.map((bus: BusPosition) => [cityBusKey(bus.company, bus.fleetNumber), bus])),
     [busSession.latestBuses],
   );
-  // The selected incident (a Waze report or a followed event). Rebuilt only when it moves: every update of the
+  // Where the buses may be going: the selected Waze report, followed event, controller or traffic light. Rebuilt only when it moves: every update of the
   // Waze feed brings new objects with the same position.
-  const incidentCoordinates: LatitudeLongitude | null = selection?.kind === "alert" || selection?.kind === "event" ? selectionCoordinates : null;
+  const incidentCoordinates: LatitudeLongitude | null = selection && BUS_DESTINATION_KINDS.has(selection.kind) ? selectionCoordinates : null;
   const incidentLatitude: number | undefined = incidentCoordinates?.[0];
   const incidentLongitude: number | undefined = incidentCoordinates?.[1];
   const incidentPoint: LatitudeLongitude | null = useMemo(
@@ -1031,11 +1033,11 @@ export function App(): ReactElement {
     }
     if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
-    if (selection.kind === "trafficLight") return <TrafficLightPopup group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
+    if (selection.kind === "trafficLight") return <TrafficLightPopup busList={detailBusList} group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
-      return <ControllerPopup controller={controller} mark={sharedState.controllerMarks[selection.identifier]} isOnline={isOnline} onMark={handleControllerMark} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
+      return <ControllerPopup busList={detailBusList} controller={controller} mark={sharedState.controllerMarks[selection.identifier]} isOnline={isOnline} onMark={handleControllerMark} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
     }
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;

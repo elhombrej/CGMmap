@@ -524,8 +524,10 @@ button, input, select { font: inherit; color: inherit; }
 .detail-panel .popup-actions { gap: 6px 8px; margin-top: 8px; }
 .detail-panel .popup-actions .button { padding: 6px 4px; letter-spacing: .08em; }
 .detail-panel .review-placeholder { min-height: 30px; }
-.detail-panel .approaching-buses, .detail-panel .approaching-none { margin: 8px -14px; padding: 6px 6px 0; border-top: 1px solid var(--adg-border); border-bottom: 0; }
-.detail-panel .approaching-none { padding: 8px 14px 0; }
+.detail-panel .approaching-buses, .detail-panel .approaching-none { margin: 8px -14px; padding: 6px; border-top: 1px solid var(--adg-border); }
+.detail-panel .approaching-none { padding: 8px 14px; }
+/* The buttons under it already bring a line. */
+.detail-panel .approaching-buses:has(+ .is-pinned), .detail-panel .approaching-none:has(+ .is-pinned) { border-bottom: 0; }
 .detail-panel .approaching-bus { padding: 4px 8px; font-size: 12.5px; }
 .detail-panel .approaching-buses-title { margin-bottom: 2px; }
 .detail-panel .popup-actions.is-pinned {

@@ -282,10 +282,10 @@ export function Sidebar(props: SidebarProps): ReactElement {
               {busCameras.sessionKey ? (
                 <>
                   <ToggleRow label="Mostrar todos en el mapa" isChecked={settings.showAllCameraBuses} onChange={(isChecked) => updateSettings({ showAllCameraBuses: isChecked })} />
-                  <ToggleRow label="Mostrar los que van al incidente elegido" isChecked={settings.showApproachingCameraBuses} onChange={(isChecked) => updateSettings({ showApproachingCameraBuses: isChecked })} />
+                  <ToggleRow label="Mostrar los que van al punto elegido" isChecked={settings.showApproachingCameraBuses} onChange={(isChecked) => updateSettings({ showApproachingCameraBuses: isChecked })} />
                   <ToggleRow label="Mostrar el recorrido del bus elegido" isChecked={settings.showCameraBusRoute} onChange={(isChecked) => updateSettings({ showCameraBusRoute: isChecked })} />
                   <ToggleRow label="Mantener los videos abiertos" isChecked={settings.keepBusVideosOpen} onChange={(isChecked) => updateSettings({ keepBusVideosOpen: isChecked })} />
-                  <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente.</p>
+                  <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente, controlador o semáforo elegido.</p>
                   <div className="bus-camera-links">
                     <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>
                   </div>

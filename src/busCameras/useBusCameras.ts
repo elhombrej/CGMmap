@@ -194,7 +194,7 @@ export interface BusCamerasOptions {
   // The two independent options of the layer: every connected bus, and the ones on their way to `incidentPoint`.
   showAll: boolean;
   showApproaching: boolean;
-  // Where the selected incident is, or null when none is selected. Must be the same object until it moves.
+  // Where the selected incident, controller or traffic light is, or null when none is selected. Must be the same object until it moves.
   incidentPoint: LatitudeLongitude | null;
   // The bus the operator chose, marked on the map; null for none.
   chosenBusIdentifier: string | null;
@@ -490,7 +490,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   }, [busPositions, buses]);
 
   const approachingSummary: ApproachingBusesSummary = useMemo(() => {
-    if (!incidentPoint) return { message: "Elegí un siniestro, un vehículo detenido u otro reporte en el mapa.", isError: false };
+    if (!incidentPoint) return { message: "Elegí un incidente, un controlador o un semáforo en el mapa.", isError: false };
     if (!currentRoutes || !hasLoaded) return { message: "Buscando buses que van hacia el punto…", isError: false };
     if (currentRoutes.hasFailed) return { message: "No se pudieron leer los recorridos de la Intendencia.", isError: true };
     if (!currentRoutes.routes.length) return { message: "Ninguna línea de transporte pasa por el punto.", isError: false };
