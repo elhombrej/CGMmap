@@ -28,6 +28,9 @@ import { BusCameraSignIn } from "./BusCameraSignIn";
 // The "Portal de Trabajo" link at the top of the sidebar.
 const PORTAL_DE_TRABAJO_URL: string = "https://filemanagement.sharepoint.com/:u:/r/sites/OperacinCGM/SitePages/Portal-De-Trabajo.aspx?d=wc082e7c571234f2c9097af0a1d5bd191&csf=1&web=2&share=IQDF54LAI3EsT5CXrwodW9GRAe5Co4BSO-VCy0vWz8hYyoU&e=YwklpC";
 
+// The Google map where the cameras are kept, opened from the options of "Cámaras".
+const CAMERAS_MAP_URL: string = "https://www.google.com/maps/d/u/1/edit?hl=es&mid=1qNf8NH5MqC4PnCg9AFWg8ZxIaf_f34E&ll=-34.90155212728482%2C-56.1672289873235&z=14";
+
 export interface LoadStatus {
   message: string;
   // The technical error behind `message` (friendlyLoadError in src/api.ts), shown only on hover.
@@ -245,7 +248,13 @@ export function Sidebar(props: SidebarProps): ReactElement {
         </div>
         )}
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
-          <SwitchWithOptions switchKey="cameras" label="Cámaras" problem={problemOf(props.cameraStatus)} meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps} />
+          <SwitchWithOptions switchKey="cameras" label="Cámaras" problem={problemOf(props.cameraStatus)} meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps}>
+            <a className="sheet-link" href={CAMERAS_MAP_URL} target="_blank" rel="noopener noreferrer">
+              <Icon name="cctv" size={16} />
+              <span className="grow">Abrir mapa de cámaras</span>
+              <Icon name="external-link" size={14} />
+            </a>
+          </SwitchWithOptions>
           <SwitchWithOptions switchKey="waze" label="Waze" problem={problemOf(props.wazeStatus)} meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} {...sectionProps}>
             <WazeOptions settings={settings} updateSettings={updateSettings} />
           </SwitchWithOptions>
