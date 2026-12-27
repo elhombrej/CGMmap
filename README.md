@@ -40,7 +40,8 @@ Two independent options say which buses are drawn; with neither in use, and no n
 1500 m, along its route, from an accident or stopped vehicle that nobody marked (`src/busCameras/useBusNotices.ts`). A click
 opens the incident and the camera of the bus. For it the positions are asked for every 20 seconds with nothing drawn.
 
-Of the two, only the second one is on by default. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
+Of the two, only the second one is on by default. A third option, also on by default, draws the route of every bus with an open camera as a dotted line. Those buses stay on the map,
+marked, until their camera is closed.
 
 Each bus reports about once a minute, and the report arrives up to a minute late. So the buses whose route is known (the
 chosen one and those on their way to the point) are drawn where they should be now: moved along the route at the average

@@ -668,11 +668,15 @@ export function App(): ReactElement {
   // How many times each camera was asked to play since the drawer opened. The ones kept from before stay stopped
   // until "Abrir video", unless "Mantener los videos abiertos" is on.
   const [playRequests, setPlayRequests] = useState<Record<string, number>>({});
-  // The bus last clicked on the map or located from the drawer. It is marked while its camera is in the drawer or it is
-  // listed there as going to the incident; its route is drawn only with the camera. It is kept through a reload.
+  // The bus last clicked on the map or located from the drawer: its camera is the marked one of the drawer, and without
+  // a camera it is marked on the map while it goes to the incident. It is kept through a reload.
   const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(readStoredChosenBus);
   useEffect(() => storeChosenBus(chosenBusIdentifier), [chosenBusIdentifier]);
-  const hasChosenBusCamera: boolean = isBusCamerasAllowed && openBusCameras.some((bus: CameraBus) => bus.identifier === chosenBusIdentifier);
+  // Every bus with an open camera stays on the map, marked and with its route.
+  const openCameraIdentifiers: string[] = useMemo(
+    () => (isBusCamerasAllowed ? openBusCameras.map((bus: CameraBus) => bus.identifier) : []),
+    [isBusCamerasAllowed, openBusCameras],
+  );
   const openBusCamera = useCallback((bus: CameraBus): void => {
     setChosenBusIdentifier(bus.identifier);
     setIsBusCamerasOpen(true);
@@ -708,9 +712,9 @@ export function App(): ReactElement {
     showApproaching: settings.showApproachingCameraBuses,
     incidentPoint,
     chosenBusIdentifier,
-    hasChosenBusCamera,
+    openCameraIdentifiers,
     watchesForNotices: watchesForBusNotices,
-    showRoute: settings.showCameraBusRoute && hasChosenBusCamera,
+    showRoute: settings.showCameraBusRoute,
     cityBusesByKey,
     refreshCityBuses: busSession.refreshNow,
     onOpenBus: openBusCamera,
