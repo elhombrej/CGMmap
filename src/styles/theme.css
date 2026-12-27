@@ -450,7 +450,7 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell .detail-panel.side-panel.right { right: var(--omnia-extra); }
 .app-shell.has-drawer .detail-panel.side-panel.right { right: calc(var(--drawer-width) + var(--omnia-extra)); }
 .app-shell.has-drawer.drawer-wide .detail-panel.side-panel.right { right: calc(var(--wide-drawer-width) + var(--omnia-extra)); }
-.detail-header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--adg-border); }
+.detail-header { display: flex; align-items: center; gap: 12px; padding: 2px 6px 2px 14px; border-bottom: 1px solid var(--adg-border); }
 .detail-header .grow { flex: 1; }
 .app-shell.has-detail .map-canvas { right: calc(var(--detail-width) + var(--omnia-extra)); }
 .app-shell.has-detail.has-drawer .map-canvas { right: calc(var(--drawer-width) + var(--detail-width) + var(--omnia-extra)); }
@@ -506,9 +506,29 @@ button, input, select { font: inherit; color: inherit; }
 /* Event drawer (detail-panel): the copy and publish buttons stay at the bottom of the drawer, whatever loads
    above them, so they never move under the mouse. "Publicar en X" opens its list upward, inside the view. */
 .detail-panel .panel-scroll { display: flex; flex-direction: column; }
-.detail-panel .popup { flex: 1 0 auto; display: flex; flex-direction: column; }
+.detail-panel .popup { flex: 1 0 auto; display: flex; flex-direction: column; padding: 8px 14px; }
+/* Compact, so an incident leaves room for the list of buses on their way to it. */
+.detail-panel .popup-head { gap: 10px; }
+.detail-panel .popup-head .event-badge { width: 28px; height: 28px; }
+.detail-panel .popup-title { font-size: 14px; }
+.detail-panel .popup-table { margin-top: 6px; font-size: 12.5px; line-height: 1.4; }
+.detail-panel .popup-table td { padding: 2px 0; }
+.detail-panel .popup-table td:first-child { width: 1%; padding-right: 12px; white-space: nowrap; }
+.detail-panel .popup-table .row-select { padding-top: 0; padding-bottom: 0; border-bottom: 0; font-size: 12.5px; }
+.detail-panel .relocation-block, .detail-panel .post-note { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
+.detail-panel .relocation-block > .grow { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.detail-panel .relocation-actions { margin-top: 0; }
+.detail-panel .relocation-actions .text-link { letter-spacing: .05em; }
+.detail-panel .viewers-line, .detail-panel .review-banner { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
+.detail-panel .popup-actions { gap: 6px 8px; margin-top: 8px; }
+.detail-panel .popup-actions .button { padding: 6px 4px; letter-spacing: .08em; }
+.detail-panel .review-placeholder { min-height: 30px; }
+.detail-panel .approaching-buses, .detail-panel .approaching-none { margin: 8px -14px; padding: 6px 6px 0; border-top: 1px solid var(--adg-border); border-bottom: 0; }
+.detail-panel .approaching-none { padding: 8px 14px 0; }
+.detail-panel .approaching-bus { padding: 4px 8px; font-size: 12.5px; }
+.detail-panel .approaching-buses-title { margin-bottom: 2px; }
 .detail-panel .popup-actions.is-pinned {
-  position: sticky; bottom: 0; z-index: 1; margin: auto -18px -14px; padding: 12px 18px 14px;
+  position: sticky; bottom: 0; z-index: 1; margin: auto -14px -8px; padding: 8px 14px;
   background: var(--adg-bg); border-top: 1px solid var(--adg-border);
 }
 .detail-panel .popup-actions.is-pinned .post-menu { flex-direction: column-reverse; }

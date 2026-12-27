@@ -1,12 +1,13 @@
 // The bus cameras drawer. The "Buses OTTO" switch of src/components/Sidebar.tsx opens it, and so does a click on a
-// camera bus of the map. On top it lists the buses on their way to the selected incident: a click goes to the bus on
-// the map. Below are the open cameras (src/components/BusCameraVideo.tsx), at most two per row. The data comes from src/busCameras/useBusCameras.ts and src/App.tsx owns which cameras are
-// open, because the map opens them.
+// camera bus of the map. It has
+// the open cameras (src/components/BusCameraVideo.tsx), at most two per row. The data comes from
+// src/busCameras/useBusCameras.ts and src/App.tsx owns which cameras are open, because the map opens them.
 
 import { memo, type ReactElement } from "react";
 import type { CameraBus } from "../busCameras/busCameraApi";
 import type { ApproachingBus, BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
 import { Icon } from "../icons";
+import { ApproachingBusList } from "./ApproachingBusList";
 import { BusCameraVideo } from "./BusCameraVideo";
 import { DrawerResizeHandle } from "./DrawerResizeHandle";
 
@@ -17,6 +18,8 @@ interface BusCamerasDrawerProps {
   openCameras: CameraBus[];
   // The bus marked on the map; its camera is marked too.
   chosenIdentifier: string | null;
+  // Whether the buses on their way to the incident are listed here, because there is no detail drawer to list them.
+  showsApproachingBuses: boolean;
   // How many times each one was asked to play; one that was never asked stays stopped.
   playRequests: Record<string, number>;
   // "Mantener los videos abiertos", in the sidebar.
@@ -47,26 +50,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
       </header>
       <div className="panel-scroll">
         {busCameras.errorMessage && <div className="status-line is-error" role="alert">{busCameras.errorMessage}</div>}
-        {/* In the place of the list when there is none; src/App.tsx says the same in the detail drawer. */}
-        {busCameras.hasNoApproachingBuses && <div className={`status-line approaching-none ${busCameras.approachingSummary.isError ? "is-error" : ""}`} role="status">{busCameras.approachingSummary.message}</div>}
-        {busCameras.approachingBuses.length > 0 && (
-          <section className="approaching-buses" aria-label="Buses que van al incidente">
-            <h3 className="approaching-buses-title">Van al incidente · {busCameras.approachingBuses.length}</h3>
-            {busCameras.approachingBuses.map((bus: ApproachingBus) => (
-              <button
-                key={bus.identifier}
-                type="button"
-                className={`approaching-bus ${bus.identifier === props.chosenIdentifier ? "is-chosen" : ""}`}
-                onClick={() => props.onLocate(bus.identifier, bus.coordinates)}
-                title="Ver el bus en el mapa"
-              >
-                <Icon name="bus" size={15} />
-                <span className="grow"><strong>{bus.label}</strong> {bus.route}</span>
-                <span className="approaching-bus-distance">{bus.distance}</span>
-              </button>
-            ))}
-          </section>
-        )}
+        {props.showsApproachingBuses && <ApproachingBusList busCameras={busCameras} chosenIdentifier={props.chosenIdentifier} onLocate={props.onLocate} />}
         {sessionKey && openCameras.length > 0 ? (
           <div className="bus-video-grid">
             {openCameras.map((bus: CameraBus) => {

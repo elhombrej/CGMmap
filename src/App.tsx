@@ -36,6 +36,7 @@ import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
+import { ApproachingBusList } from "./components/ApproachingBusList";
 import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
 import type { CameraBus } from "./busCameras/busCameraApi";
 import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
@@ -710,15 +711,17 @@ export function App(): ReactElement {
     if (!isOn) closeBusCamerasDrawer();
     else if (busCameras.sessionKey) openBusCamerasDrawer();
   }, [updateSettings, openBusCamerasDrawer, closeBusCamerasDrawer, busCameras.sessionKey]);
-  // The drawer lists the buses on their way to the incident, so it opens when there are some. Once per incident: an
-  // operator who closes it is not interrupted again.
+  // The detail of the incident is a drawer, or a popup of the map with "Detalle en ventana flotante".
+  const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
+  // The detail drawer lists the buses on their way to the incident. Without it the cameras drawer does, so it opens when
+  // there are some. Once per incident: an operator who closes it is not interrupted again.
   const hasApproachingBuses: boolean = busCameras.approachingBuses.length > 0;
   const announcedIncidentReference = useRef<LatitudeLongitude | null>(null);
   useEffect(() => {
-    if (!hasApproachingBuses || announcedIncidentReference.current === incidentPoint) return;
+    if (isDetailDrawerStyle || !hasApproachingBuses || announcedIncidentReference.current === incidentPoint) return;
     announcedIncidentReference.current = incidentPoint;
     openBusCamerasDrawer();
-  }, [hasApproachingBuses, incidentPoint, openBusCamerasDrawer]);
+  }, [isDetailDrawerStyle, hasApproachingBuses, incidentPoint, openBusCamerasDrawer]);
   // After a reload with cameras in the drawer, it opens again with them.
   useEffect(() => {
     if (hasBusCameraAccess && settings.showCameraBuses && busCameras.sessionKey && openBusCameras.length) openBusCamerasDrawer();
@@ -984,6 +987,11 @@ export function App(): ReactElement {
     if (selection) setLastOpenedSelection(selection);
   }, [selection]);
 
+  // The list of buses in the detail drawer. A popup of the map would jump with every update of the buses.
+  const detailBusList: ReactNode = useMemo(
+    () => (isDetailDrawerStyle ? <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} /> : null),
+    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus],
+  );
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
     if (selection.kind === "alert" || selection.kind === "event") {
@@ -1007,6 +1015,7 @@ export function App(): ReactElement {
           trafficLightSources={selectionTrafficLightSources}
           onOpenSource={openSource}
           onRemoveWazeFaults={removeWazeFaults}
+          busList={detailBusList}
         />
       );
     }
@@ -1023,7 +1032,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1231,7 +1240,6 @@ export function App(): ReactElement {
     : { message: isOnline ? "Cargando…" : "esperando al servidor", isError: sharedState.connectionState === "offline" };
 
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
-  const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   const isDetailOpen: boolean = isDetailDrawerStyle && Boolean(selection && selectionCoordinates);
   // Makes room for the map when another drawer opens beside the bus cameras. It runs when a drawer opens or changes
   // width, not when the operator opens the left panel, which stays open then.
@@ -1317,8 +1325,6 @@ export function App(): ReactElement {
         </header>
         {/* Keyed by the selection, so another item starts scrolled to the top. */}
         <div key={selection ? `${selection.kind}:${selection.identifier}` : ""} className="panel-scroll">
-          {/* The cameras drawer stays closed when no bus goes to the incident, so it is said here. */}
-          {isDetailOpen && busCameras.hasNoApproachingBuses && <div className={`status-line approaching-none ${busCameras.approachingSummary.isError ? "is-error" : ""}`} role="status">{busCameras.approachingSummary.message}</div>}
           {isDetailDrawerStyle ? popupContent : null}
         </div>
       </aside>
@@ -1412,6 +1418,7 @@ export function App(): ReactElement {
         busCameras={busCameras}
         openCameras={openBusCameras}
         chosenIdentifier={chosenBusIdentifier}
+        showsApproachingBuses={!isDetailDrawerStyle}
         playRequests={playRequests}
         keepsVideosOpen={settings.keepBusVideosOpen}
         onCloseCamera={closeBusCamera}

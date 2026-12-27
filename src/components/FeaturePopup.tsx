@@ -310,6 +310,8 @@ export interface NearbyWork {
 }
 
 interface AlertPopupProps {
+  // The buses on their way to the incident (src/components/ApproachingBusList.tsx), below everything else.
+  busList?: ReactNode;
   alert: WazeAlertFeature | undefined;
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
@@ -396,7 +398,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -454,6 +456,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
       )}
       {isPriority && <ViewersLine viewers={viewers} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
+      {busList}
       <div className="popup-actions is-pinned">
         <CopyInfoButton
           onNotify={onNotify}
