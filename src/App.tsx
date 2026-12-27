@@ -47,6 +47,7 @@ import { recordDiagnostic } from "./diagnosticLog";
 import { isOwnPoint } from "./busCameras/ownPointIdentifier";
 import { useOwnPoints, type OwnPoint, type OwnPoints } from "./busCameras/ownPoints";
 import { useBusNotices, type BusNotice } from "./busCameras/useBusNotices";
+import { useVideoNotices, type VideoNotice } from "./busCameras/useVideoNotices";
 import { useIncidentApproaches, type ApproachingCameraBus, type IncidentApproaches } from "./busCameras/useIncidentApproaches";
 import { useIncidentRecordings, type IncidentRecordings as IncidentRecordingsData } from "./busCameras/useIncidentRecordings";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
@@ -94,6 +95,8 @@ interface Toast {
   topicKey?: string;
   // The camera bus it is about: a click opens its camera too.
   busNotice?: BusNotice;
+  // The video of a "No ubicable" incident it is about: a click opens the incident with its recordings.
+  videoNotice?: VideoNotice;
   // Feedback of the operator's own action (notify): shown even during the startup calm.
   isFeedback?: boolean;
   // Set when the toast is closing: it slides out to the right (CSS "is-tucked") and is removed once that ends.
@@ -794,6 +797,31 @@ export function App(): ReactElement {
     pendingIncidents: announcedIncidents,
     onAnnounce: announceBusNotices,
   });
+  // A bus recorded an incident that somebody had given up on.
+  const announceVideoNotices = useCallback((newNotices: VideoNotice[]): void => {
+    const currentSettings = settingsReference.current;
+    const describe = (notice: VideoNotice): string => `Un bus lo grabó · ${describeEvent(notice.incident)}`;
+    newNotices.slice(0, 3).forEach((notice: VideoNotice) => showToast({ text: describe(notice), detail: `Estaba como “No ubicable” · ${notice.recording.busLabel} · tocá para ver la grabación`, iconName: "bus", color: BUS_NOTICE_COLOR, eventIdentifier: notice.incident.identifier, videoNotice: notice }, 15000));
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
+      try {
+        new Notification(newNotices.length === 1 ? describe(newNotices[0]) : `${newNotices.length} incidentes no ubicables tienen un video`, { body: "Mapa CGM · Buses OTTO" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+  // Also of the incidents that Waze already dropped: the video is still there to be seen.
+  const followedEvents: TrackedEvent[] = useMemo(
+    () => trackedEvents.filter((trackedEvent: TrackedEvent) => (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped)),
+    [trackedEvents, settings.watchAccidents, settings.watchStopped],
+  );
+  const videoNotices: VideoNotice[] = useVideoNotices({
+    isOn: settings.notifyNotFoundVideos,
+    incidents: followedEvents,
+    recordingsOf: incidentRecordings.recordingsOf,
+    onAnnounce: announceVideoNotices,
+  });
   // The switch of the sidebar opens the drawer (once signed in: the form is under the switch) and closes it.
   const openBusCamerasDrawer = useCallback((): void => setIsBusCamerasOpen(true), []);
   const closeBusCamerasDrawer = useCallback((): void => {
@@ -1118,15 +1146,21 @@ export function App(): ReactElement {
   // popup of the map would jump with every update of the buses.
   const selectedOwnPointEvent: TrackedEvent | undefined = selection?.kind === "ownPoint" ? ownPoints.events.find((event: TrackedEvent) => event.identifier === selection.identifier) : undefined;
   const selectedIncident: TrackedEvent | undefined = isIncidentSelected && selection ? eventsByIdentifier.get(selection.identifier) : selectedOwnPointEvent;
-  const changeRecordingListOpen = useCallback((isOpen: boolean): void => updateSettings({ showsRecordingList: isOpen }), [updateSettings]);
+  // The list of recordings is folded or not as the operator left it, except for the incident of a notice just opened.
+  const [unfoldedIncidentIdentifier, setUnfoldedIncidentIdentifier] = useState<string | null>(null);
+  const isRecordingListOpen: boolean = settings.showsRecordingList || (selectedIncident !== undefined && selectedIncident.identifier === unfoldedIncidentIdentifier);
+  const changeRecordingListOpen = useCallback((isOpen: boolean): void => {
+    setUnfoldedIncidentIdentifier(null);
+    updateSettings({ showsRecordingList: isOpen });
+  }, [updateSettings]);
   const detailBusList: ReactNode = useMemo(
     () => (isDetailDrawerStyle ? (
       <>
         <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
-        {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={settings.showsRecordingList} onChangeOpen={changeRecordingListOpen} />}
+        {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={isRecordingListOpen} onChangeOpen={changeRecordingListOpen} />}
       </>
     ) : null),
-    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, settings.showsRecordingList, changeRecordingListOpen],
+    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, isRecordingListOpen, changeRecordingListOpen],
   );
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
@@ -1194,6 +1228,12 @@ export function App(): ReactElement {
     const bus: CameraBus | undefined = busCameras.buses.find((candidate: CameraBus) => candidate.identifier === notice.busIdentifier);
     if (bus) openBusCamera({ identifier: bus.identifier, label: bus.label, channelCount: bus.channelCount });
   }, [openEvent, closeRightPanel, busCameras.buses, openBusCamera]);
+
+  // The notice of a video opens the incident with its recordings in view.
+  const openVideoNotice = useCallback((notice: VideoNotice): void => {
+    openEvent(notice.incident.identifier);
+    setUnfoldedIncidentIdentifier(notice.incident.identifier);
+  }, [openEvent]);
 
   // What the top-bar search finds under "Servicios" (src/components/GlobalSearch.tsx): every Omnia controller (any
   // status), Omnia camera, Acyclica sensor, traffic-light corner of the sheet, vía pública work and the Waze reports
@@ -1550,6 +1590,8 @@ export function App(): ReactElement {
         downControllers={settings.watchControllers || settings.keepDownControllers ? alarmedControllers : NO_CONTROLLERS}
         busNotices={busNotices}
         onOpenBusNotice={openBusNotice}
+        videoNotices={videoNotices}
+        onOpenVideoNotice={openVideoNotice}
         controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
@@ -1636,13 +1678,14 @@ export function App(): ReactElement {
           const openToast = (): void => {
             if (!toast.isPersistent) removeToast();
             if (toast.busNotice) openBusNotice(toast.busNotice);
+            else if (toast.videoNotice) openVideoNotice(toast.videoNotice);
             else if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
             else if (toast.coordinates) setFocusRequest({ coordinates: toast.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
           };
           const content: ReactNode = (
             <>
-              {toast.busNotice ? (
-                <BusNoticeBadges notice={toast.busNotice} />
+              {toast.busNotice ?? toast.videoNotice ? (
+                <BusNoticeBadges notice={(toast.busNotice ?? toast.videoNotice)!} />
               ) : (
                 <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
                   <Icon name={toast.iconName} size={15} strokeWidth={2} />

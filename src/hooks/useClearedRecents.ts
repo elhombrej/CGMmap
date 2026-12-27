@@ -6,6 +6,7 @@
 // Each item has a key that changes when the thing happens again, so a new occurrence comes back to the inbox:
 // - Waze: "waze:<report id>", one per report of the incident (src/waze/eventGroups.ts); clearing clears them all.
 // - Camera bus on its way to an incident: "bus:<report id>:<bus id>", so the next bus shows again.
+// - First video of an incident marked "No ubicable": "video:<report id>".
 // - Traffic-light sheet: "tl:<report key>" (one per sheet row).
 // - Acyclica sensor: "sensor:<id>:<last report time>" (the last report is frozen while it is down, and different
 //   the next time it goes down).
@@ -71,6 +72,7 @@ export function useClearedRecents(): ClearedRecentsState {
 export const recentKeys = {
   waze: (identifier: string): string => `waze:${identifier}`,
   busNotice: (reportIdentifier: string, busIdentifier: string): string => `bus:${reportIdentifier}:${busIdentifier}`,
+  video: (reportIdentifier: string): string => `video:${reportIdentifier}`,
   trafficLight: (reportKey: string): string => `tl:${reportKey}`,
   sensor: (identifier: number, lastReport: number): string => `sensor:${identifier}:${lastReport}`,
   controller: (identifier: string, status: string): string => `controller:${identifier}:${status}`,

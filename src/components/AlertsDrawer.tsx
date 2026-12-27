@@ -29,6 +29,7 @@ import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import { isOwnPoint } from "../busCameras/ownPointIdentifier";
 import type { BusNotice } from "../busCameras/useBusNotices";
+import type { VideoNotice } from "../busCameras/useVideoNotices";
 import { BusNoticeBadges } from "./BusNoticeBadges";
 import { ControllerRow } from "./OmniaDrawer";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
@@ -71,6 +72,9 @@ interface AlertsDrawerProps {
   // Camera buses on their way to an incident that nobody marked, listed only in "Recientes".
   busNotices: BusNotice[];
   onOpenBusNotice: (notice: BusNotice) => void;
+  // The first video of each incident marked "No ubicable", listed only in "Recientes".
+  videoNotices: VideoNotice[];
+  onOpenVideoNotice: (notice: VideoNotice) => void;
   // Operators' On / Off / opened marks, shown as a tag on the controller rows.
   controllerMarks: ControllerMarks;
   onOpenController: (controller: OmniaController) => void;
@@ -206,6 +210,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     ...props.downSensors.map((sensor: AcyclicaSensor) => ({ key: recentKeys.sensor(sensor.identifier, sensor.lastReport), time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
     ...props.downControllers.map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? controller.lastReportedAt ?? 0, element: renderController(controller) })),
     ...props.busNotices.map((notice: BusNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <BusNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenBusNotice(notice)} /> })),
+    ...props.videoNotices.map((notice: VideoNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <VideoNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenVideoNotice(notice)} /> })),
   ];
   const recentItems = currentItems
     .filter((item) => !(item.incidentKeys ?? [item.key]).some(isCleared))
@@ -450,6 +455,23 @@ function BusNoticeRow({ notice, isNew, now, onOpen }: { notice: BusNotice; isNew
         <div className="event-tags">
           <span className="tag is-pending">{isOwnPoint(notice.incident.identifier) ? "Mi punto" : "Pendiente"}</span>
           <span className="tag is-source">Ver cámara</span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+// An incident marked "No ubicable" that a bus recorded afterwards.
+function VideoNoticeRow({ notice, isNew, now, onOpen }: { notice: VideoNotice; isNew: boolean; now: number; onOpen: () => void }): ReactElement {
+  return (
+    <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title="Abrir el incidente y sus grabaciones">
+      <BusNoticeBadges notice={notice} />
+      <div className="grow">
+        <div className="event-title">Un bus lo grabó · {describeEvent(notice.incident)}</div>
+        <div className="event-meta">{notice.recording.busLabel} · {notice.recording.route} · grabado {formatTimeAgo(notice.createdAt, now)}</div>
+        <div className="event-tags">
+          <span className="tag is-not-found">No ubicable</span>
+          <span className="tag is-source">Ver grabación</span>
         </div>
       </div>
     </button>
