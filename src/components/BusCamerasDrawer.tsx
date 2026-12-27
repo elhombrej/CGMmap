@@ -47,6 +47,8 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
       </header>
       <div className="panel-scroll">
         {busCameras.errorMessage && <div className="status-line is-error" role="alert">{busCameras.errorMessage}</div>}
+        {/* In the place of the list when there is none; src/App.tsx says the same in the detail drawer. */}
+        {busCameras.hasNoApproachingBuses && <div className={`status-line approaching-none ${busCameras.approachingSummary.isError ? "is-error" : ""}`} role="status">{busCameras.approachingSummary.message}</div>}
         {busCameras.approachingBuses.length > 0 && (
           <section className="approaching-buses" aria-label="Buses que van al incidente">
             <h3 className="approaching-buses-title">Van al incidente · {busCameras.approachingBuses.length}</h3>
@@ -93,7 +95,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
           <div className="small muted drawer-empty">
             {busCameras.approachingBuses.length > 0
               ? "Tocá un bus de la lista para ir a él y después tocalo en el mapa para ver su cámara."
-              : sessionKey ? "Elegí un incidente en el mapa para ver los buses que van hacia él, o prendé \"Mostrar todos en el mapa\". Tocá un bus para ver su cámara acá." : "Ingresá con tu usuario en Buses OTTO, en el panel izquierdo."}
+              : busCameras.hasNoApproachingBuses ? "Tocá un bus en el mapa para ver su cámara acá." : sessionKey ? "Elegí un incidente en el mapa para ver los buses que van hacia él, o prendé \"Mostrar todos en el mapa\". Tocá un bus para ver su cámara acá." : "Ingresá con tu usuario en Buses OTTO, en el panel izquierdo."}
           </div>
         )}
       </div>

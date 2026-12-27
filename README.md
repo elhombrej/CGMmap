@@ -31,7 +31,7 @@ Two independent options say which buses are drawn; with neither in use, no bus i
 - "Mostrar todos en el mapa": every connected bus, in purple.
 - "Mostrar los que van al incidente elegido": the buses on their way to the selected Waze report or event, in orange, up to
   5 km before it (`src/busCameras/approachingBuses.ts`). Each has a dotted line to the incident and a row in the
-  drawer, which goes to the bus on the map. Its camera says "Cerca del punto" in the last 300 m. It joins the line of each bus in the city's feed with the paths of
+  drawer, which goes to the bus on the map; with none on its way, the detail drawer says so. Its camera says "Cerca del punto" in the last 300 m. It joins the line of each bus in the city's feed with the paths of
   the Intendencia's transport layer, which only answers inside its network.
 
 By default only the second one is on. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.

@@ -69,6 +69,8 @@ export interface BusCameras {
   // Whether the positions are being refreshed now.
   isWatching: boolean;
   approachingSummary: ApproachingBusesSummary;
+  // Whether buses are being looked for on their way to a selected incident and none is listed: the summary says why.
+  hasNoApproachingBuses: boolean;
   // The buses on their way to the incident, nearest first; empty while that option is off.
   approachingBuses: ApproachingBus[];
   // Why the route of the chosen bus is not drawn; "" when it is, or while it loads.
@@ -500,9 +502,11 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     };
   }, [incidentPoint, currentRoutes, hasLoaded, approachingList]);
 
+  const hasNoApproachingBuses: boolean = routesPoint !== null && !approachingList.length;
+
   // The same object until something changes, so the drawer is not rendered again with every update of the page.
   return useMemo(
-    () => ({ sessionKey, buses, isWatching, approachingSummary, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
-    [sessionKey, buses, isWatching, approachingSummary, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
+    () => ({ sessionKey, buses, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
+    [sessionKey, buses, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
   );
 }

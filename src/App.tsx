@@ -1317,6 +1317,8 @@ export function App(): ReactElement {
         </header>
         {/* Keyed by the selection, so another item starts scrolled to the top. */}
         <div key={selection ? `${selection.kind}:${selection.identifier}` : ""} className="panel-scroll">
+          {/* The cameras drawer stays closed when no bus goes to the incident, so it is said here. */}
+          {isDetailOpen && busCameras.hasNoApproachingBuses && <div className={`status-line approaching-none ${busCameras.approachingSummary.isError ? "is-error" : ""}`} role="status">{busCameras.approachingSummary.message}</div>}
           {isDetailDrawerStyle ? popupContent : null}
         </div>
       </aside>

@@ -1008,6 +1008,7 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-camera-sign-in p { margin: 0; }
 .switch-options .bus-camera-sign-in { padding: 4px 0 12px; gap: 12px; }
 .approaching-buses { padding: 10px 12px 12px; border-bottom: 1px solid var(--adg-border); }
+.approaching-none { margin: 0; padding: 10px 20px; border-bottom: 1px solid var(--adg-border); }
 .approaching-buses-title { margin: 0 0 6px; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .approaching-bus { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-left: 3px solid transparent; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .approaching-bus .icon { flex: none; color: #ea580c; }
