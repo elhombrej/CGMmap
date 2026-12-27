@@ -764,7 +764,6 @@ export function App(): ReactElement {
     incidents: activeIncidents,
     approaches: incidentApproaches,
     openCameraCount: isBusCamerasAllowed ? openBusCameras.length : 0,
-    isListInView: isIncidentSelected,
   });
   useEffect(() => setIsRecordingIncident(incidentRecordings.isRecording), [incidentRecordings.isRecording]);
   useEffect(() => setRecordsIncidents(areCameraBusesKnown && settings.recordIncidents), [areCameraBusesKnown, settings.recordIncidents]);

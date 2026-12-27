@@ -1,5 +1,5 @@
 // Records by itself what the camera buses see when they pass by an accident or a stopped vehicle, with nothing open,
-// and shares the videos between the computers. src/App.tsx passes the buses on their way to each incident
+// and gives every computer all the videos in the background, the ones without access to the buses included. src/App.tsx passes the buses on their way to each incident
 // (src/busCameras/useIncidentApproaches.ts), and src/components/IncidentRecordings.tsx lists the videos in the detail.
 //
 // A recording starts when a moving bus is about to arrive and ends some seconds after it left the point behind. Each
@@ -13,13 +13,13 @@ import { recordDiagnostic } from "../diagnosticLog";
 import { incidentIdentifiersOf } from "../waze/eventGroups";
 import { MAXIMUM_OPEN_BUS_CAMERAS } from "../settings";
 import {
-  deleteIncidentRecording, isRecordingOf, listIncidentRecordings, MAXIMUM_RECORDINGS_PER_INCIDENT, readRecordingContents, saveIncidentRecording,
+  findFingerprint, isRecordingMissing, isRecordingOf, listIncidentRecordings, MAXIMUM_RECORDINGS_PER_INCIDENT, readRecordingContents, saveIncidentRecording,
   type IncidentRecording, type RecordingContents,
 } from "./incidentRecordingStore";
 import { PassRecording } from "./passRecording";
 import { measureDistance } from "./positionEstimate";
 import type { RecordingFile } from "./recordingFile";
-import { claimIncident, fetchSharedRecording, LARGEST_SHARED_BYTES, sendRecording, syncRecordings, type SharedRecording } from "./recordingShare";
+import { askForRecording, claimIncident, fetchSharedRecording, LARGEST_SHARED_BYTES, sendRecording, syncRecordings, type SharedRecording } from "./recordingShare";
 import { describeRoute } from "./useBusCameras";
 import { pointOfIncident, type ApproachingCameraBus, type IncidentApproaches } from "./useIncidentApproaches";
 import { buildVideoTrack, reportsOf, type BusReport, type TrackPoint } from "./videoTrack";
@@ -37,11 +37,11 @@ const AFTER_POINT_MILLISECONDS: number = 15000;
 // A bus that never gets there is let go.
 const LONGEST_RECORDING_MILLISECONDS: number = 8 * 60000;
 const GAP_BETWEEN_RECORDINGS_MILLISECONDS: number = 5 * 60000;
-// Older recordings of the same place are taken for another incident, which gets its own three.
-const SAME_INCIDENT_MILLISECONDS: number = 3 * 60 * 60000;
 const MAXIMUM_AT_ONCE: number = 2;
-// Often enough for a video that another computer asks for not to take long.
+// Often enough for a new video to reach the other computers in about a minute.
 const SYNC_MILLISECONDS: number = 20000;
+// A video that could not be brought is tried again after this.
+const RECEPTION_RETRY_MILLISECONDS: number = 2 * 60000;
 // Held by the page that records, so two tabs of the same browser do not do it twice.
 const RECORDER_LOCK_NAME: string = "cgm-incident-recorder";
 
@@ -53,21 +53,16 @@ interface ActiveRecording {
   cancelTimer: () => void;
 }
 
-export interface ListedRecording extends IncidentRecording {
-  // Whether the video is in this computer. If not, another one has it.
-  isHere: boolean;
-  // Whether it can be watched now.
-  isAvailable: boolean;
-}
-
 export interface IncidentRecordings {
-  // The newest ones of an incident, three at most.
-  recordingsOf: (incident: TrackedEvent) => ListedRecording[];
+  // The ones of an incident that this computer has, newest first, three at most.
+  recordingsOf: (incident: TrackedEvent) => IncidentRecording[];
+  // How many more are on their way from other computers.
+  countIncoming: (incident: TrackedEvent) => number;
   // The bus that is recording the incident now ("COETC-0022"), or "".
   recordingBusOf: (incident: TrackedEvent) => string;
   isRecording: boolean;
-  // Brings the video, from another computer when it is not here. Rejects with a message for the operator.
-  openRecording: (recording: ListedRecording) => Promise<RecordingContents>;
+  // Reads a video from the disk. Rejects with a message for the operator.
+  openRecording: (recording: IncidentRecording) => Promise<RecordingContents>;
 }
 
 interface IncidentRecordingsOptions {
@@ -77,13 +72,16 @@ interface IncidentRecordingsOptions {
   incidents: TrackedEvent[];
   approaches: IncidentApproaches;
   openCameraCount: number;
-  // Whether the recordings of an incident are in view, so the list of the other computers is needed.
-  isListInView: boolean;
 }
 
 function isSameIncident(first: TrackedEvent, second: TrackedEvent): boolean {
   const identifiers: string[] = incidentIdentifiersOf(first, first.identifier);
   return incidentIdentifiersOf(second, second.identifier).some((identifier: string) => identifiers.includes(identifier));
+}
+
+// Whether a recording of another computer is missing here and can be brought now.
+function canArrive(recording: SharedRecording, held: IncidentRecording[]): boolean {
+  return recording.isAvailable && recording.byteLength <= LARGEST_SHARED_BYTES && isRecordingMissing(recording, held);
 }
 
 // When the bus reported from beyond the point, or null while it did not.
@@ -100,23 +98,16 @@ function findPassingTime({ approach, startedAt }: ActiveRecording, approaches: I
   return latest && latest.at > startedAt && !isStillComing ? latest.at : null;
 }
 
-export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches, openCameraCount, isListInView }: IncidentRecordingsOptions): IncidentRecordings {
+export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches, openCameraCount }: IncidentRecordingsOptions): IncidentRecordings {
   const [ownRecordings, setOwnRecordings] = useState<IncidentRecording[]>([]);
   const [sharedRecordings, setSharedRecordings] = useState<SharedRecording[]>([]);
   const [activeRecordings, setActiveRecordings] = useState<ActiveRecording[]>([]);
   const activeReference = useRef<ActiveRecording[]>([]);
 
-  const listedRecordings: ListedRecording[] = useMemo(() => {
-    const ownIdentifiers: Set<string> = new Set(ownRecordings.map((recording: IncidentRecording) => recording.identifier));
-    return [
-      ...ownRecordings.map((recording: IncidentRecording) => ({ ...recording, isHere: true, isAvailable: true })),
-      ...sharedRecordings
-        .filter((recording: SharedRecording) => !ownIdentifiers.has(recording.identifier))
-        .map((recording: SharedRecording) => ({ ...recording, isHere: false, isAvailable: recording.isAvailable && recording.byteLength <= LARGEST_SHARED_BYTES })),
-    ].sort((first: ListedRecording, second: ListedRecording) => second.startedAt - first.startedAt);
-  }, [ownRecordings, sharedRecordings]);
-  const listedReference = useRef<ListedRecording[]>(listedRecordings);
-  listedReference.current = listedRecordings;
+  // The ones of this computer and the ones that will arrive, for the limit of three per incident.
+  const knownRecordings: IncidentRecording[] = useMemo(() => [...ownRecordings, ...sharedRecordings.filter((recording: SharedRecording) => canArrive(recording, ownRecordings))], [ownRecordings, sharedRecordings]);
+  const knownReference = useRef<IncidentRecording[]>(knownRecordings);
+  knownReference.current = knownRecordings;
 
   // Also deletes the ones whose time is over.
   const readOwnRecordings = useCallback(async (): Promise<IncidentRecording[]> => {
@@ -125,9 +116,10 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
     return recordings;
   }, []);
 
-  // Keeps the lists up to date, and sends the videos that other computers wait for.
-  const needsOthers: boolean = isOn || isListInView;
+  // Keeps the lists up to date, sends the videos that other computers wait for and brings the ones that are missing here.
   const isSendingReference = useRef<boolean>(false);
+  const isReceivingReference = useRef<boolean>(false);
+  const receptionFailuresReference = useRef<Map<string, number>>(new Map());
   const [syncRequest, setSyncRequest] = useState<number>(0);
   useEffect(() => {
     let isCancelled: boolean = false;
@@ -144,16 +136,41 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
       } finally {
         isSendingReference.current = false;
       }
+      // There may be another one to send.
+      setSyncRequest((previous: number) => previous + 1);
+    };
+    // One at a time, the oldest first, so every computer ends up with the same three of an incident.
+    const receiveNext = async (recordings: SharedRecording[], held: IncidentRecording[]): Promise<void> => {
+      if (isReceivingReference.current) return;
+      const [next, ...following]: SharedRecording[] = recordings
+        .filter((recording: SharedRecording) => canArrive(recording, held) && Date.now() - (receptionFailuresReference.current.get(recording.identifier) ?? 0) > RECEPTION_RETRY_MILLISECONDS)
+        .sort((first: SharedRecording, second: SharedRecording) => first.startedAt - second.startedAt);
+      if (!next) return;
+      isReceivingReference.current = true;
+      try {
+        // The other two of an incident are asked for too, so they are sent while this one arrives.
+        await Promise.all(following.slice(0, MAXIMUM_RECORDINGS_PER_INCIDENT - 1).map((recording: SharedRecording) => askForRecording(recording.identifier)));
+        const contents: RecordingContents = await fetchSharedRecording(next);
+        const { isAvailable: _isAvailable, ...recording } = next;
+        const isSaved: boolean = await saveIncidentRecording(recording, contents);
+        recordDiagnostic(`grabación recibida de otra computadora: ${Math.round(recording.byteLength / 1024)} KB${isSaved ? "" : ", ya no hacía falta"}`);
+      } catch (error) {
+        receptionFailuresReference.current.set(next.identifier, Date.now());
+        recordDiagnostic(`recibir grabación: ${String(error)}`);
+      } finally {
+        isReceivingReference.current = false;
+      }
+      // There may be another one to bring.
+      setSyncRequest((previous: number) => previous + 1);
     };
     const sync = async (): Promise<void> => {
       try {
         const held: IncidentRecording[] = await readOwnRecordings();
-        if (needsOthers || held.length) {
-          const answer = await syncRecordings(held);
-          if (isCancelled) return;
-          setSharedRecordings(answer.recordings);
-          answer.toSend.forEach((identifier: string) => void send(identifier));
-        }
+        const { recordings, toSend } = await syncRecordings(held);
+        if (isCancelled) return;
+        setSharedRecordings((previous: SharedRecording[]) => (JSON.stringify(previous) === JSON.stringify(recordings) ? previous : recordings));
+        toSend.forEach((identifier: string) => void send(identifier));
+        void receiveNext(recordings, held);
       } catch {
         // Tried again in the next round.
       }
@@ -164,7 +181,7 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
       isCancelled = true;
       cancelTimer();
     };
-  }, [needsOthers, readOwnRecordings, syncRequest]);
+  }, [readOwnRecordings, syncRequest]);
 
   // Only one page of the browser records.
   const [isRecorder, setIsRecorder] = useState<boolean>(false);
@@ -218,11 +235,10 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
         startedAt: file.startedAt,
         durationMilliseconds: file.durationMilliseconds,
         byteLength: file.video.size,
+        fingerprint: await findFingerprint(file.video),
       };
-      await saveIncidentRecording(recording, { video: file.video, track });
-      // A new incident where there was another: the old videos make room.
-      const recordings: IncidentRecording[] = await listIncidentRecordings();
-      await Promise.all(recordings.filter((other: IncidentRecording) => isRecordingOf(other, incident)).slice(MAXIMUM_RECORDINGS_PER_INCIDENT).map((other: IncidentRecording) => deleteIncidentRecording(other.identifier)));
+      // Another computer may have completed the three meanwhile.
+      if (isRecordingMissing(recording, knownReference.current)) await saveIncidentRecording(recording, { video: file.video, track });
     } catch (error) {
       recordDiagnostic(`guardar grabación automática: ${String(error)}`);
     }
@@ -263,9 +279,9 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
 
     const wantsRecording = (incident: TrackedEvent): boolean => {
       if (activeReference.current.some((active: ActiveRecording) => isSameIncident(active.incident, incident))) return false;
-      const recordings: ListedRecording[] = listedReference.current.filter((recording: ListedRecording) => now - recording.startedAt < SAME_INCIDENT_MILLISECONDS && isRecordingOf(recording, incident));
+      const recordings: IncidentRecording[] = knownReference.current.filter((recording: IncidentRecording) => isRecordingOf(recording, incident));
       if (recordings.length >= MAXIMUM_RECORDINGS_PER_INCIDENT) return false;
-      const lastStarts: number[] = [...recordings.map((recording: ListedRecording) => recording.startedAt), ...attemptsReference.current.filter((attempt) => isSameIncident(attempt.incident, incident)).map((attempt) => attempt.at)];
+      const lastStarts: number[] = [...recordings.map((recording: IncidentRecording) => recording.startedAt), ...attemptsReference.current.filter((attempt) => isSameIncident(attempt.incident, incident)).map((attempt) => attempt.at)];
       return now - Math.max(0, ...lastStarts) >= GAP_BETWEEN_RECORDINGS_MILLISECONDS;
     };
     const isArriving = ({ bus, distanceLeft }: ApproachingCameraBus): boolean => {
@@ -307,24 +323,23 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
     void active.pass.stop(0);
   }), []);
 
-  const openRecording = useCallback(async (recording: ListedRecording): Promise<RecordingContents> => {
-    const own: RecordingContents | null = await readRecordingContents(recording.identifier);
-    if (own) return own;
-    const contents: RecordingContents = await fetchSharedRecording(recording.identifier);
-    const { isHere: _isHere, isAvailable: _isAvailable, ...details } = recording;
-    // From now on this computer has it too.
-    await saveIncidentRecording(details, contents).catch((error: unknown) => recordDiagnostic(`guardar grabación recibida: ${String(error)}`));
-    setSyncRequest((previous: number) => previous + 1);
+  const openRecording = useCallback(async (recording: IncidentRecording): Promise<RecordingContents> => {
+    const contents: RecordingContents | null = await readRecordingContents(recording.identifier);
+    if (!contents) throw new Error("ya se borró");
     return contents;
   }, []);
 
-  return useMemo(
-    () => ({
-      recordingsOf: (incident: TrackedEvent) => listedRecordings.filter((recording: ListedRecording) => isRecordingOf(recording, incident)).slice(0, MAXIMUM_RECORDINGS_PER_INCIDENT),
+  return useMemo(() => {
+    const recordingsOf = (incident: TrackedEvent): IncidentRecording[] => ownRecordings.filter((recording: IncidentRecording) => isRecordingOf(recording, incident)).slice(0, MAXIMUM_RECORDINGS_PER_INCIDENT);
+    return {
+      recordingsOf,
+      countIncoming: (incident: TrackedEvent) => {
+        const missingCount: number = sharedRecordings.filter((recording: SharedRecording) => canArrive(recording, ownRecordings) && isRecordingOf(recording, incident)).length;
+        return Math.min(missingCount, MAXIMUM_RECORDINGS_PER_INCIDENT - recordingsOf(incident).length);
+      },
       recordingBusOf: (incident: TrackedEvent) => String(activeRecordings.find((active: ActiveRecording) => isSameIncident(active.incident, incident))?.approach.bus.busNumber ?? ""),
       isRecording: activeRecordings.length > 0,
       openRecording,
-    }),
-    [listedRecordings, activeRecordings, openRecording],
-  );
+    };
+  }, [ownRecordings, sharedRecordings, activeRecordings, openRecording]);
 }
