@@ -143,12 +143,6 @@ export class BusHeadingTracker {
   }
 }
 
-// "125 → Playa del Cerro · CUTCSA 598": what a bus is and where it is going, for tooltips and lists.
-export function describeBus(bus: BusPosition): string {
-  const route: string = bus.line ? `${bus.line}${bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}` : "";
-  return [route, `${bus.company} ${bus.fleetNumber}`].filter(Boolean).join(" · ");
-}
-
 // "PLAYA DEL CERRO" -> "Playa Del Cerro" -> small words lowered: "Playa del Cerro".
 export function toTitleCase(text: string): string {
   return text
@@ -185,9 +179,10 @@ const GLIDE_STEP_MILLISECONDS: number = 100;
 export interface BusLayerOptions {
   markerClassName?: string;
   onBusClick?: (bus: BusPosition) => void;
-  describe?: (bus: BusPosition) => string;
   // Buses painted in the highlight colour.
   isHighlighted?: (bus: BusPosition) => boolean;
+  // The bus the operator chose: ringed, larger and above the others.
+  isChosen?: (bus: BusPosition) => boolean;
 }
 
 export class BusLayer {
@@ -238,12 +233,10 @@ export class BusLayer {
         const onBusClick = this.options.onBusClick;
         if (onBusClick) marker.on("click", () => onBusClick(newEntry.bus));
         else marker.bindPopup(this.createPopupHtml(bus), { maxWidth: 300 });
-        marker.bindTooltip(this.describe(bus), { sticky: true });
         this.entries.set(bus.identifier, newEntry);
       } else {
         entry.bus = bus;
         entry.marker.getPopup()?.setContent(this.createPopupHtml(bus));
-        entry.marker.setTooltipContent(this.describe(bus));
         this.startGlide(entry, bus.coordinates);
         this.applyHeading(entry);
       }
@@ -257,10 +250,6 @@ export class BusLayer {
     this.applyVisibility();
   }
 
-  private describe(bus: BusPosition): string {
-    return (this.options.describe ?? describeBus)(bus);
-  }
-
   // Only the buses in view (and a little around) have a marker on the page: hundreds of them outside it would make
   // moving the map slow. A bus with its popup open keeps its marker, because removing it closes the popup.
   private applyVisibility(): void {
@@ -270,7 +259,12 @@ export class BusLayer {
       const isVisible: boolean = this.showAllBuses && (drawnArea.contains(entry.bus.coordinates) || entry.marker.isPopupOpen());
       if (isVisible && !this.group.hasLayer(entry.marker)) this.group.addLayer(entry.marker);
       if (!isVisible && this.group.hasLayer(entry.marker)) this.group.removeLayer(entry.marker);
-      if (isVisible && this.options.isHighlighted) entry.marker.getElement()?.querySelector(".bus-marker")?.classList.toggle("is-highlighted", this.options.isHighlighted(entry.bus));
+      if (!isVisible) return;
+      const isChosen: boolean = this.options.isChosen?.(entry.bus) ?? false;
+      const markerClasses: DOMTokenList | undefined = entry.marker.getElement()?.querySelector(".bus-marker")?.classList;
+      markerClasses?.toggle("is-highlighted", this.options.isHighlighted?.(entry.bus) ?? false);
+      markerClasses?.toggle("is-chosen", isChosen);
+      if (this.options.isChosen) entry.marker.setZIndexOffset(isChosen ? 2000 : 200);
     });
   }
 

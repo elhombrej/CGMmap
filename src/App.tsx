@@ -657,7 +657,8 @@ export function App(): ReactElement {
   // How many times each camera was asked to play since the drawer opened. The ones kept from before stay stopped
   // until "Abrir video" or "Abrir todos los videos", unless "Mantener los videos abiertos" is on.
   const [playRequests, setPlayRequests] = useState<Record<string, number>>({});
-  // The bus last clicked on the map or located from the drawer; its route is drawn while its camera is in the drawer.
+  // The bus last clicked on the map or located from the drawer; it is marked, and its route drawn, while its camera is in
+  // the drawer.
   const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(null);
   const hasChosenBusCamera: boolean = isBusCamerasOpen && openBusCameras.some((bus: CameraBus) => bus.identifier === chosenBusIdentifier);
   const openBusCamera = useCallback((bus: CameraBus): void => {
@@ -691,7 +692,8 @@ export function App(): ReactElement {
     showAll: settings.showAllCameraBuses,
     showApproaching: settings.showApproachingCameraBuses,
     incidentPoint,
-    routeBusIdentifier: settings.showCameraBusRoute && hasChosenBusCamera ? chosenBusIdentifier : null,
+    chosenBusIdentifier: hasChosenBusCamera ? chosenBusIdentifier : null,
+    showRoute: settings.showCameraBusRoute,
     cityBusesByKey,
     refreshCityBuses: busSession.refreshNow,
     onOpenBus: openBusCamera,
@@ -1397,6 +1399,7 @@ export function App(): ReactElement {
         isOpen={isBusCamerasOpen}
         busCameras={busCameras}
         openCameras={openBusCameras}
+        chosenIdentifier={chosenBusIdentifier}
         playRequests={playRequests}
         onPlayAll={playAllBusCameras}
         keepsVideosOpen={settings.keepBusVideosOpen}

@@ -34,6 +34,8 @@ interface BusCameraVideoProps {
   busIdentifier: string;
   // "COETC-0022"
   title: string;
+  // Whether it is the bus marked on the map.
+  isChosen: boolean;
   channelCount: number;
   // Every increase asks for the video; it does nothing while the video is already open. 0: not asked for yet.
   playRequest: number;
@@ -213,7 +215,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   }, [sessionKey, busIdentifier, channel, attemptNumber]);
 
   return (
-    <figure className="bus-video">
+    <figure className={`bus-video ${props.isChosen ? "is-chosen" : ""}`}>
       <figcaption className="bus-video-bar">
         {/* The number first ("0022 COETC"): in a narrow drawer the end of the text is cut. */}
         <span className="grow" title={props.title}>{props.title.split("-").reverse().join(" ")}</span>

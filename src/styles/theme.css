@@ -976,6 +976,10 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-marker.has-camera { --bus-color: #7c3aed; }
 /* On its way to the selected incident. */
 .bus-marker.has-camera.is-highlighted { --bus-color: #ea580c; }
+/* The bus whose camera was clicked last: larger, inside a ring; its camera has a bar of the same colour. */
+.bus-marker.has-camera.is-chosen { transform: scale(1.5); }
+.bus-marker.has-camera.is-chosen::before { content: ""; position: absolute; inset: -7px; border: 2.5px solid #facc15; border-radius: 50%; background: rgba(18, 18, 18, .35); box-shadow: 0 0 0 1px #121212; }
+.bus-marker.has-camera.is-chosen .bus-arrow { position: relative; }
 /* A shadow per bus is redrawn on every movement of the map; the white outline is enough here. */
 .bus-marker.has-camera .bus-arrow { filter: none; }
 /* Left of every other right drawer, so the videos keep playing beside them. Its width gives way to theirs. */
@@ -1001,6 +1005,7 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 /* Two cameras per row at most, one when the drawer is narrow; the drawer scrolls. */
 .bus-video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(240px, 50% - 1px), 1fr)); gap: 2px; }
 .bus-video { margin: 0; min-width: 0; background: #121212; color: #fafafa; }
+.bus-video.is-chosen .bus-video-bar { box-shadow: inset 0 3px 0 #facc15; }
 .bus-video-bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; font-size: 12px; font-weight: 500; }
 .bus-video-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bus-video-button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; flex: none; padding: 0; border: 0; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }

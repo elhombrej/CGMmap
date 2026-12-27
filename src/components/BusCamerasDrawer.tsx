@@ -15,6 +15,8 @@ interface BusCamerasDrawerProps {
   busCameras: BusCameras;
   // The buses whose camera is in the drawer, newest first.
   openCameras: CameraBus[];
+  // The bus marked on the map; its camera is marked too.
+  chosenIdentifier: string | null;
   // How many times each one was asked to play; one that was never asked stays stopped.
   playRequests: Record<string, number>;
   onPlayAll: () => void;
@@ -64,6 +66,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
                   sessionKey={sessionKey}
                   busIdentifier={bus.identifier}
                   title={bus.label}
+                  isChosen={bus.identifier === props.chosenIdentifier}
                   channelCount={bus.channelCount}
                   playRequest={props.playRequests[bus.identifier] ?? 0}
                   keepsOpen={props.keepsVideosOpen}
