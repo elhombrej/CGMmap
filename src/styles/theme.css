@@ -34,6 +34,7 @@
   --omnia-open: 0px;
   --via-open: 0px;
   --bus-open: 0px;
+  --detail-open: 0px;
   --right-panel-open: 0px;
   --via-width: var(--drawer-width);
   /* The travel-times table needs room for 14 columns; it still leaves some map visible. */
@@ -448,9 +449,8 @@ button, input, select { font: inherit; color: inherit; }
 :root { --detail-width: 360px; }
 .side-panel.right.detail-panel { width: var(--detail-width); z-index: 999; font-size: 13px; line-height: 1.5; transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear 0s; }
 .side-panel.right.detail-panel.is-hidden { transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear .5s; }
-.app-shell .detail-panel.side-panel.right { right: var(--omnia-extra); }
-.app-shell.has-drawer .detail-panel.side-panel.right { right: calc(var(--drawer-width) + var(--omnia-extra)); }
-.app-shell.has-drawer.drawer-wide .detail-panel.side-panel.right { right: calc(var(--wide-drawer-width) + var(--omnia-extra)); }
+/* The bus cameras (.bus-cameras-panel) go to its left, so their room does not count here. */
+.app-shell .detail-panel.side-panel.right { right: calc(var(--right-panel-open) + var(--omnia-open) + var(--via-open)); }
 .detail-header { display: flex; align-items: center; gap: 12px; padding: 2px 6px 2px 14px; border-bottom: 1px solid var(--adg-border); }
 .detail-header .grow { flex: 1; }
 .app-shell.has-detail .map-canvas { right: calc(var(--detail-width) + var(--omnia-extra)); }
@@ -1012,12 +1012,14 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-marker.has-camera.is-chosen .bus-arrow { position: relative; }
 /* A shadow per bus is redrawn on every movement of the map; the white outline is enough here. */
 .bus-marker.has-camera .bus-arrow { filter: none; }
-/* Left of every other right drawer, so the videos keep playing beside them. Its width gives way to theirs. */
+/* Always the leftmost of the right drawers, the detail included. Its width gives way to that of the others. */
+.app-shell.has-detail { --detail-open: var(--detail-width); }
 .app-shell.has-drawer { --right-panel-open: var(--drawer-width); }
 .app-shell.has-drawer.drawer-wide { --right-panel-open: var(--wide-drawer-width); }
 .app-shell.has-bus-cameras { --bus-open: var(--bus-width); --wide-drawer-width: min(1040px, calc(100vw - 480px)); }
 .app-shell { --bus-width: max(320px, min(var(--bus-drawer-width), calc(100vw - 380px - var(--right-panel-open) - var(--omnia-open) - var(--via-open)))); }
-.side-panel.right.bus-cameras-panel { width: var(--bus-width); right: calc(var(--right-panel-open) + var(--omnia-open) + var(--via-open)); }
+.side-panel.right.bus-cameras-panel { width: var(--bus-width); right: calc(var(--right-panel-open) + var(--omnia-open) + var(--via-open) + var(--detail-open)); z-index: 998; transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear 0s; }
+.side-panel.right.bus-cameras-panel.is-hidden { transition: transform .5s var(--adg-ease), right .5s var(--adg-ease), visibility 0s linear .5s; }
 .drawer-resize-handle { position: absolute; z-index: 2; left: -4px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; touch-action: none; }
 .drawer-resize-handle::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; background: transparent; transition: background .2s; }
 .drawer-resize-handle:hover::after, .drawer-resize-handle:focus-visible::after, .is-resizing .drawer-resize-handle::after { background: var(--adg-teal); }
