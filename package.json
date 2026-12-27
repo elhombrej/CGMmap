@@ -1,7 +1,7 @@
 {
   "name": "cgm-map",
   "private": true,
-  "version": "2.55.1",
+  "version": "2.56.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
@@ -15,8 +15,10 @@
     "package:extension-store": "mkdir -p dist && rm -f dist/cgm-conector-store.zip && cd extension && zip -qr -X ../dist/cgm-conector-store.zip . -x '.*'"
   },
   "dependencies": {
+    "js-md5": "^0.11.0",
     "jszip": "^3.10.1",
     "leaflet": "^1.9.4",
+    "mpegts.js": "^1.8.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tsx": "^4.19.2"

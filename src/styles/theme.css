@@ -969,3 +969,22 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .relocation-pin { color: #7c3aed; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); cursor: grab; }
 .relocation-pin svg { fill: #fff; }
 .popup-table .row-select { width: 100%; padding-top: 3px; padding-bottom: 3px; font-size: 13px; }
+
+/* ---------- Bus cameras: drawer (src/components/BusCamerasDrawer.tsx) and purple buses on the map ---------- */
+.bus-marker.has-camera { --bus-color: #7c3aed; }
+.bus-camera-sign-in { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
+.bus-camera-sign-in p { margin: 0; }
+.bus-camera-filters { padding: 12px 20px; border-bottom: 1px solid var(--adg-border); }
+.bus-camera-footer { padding: 16px 20px; }
+.bus-camera-footer .text-link { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; cursor: pointer; }
+.bus-video-grid { display: grid; gap: 1px; flex: none; background: #2e2e2e; }
+.bus-video-grid.is-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.bus-video { margin: 0; min-width: 0; background: #121212; color: #fafafa; }
+.bus-video-bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; font-size: 12px; font-weight: 500; }
+.bus-video-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bus-video-button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; flex: none; padding: 0; border: 0; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
+.bus-video-button:hover, .bus-video-button.is-on { color: var(--adg-teal); }
+.bus-video-screen { position: relative; aspect-ratio: 16 / 9; background: #000; }
+.bus-video-screen video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.bus-video-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; font-size: 12px; text-align: center; background: rgba(0, 0, 0, .7); }
+.bus-video-message .button { padding: 6px 10px; letter-spacing: .1em; }

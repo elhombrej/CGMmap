@@ -167,12 +167,19 @@ interface BusEntry {
   animationToken: number;
 }
 
+// How a layer differs from the city's buses: src/busCameras/useBusCameras.ts gives its own colour and opens the camera
+// on click instead of the popup.
+export interface BusLayerOptions {
+  markerClassName?: string;
+  onBusClick?: (bus: BusPosition) => void;
+}
+
 export class BusLayer {
   private readonly group: L.LayerGroup;
   private readonly entries: Map<string, BusEntry> = new Map();
   private showAllBuses: boolean = false;
 
-  constructor(map: L.Map) {
+  constructor(map: L.Map, private readonly options: BusLayerOptions = {}) {
     this.group = L.layerGroup().addTo(map);
   }
 
@@ -203,9 +210,12 @@ export class BusLayer {
         const isHeadingKnown: boolean = bus.heading !== null;
         const angle: number = bus.heading ?? 0;
         const marker: L.Marker = L.marker(bus.coordinates, { icon: this.createIcon(angle, isHeadingKnown), zIndexOffset: 200 });
-        marker.bindPopup(this.createPopupHtml(bus), { maxWidth: 300 });
+        const newEntry: BusEntry = { marker, bus, angle, isHeadingKnown, animationToken: 0 };
+        const onBusClick = this.options.onBusClick;
+        if (onBusClick) marker.on("click", () => onBusClick(newEntry.bus));
+        else marker.bindPopup(this.createPopupHtml(bus), { maxWidth: 300 });
         marker.bindTooltip(describeBus(bus), { sticky: true });
-        this.entries.set(bus.identifier, { marker, bus, angle, isHeadingKnown, animationToken: 0 });
+        this.entries.set(bus.identifier, newEntry);
       } else {
         entry.bus = bus;
         entry.marker.getPopup()?.setContent(this.createPopupHtml(bus));
@@ -238,7 +248,7 @@ export class BusLayer {
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
       html:
-        `<div class="bus-marker">` +
+        `<div class="bus-marker ${this.options.markerClassName ?? ""}">` +
         `<div class="bus-arrow ${isHeadingKnown ? "" : "is-unknown"}" style="transform:rotate(${angle}deg)">` +
         `<svg viewBox="0 0 24 24"><path class="head" d="M12 2 L21 21 L12 16.5 L3 21 Z"/><circle class="dot" cx="12" cy="12" r="6"/></svg></div>` +
         `</div>`,

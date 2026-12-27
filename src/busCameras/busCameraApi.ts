@@ -1,0 +1,136 @@
+// The web service of the bus camera platform (OTTO, a Streamax server on the CGM network). It signs an operator in,
+// lists the buses that carry a camera, says which are connected and where they are, and gives the address of a
+// camera's live video. src/busCameras/useBusCameras.ts calls everything here except `requestLiveVideoUrl`, which
+// src/components/BusCameraVideo.tsx calls when a video opens.
+//
+// The page talks to the server directly, without the CGM Conector: the server allows other sites (CORS), and Edge
+// and Chrome let an https page read an address that is written as a private IP once the operator accepts their
+// "local network" permission. That only works while the address below is a number, never a host name.
+//
+// There is no official documentation at hand. The requests follow public programs that use the same service, so
+// every answer is read defensively.
+
+import { md5 } from "js-md5";
+
+const SERVER_HOST: string = "10.210.2.112";
+const SERVICE_ADDRESS: string = `http://${SERVER_HOST}:12056/api/v1/basic`;
+// The platform's own web page, offered when something does not work here.
+export const BUS_CAMERA_WEB_URL: string = `http://${SERVER_HOST}:12056/`;
+// The port of the server's internal video relay ("gt" in the platform's server list); the link request asks for it.
+const VIDEO_RELAY_PORT: number = 17891;
+const REQUEST_TIMEOUT_MILLISECONDS: number = 20000;
+// The code inside an answer that means "correct". A sign-in without a valid user answers 207.
+const SUCCESS_CODE: number = 200;
+
+// The server answered, but with a code other than "correct" (wrong user, expired session, bus not connected).
+export class BusCameraRefusedError extends Error {
+  constructor(public readonly code: number) {
+    super(`El servidor de cámaras rechazó el pedido (código ${code})`);
+  }
+}
+
+// A bus that carries a camera, connected or not.
+export interface CameraBus {
+  // The recorder's serial number ("00BE003432"), which every request uses.
+  identifier: string;
+  // What the platform calls the bus ("COETC-0022").
+  label: string;
+  channelCount: number;
+}
+
+export interface CameraBusPosition {
+  identifier: string;
+  coordinates: [number, number];
+}
+
+interface ServiceAnswer {
+  errorcode?: number;
+  data?: unknown;
+}
+
+type LooseRecord = Record<string, unknown>;
+
+// Sends one request and returns the "data" of the answer. Every function below goes through here.
+async function callService(path: string, parameters: Record<string, string>, body?: LooseRecord): Promise<unknown> {
+  const query: string = new URLSearchParams(parameters).toString();
+  let response: Response;
+  try {
+    response = await fetch(`${SERVICE_ADDRESS}${path}${query ? `?${query}` : ""}`, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MILLISECONDS),
+    });
+  } catch {
+    // The browser gives the same error for "no network" and "permission denied", so the message covers both.
+    throw new Error("No se pudo conectar con el servidor de cámaras. Tenés que estar en la red del CGM y permitir el acceso a la red local en el navegador.");
+  }
+  if (!response.ok) throw new Error(`El servidor de cámaras respondió con error ${response.status}`);
+  const answer = (await response.json()) as ServiceAnswer;
+  if (Number(answer.errorcode) !== SUCCESS_CODE) throw new BusCameraRefusedError(Number(answer.errorcode));
+  return answer.data;
+}
+
+function toRecords(data: unknown): LooseRecord[] {
+  return Array.isArray(data) ? data.filter((item: unknown): item is LooseRecord => typeof item === "object" && item !== null) : [];
+}
+
+// Exchanges the platform's user and password for a session key. The service takes the password as MD5 text.
+export async function signInToBusCameras(userName: string, password: string): Promise<string> {
+  const data = (await callService("/key", { username: userName, password: md5(password) })) as LooseRecord | null;
+  const sessionKey: string = String(data?.key ?? "");
+  if (!sessionKey) throw new Error("El servidor de cámaras no devolvió una sesión");
+  return sessionKey;
+}
+
+// Every bus this user may see, connected or not.
+export async function fetchCameraBuses(sessionKey: string): Promise<CameraBus[]> {
+  return toRecords(await callService("/devices", { key: sessionKey }))
+    .filter((record: LooseRecord) => Boolean(record.terid))
+    .map((record: LooseRecord) => ({
+      identifier: String(record.terid),
+      label: String(record.carlicence || record.carlicense || record.terid),
+      channelCount: Math.max(1, Number(record.channelcount) || 1),
+    }));
+}
+
+// The identifiers of the buses that are connected right now. An empty list in the request means "all of them".
+export async function fetchConnectedIdentifiers(sessionKey: string): Promise<string[]> {
+  return toRecords(await callService("/state/now", {}, { key: sessionKey, terid: [] }))
+    .filter((record: LooseRecord) => Boolean(record.terid))
+    .map((record: LooseRecord) => String(record.terid));
+}
+
+// The last position of each of the given buses. Buses without a GPS fix (0, 0) are left out.
+export async function fetchCameraBusPositions(sessionKey: string, identifiers: string[]): Promise<CameraBusPosition[]> {
+  if (!identifiers.length) return [];
+  return toRecords(await callService("/gps/last", {}, { key: sessionKey, terid: identifiers }))
+    .map((record: LooseRecord) => ({
+      identifier: String(record.terid ?? ""),
+      coordinates: [Number(record.gpslat), Number(record.gpslng)] as [number, number],
+    }))
+    .filter(
+      ({ identifier, coordinates: [latitude, longitude] }: CameraBusPosition) =>
+        identifier !== "" && Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0),
+    );
+}
+
+// The address of one camera's live video (FLV over http), without sound. It carries a token of its own, so it is
+// asked for every time a video opens and never stored.
+export async function requestLiveVideoUrl(sessionKey: string, busIdentifier: string, channel: number): Promise<string> {
+  const data = (await callService("/live/video", {
+    key: sessionKey,
+    terid: busIdentifier,
+    chl: String(channel),
+    audio: "0",
+    // The same stream the platform's own web page asks for.
+    st: "1",
+    port: String(VIDEO_RELAY_PORT),
+  })) as LooseRecord | null;
+  if (!data?.url) throw new Error("El servidor de cámaras no devolvió el video");
+  const videoUrl: URL = new URL(String(data.url), SERVICE_ADDRESS);
+  // The server may name itself by its internal address, which would point to the operator's own PC.
+  if (videoUrl.hostname === "127.0.0.1" || videoUrl.hostname === "localhost") videoUrl.hostname = SERVER_HOST;
+  return videoUrl.toString();
+}

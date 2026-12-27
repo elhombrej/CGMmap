@@ -12,6 +12,13 @@ The search box in the top bar finds streets, street numbers, corners ("Rivera y 
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
+## Bus cameras
+
+The bus button in the top bar opens the live cameras of the buses (`src/components/BusCamerasDrawer.tsx`). They come from
+the OTTO platform (`10.210.2.112`, only inside the CGM network), which has its own users: the drawer asks for one, sends
+the password only to that server and keeps the session until the tab closes. Connected buses are drawn in purple; a click
+opens the camera. The page reads the server directly, so Edge or Chrome asks once for access to the local network.
+
 ## Sign-in
 
 The map opens on a login page (`src/components/LoginGate.tsx`). The user and password are checked by the

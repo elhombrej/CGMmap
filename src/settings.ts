@@ -57,6 +57,8 @@ export interface UserSettings {
   keepDownSensors: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];
+  // "Mostrar en el mapa" of the bus cameras drawer: draw the connected buses that carry a camera.
+  showCameraBuses: boolean;
   watchAccidents: boolean;
   watchStopped: boolean;
   playSound: boolean;
@@ -108,6 +110,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   keepUteRedZones: true,
   keepDownSensors: true,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
+  showCameraBuses: true,
   watchAccidents: true,
   watchStopped: true,
   playSound: false,

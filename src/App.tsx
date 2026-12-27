@@ -20,6 +20,7 @@ import type { ControllerMarkState, LatitudeLongitude, ReviewStatus, TrackedEvent
 import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
+import { toTitleCase, type BusPosition } from "./buses/busLayer";
 import { loadCameras, type CameraFeature } from "./map/parseKml";
 import { readCached, writeCached } from "./browserCache";
 import { canReachTransportServer, fetchTransportRoutes, type TransportHit } from "./transport/transportLines";
@@ -35,6 +36,8 @@ import { TopBar } from "./components/TopBar";
 import { AlertsDrawer } from "./components/AlertsDrawer";
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
+import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
+import { splitBusLabel, useBusCameras } from "./busCameras/useBusCameras";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
@@ -118,7 +121,10 @@ function playBeep(): void {
 }
 
 // The drawers that open on the right. Only one is open at a time, so they never cover each other.
-type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
+type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck" | "busCameras";
+
+// How many bus cameras can be open at once; opening another closes the oldest.
+const MAXIMUM_OPEN_BUS_CAMERAS: number = 4;
 
 const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
 
@@ -132,6 +138,7 @@ export function App(): ReactElement {
   const isTravelTimesOpen: boolean = rightPanel === "travelTimes";
   const isCommunicationOpen: boolean = rightPanel === "communication";
   const isPlanCheckOpen: boolean = rightPanel === "planCheck";
+  const isBusCamerasOpen: boolean = rightPanel === "busCameras";
   // "Vía pública" is its own drawer, independent of the right panel (like Omnia): it opens beside whatever is open.
   const [isViaPublicaOpen, setIsViaPublicaOpen] = useState<boolean>(false);
   // Opens a drawer, or closes it when it is already the open one.
@@ -448,6 +455,26 @@ export function App(): ReactElement {
   const sendReview = sharedState.sendReview;
   const sendView = sharedState.sendView;
   const busSession = useBusSession(map);
+
+  // Bus cameras (src/components/BusCamerasDrawer.tsx): a click on a camera bus of the map or on a row of the drawer
+  // opens its live video in the drawer.
+  const [openBusCameraIdentifiers, setOpenBusCameraIdentifiers] = useState<string[]>([]);
+  const openBusCamera = useCallback((identifier: string): void => {
+    setRightPanel("busCameras");
+    setOpenBusCameraIdentifiers((previous: string[]) => (previous.includes(identifier) ? previous : [...previous, identifier].slice(-MAXIMUM_OPEN_BUS_CAMERAS)));
+  }, []);
+  const busCameras = useBusCameras(map, isBusCamerasOpen, settings.showCameraBuses, openBusCamera);
+  // The city's feed knows the line each bus is running; the camera platform only knows the bus.
+  const cityBusesByLabel: Map<string, BusPosition> = useMemo(
+    () => new Map(busSession.latestBuses.map((bus: BusPosition) => [`${bus.company.toUpperCase()} ${bus.fleetNumber}`, bus])),
+    [busSession.latestBuses],
+  );
+  const describeBusRoute = useCallback((label: string): string => {
+    const { company, fleetNumber } = splitBusLabel(label);
+    const cityBus: BusPosition | undefined = cityBusesByLabel.get(`${company.toUpperCase()} ${fleetNumber}`);
+    if (!cityBus?.line) return "";
+    return `Línea ${cityBus.line}${cityBus.destination ? ` → ${toTitleCase(cityBus.destination)}` : ""}`;
+  }, [cityBusesByLabel]);
   // With the CGM Conector installed the works load even while the layer is off, so stopped vehicles can be
   // checked against them ("Posible evento previsto"); the map only draws them while the layer is on.
   // Vía pública is read only through the CGM Conector: without it the layer is hidden and nothing is fetched.
@@ -1160,6 +1187,8 @@ export function App(): ReactElement {
         omniaAlarmCount={controllerStatus.loadedAt ? alarmedControllers.length : null}
         isOmniaDrawerOpen={isOmniaDrawerOpen}
         onToggleOmnia={() => setIsOmniaDrawerOpen((previous: boolean) => !previous)}
+        isBusCamerasOpen={isBusCamerasOpen}
+        onToggleBusCameras={() => toggleRightPanel("busCameras")}
         userName={settings.firstName || firstNameOf(settings.userName)}
         onEditName={() => setIsNameDialogOpen(true)}
       />
@@ -1293,6 +1322,19 @@ export function App(): ReactElement {
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
       <CommunicationDrawer isOpen={isCommunicationOpen} onClose={() => closeRightPanel("communication")} onNotify={notify} />
       <PlanCheckDrawer isOpen={isPlanCheckOpen} operatorName={operatorFirstName} controllers={controllerStatus.controllers} onClose={() => closeRightPanel("planCheck")} onNotify={notify} />
+
+      <BusCamerasDrawer
+        isOpen={isBusCamerasOpen}
+        busCameras={busCameras}
+        openIdentifiers={openBusCameraIdentifiers}
+        onOpenCamera={openBusCamera}
+        onCloseCamera={(identifier: string) => setOpenBusCameraIdentifiers((previous: string[]) => previous.filter((openIdentifier: string) => openIdentifier !== identifier))}
+        onLocate={(coordinates: [number, number]) => setFocusRequest({ coordinates, requestNumber: Date.now(), shouldKeepZoom: false })}
+        describeRoute={describeBusRoute}
+        showOnMap={settings.showCameraBuses}
+        onChangeShowOnMap={(isOn: boolean) => updateSettings({ showCameraBuses: isOn })}
+        onClose={() => closeRightPanel("busCameras")}
+      />
 
       <ViaPublicaDrawer
         isOpen={hasConnector && isViaPublicaOpen}

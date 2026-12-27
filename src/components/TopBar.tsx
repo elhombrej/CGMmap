@@ -1,6 +1,6 @@
 // The bar across the top of the app, in the style of the SharePoint suite bar: the panel toggle and the
 // app name on the left, the one search box in the middle (src/components/GlobalSearch.tsx), and the
-// Omnia button, the alerts bell and the operator's name on the right. src/App.tsx renders it above the map and owns the
+// Omnia button, the bus cameras button, the alerts bell and the operator's name on the right. src/App.tsx renders it above the map and owns the
 // state it shows; the sidebar and the alerts drawer open and close from here.
 
 import type { ReactElement } from "react";
@@ -29,6 +29,8 @@ interface TopBarProps {
   // The Omnia drawer is its own panel, open or closed independently of the notification drawer.
   isOmniaDrawerOpen: boolean;
   onToggleOmnia: () => void;
+  isBusCamerasOpen: boolean;
+  onToggleBusCameras: () => void;
   userName: string;
   onEditName: () => void;
 }
@@ -70,6 +72,9 @@ export function TopBar(props: TopBarProps): ReactElement {
             {props.omniaAlarmCount > 0 && <span className="badge-count">{props.omniaAlarmCount}</span>}
           </button>
         )}
+        <button className={`top-bar-button ${props.isBusCamerasOpen ? "is-active" : ""}`} onClick={props.onToggleBusCameras} aria-pressed={props.isBusCamerasOpen} title="Cámaras de buses" aria-label="Cámaras de buses">
+          <Icon name="bus" size={18} />
+        </button>
         <button
           className={`top-bar-button ${props.isAlertsDrawerOpen ? "is-active" : ""}`}
           onClick={props.onToggleAlerts}
