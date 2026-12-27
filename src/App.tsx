@@ -33,13 +33,14 @@ import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
 import { friendlyLoadError } from "./api";
 import { TopBar } from "./components/TopBar";
-import { AlertsDrawer } from "./components/AlertsDrawer";
+import { AlertsDrawer, BUS_NOTICE_COLOR } from "./components/AlertsDrawer";
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
 import { ApproachingBusList } from "./components/ApproachingBusList";
 import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
 import type { CameraBus } from "./busCameras/busCameraApi";
 import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
+import { useBusNotices, type BusNotice } from "./busCameras/useBusNotices";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
@@ -83,6 +84,8 @@ interface Toast {
   isPersistent?: boolean;
   // Groups the persistent toasts of one thing ("controller:14003"), so it can be removed when that thing recovers.
   topicKey?: string;
+  // The camera bus it is about: a click opens its camera too.
+  busNotice?: BusNotice;
   // Feedback of the operator's own action (notify): shown even during the startup calm.
   isFeedback?: boolean;
   // Set when the toast is closing: it slides out to the right (CSS "is-tucked") and is removed once that ends.
@@ -693,6 +696,12 @@ export function App(): ReactElement {
   );
   // Outside the CGM network the switch is hidden and nothing about these buses runs.
   const hasBusCameraAccess: boolean = useBusCameraAccess(canUseTransportLines);
+  // The incidents of the kinds this operator follows that nobody marked "Visto" or "No ubicable".
+  const pendingIncidents: TrackedEvent[] = useMemo(
+    () => trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !trackedEvent.review && (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped)),
+    [trackedEvents, settings.watchAccidents, settings.watchStopped],
+  );
+  const watchesForBusNotices: boolean = settings.notifyApproachingCameraBuses && pendingIncidents.length > 0;
   const busCameras = useBusCameras(map, {
     isOn: hasBusCameraAccess && settings.showCameraBuses,
     showAll: settings.showAllCameraBuses,
@@ -700,10 +709,37 @@ export function App(): ReactElement {
     incidentPoint,
     chosenBusIdentifier,
     hasChosenBusCamera,
+    watchesForNotices: watchesForBusNotices,
     showRoute: settings.showCameraBusRoute && hasChosenBusCamera,
     cityBusesByKey,
     refreshCityBuses: busSession.refreshNow,
     onOpenBus: openBusCamera,
+  });
+  // A camera bus on its way to one of those incidents: a toast, the sound and a browser notice, like a new event. Also
+  // for an incident that somebody only opened: until it is marked, nobody has seen it.
+  const announceBusNotices = useCallback((newNotices: BusNotice[]): void => {
+    const currentSettings = settingsReference.current;
+    const describe = (notice: BusNotice): string => `Bus a ${notice.distance} · ${describeEvent(notice.incident)}`;
+    if (newNotices.length <= 3) {
+      newNotices.forEach((notice: BusNotice) => showToast({ text: describe(notice), detail: `${notice.busLabel} · ${notice.route} · tocá para ver la cámara`, iconName: "bus", color: BUS_NOTICE_COLOR, eventIdentifier: notice.incident.identifier, busNotice: notice }, 15000));
+    } else {
+      showToast({ text: `${newNotices.length} incidentes sin ver tienen un bus en camino`, iconName: "bus", color: BUS_NOTICE_COLOR, eventIdentifier: null }, 15000);
+    }
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
+      try {
+        new Notification(newNotices.length === 1 ? describe(newNotices[0]) : `${newNotices.length} incidentes sin ver tienen un bus en camino`, { body: "Mapa CGM · Buses OTTO" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+  const busNotices: BusNotice[] = useBusNotices({
+    isOn: hasBusCameraAccess && settings.showCameraBuses && Boolean(busCameras.sessionKey) && watchesForBusNotices,
+    busPositions: busCameras.busPositions,
+    cityBuses: busSession.latestBuses,
+    pendingIncidents,
+    onAnnounce: announceBusNotices,
   });
   // The switch of the sidebar opens the drawer (once signed in: the form is under the switch) and closes it.
   const openBusCamerasDrawer = useCallback((): void => setIsBusCamerasOpen(true), []);
@@ -1056,6 +1092,13 @@ export function App(): ReactElement {
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [eventsByIdentifier, alertsByIdentifier, closeRightPanel]);
 
+  // A notice opens both the incident and the camera of its bus.
+  const openBusNotice = useCallback((notice: BusNotice): void => {
+    openEvent(notice.incident.identifier);
+    const bus: CameraBus | undefined = busCameras.buses.find((candidate: CameraBus) => candidate.identifier === notice.busIdentifier);
+    if (bus) openBusCamera({ identifier: bus.identifier, label: bus.label, channelCount: bus.channelCount });
+  }, [openEvent, busCameras.buses, openBusCamera]);
+
   // What the top-bar search finds under "Servicios" (src/components/GlobalSearch.tsx): every Omnia controller (any
   // status), Omnia camera, Acyclica sensor, traffic-light corner of the sheet, vía pública work and the Waze reports
   // that are not accidents or stopped vehicles (those are already under "Eventos"). Picking one opens its popup.
@@ -1399,6 +1442,8 @@ export function App(): ReactElement {
         onOpenSensor={openSensor}
         // Under the same condition as their notices (handleControllerChanges).
         downControllers={settings.watchControllers || settings.keepDownControllers ? alarmedControllers : NO_CONTROLLERS}
+        busNotices={busNotices}
+        onOpenBusNotice={openBusNotice}
         controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
@@ -1482,7 +1527,8 @@ export function App(): ReactElement {
           const removeToast = (): void => leaveToasts((item: Toast) => item.toastIdentifier === toast.toastIdentifier);
           const openToast = (): void => {
             if (!toast.isPersistent) removeToast();
-            if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
+            if (toast.busNotice) openBusNotice(toast.busNotice);
+            else if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
             else if (toast.coordinates) setFocusRequest({ coordinates: toast.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
           };
           const content: ReactNode = (

@@ -28,7 +28,7 @@ the server directly, so Edge or Chrome asks once for access to the local network
 The switch only appears on computers that reach that server. The drawer is hidden while it has no camera. It opens beside the others, and closes the left panel
 when the map would run out of room.
 
-Two independent options say which buses are drawn; with neither in use, no bus is requested:
+Two independent options say which buses are drawn; with neither in use, and no notices to look for, no bus is requested:
 
 - "Mostrar todos en el mapa": every connected bus, in purple.
 - "Mostrar los que van al punto elegido": the buses on their way to the selected Waze report, event, controller or traffic light, in orange, up to
@@ -36,7 +36,11 @@ Two independent options say which buses are drawn; with neither in use, no bus i
   detail drawer, which goes to the bus on the map; with none on its way, it says so there. Its camera says "Cerca del punto" in the last 300 m. It joins the line of each bus in the city's feed with the paths of
   the Intendencia's transport layer, which only answers inside its network.
 
-By default only the second one is on. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
+"Avisar si un bus va a un incidente sin ver" (on by default) puts a notice in "Recientes" when a camera bus is between 500 and
+1500 m, along its route, from an accident or stopped vehicle that nobody marked (`src/busCameras/useBusNotices.ts`). A click
+opens the incident and the camera of the bus. For it the positions are asked for every 20 seconds with nothing drawn.
+
+Of the two, only the second one is on by default. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
 
 Each bus reports about once a minute, and the report arrives up to a minute late. So the buses whose route is known (the
 chosen one and those on their way to the point) are drawn where they should be now: moved along the route at the average
