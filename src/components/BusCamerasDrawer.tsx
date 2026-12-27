@@ -4,6 +4,7 @@
 // src/busCameras/useBusCameras.ts and src/App.tsx owns which cameras are open, because the map opens them.
 
 import { memo, type ReactElement } from "react";
+import type L from "leaflet";
 import type { CameraBus } from "../busCameras/busCameraApi";
 import type { ApproachingBus, BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
 import { Icon } from "../icons";
@@ -29,6 +30,8 @@ interface BusCamerasDrawerProps {
   width: number;
   onChangeWidth: (width: number) => void;
   onClose: () => void;
+  // Where a recording shows its bus.
+  map: L.Map | null;
 }
 
 // Memoized: the map page renders often and the videos should not, so App.tsx passes stable callbacks.
@@ -80,6 +83,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
                   sessionKey={sessionKey}
                   busIdentifier={bus.identifier}
                   title={bus.label}
+                  map={props.map}
                   isNearPoint={approach?.isNear ?? false}
                   isArriving={approach?.isArriving ?? false}
                   isChosen={bus.identifier === props.chosenIdentifier}

@@ -1,10 +1,12 @@
-// Records an open bus camera on this computer. src/busCameras/busVideoPlayer.ts gives it every byte it downloads, and
-// it saves the video in short pieces (src/busCameras/recordingStore.ts), without compressing it again. The recording
-// goes on through cuts, renewed connections and reloads of the page, until the operator closes the camera.
+// Records a bus camera. It is given every byte that is downloaded and hands the video over in short pieces, without
+// compressing it again. The recording goes on through cuts and renewed connections.
+//   - An open camera: src/busCameras/busVideoPlayer.ts gives the bytes, and the pieces go to
+//     src/busCameras/recordingStore.ts, also after a reload of the page, until the operator closes the camera.
+//   - A bus that passes by an incident: src/busCameras/passRecording.ts does both.
 
 import { recordDiagnostic } from "../diagnosticLog";
 import { FlvVideoReader, type VideoFrame } from "./flvVideoFrames";
-import { cameraKeyOf, savePiece, type RecordingPiece } from "./recordingStore";
+import type { RecordingPiece } from "./recordingStore";
 
 export const PIECE_MILLISECONDS: number = 5000;
 // A stream whose clock jumps further than this from the computer's is matched with it again.
@@ -29,11 +31,11 @@ export class CameraRecorder {
   private lastFrameTime: number = 0;
   // From the clock of the stream to the computer's; null when they must be matched again.
   private clockDifference: number | null = null;
-  private size: { width: number; height: number } = { width: 0, height: 0 };
   private hasFailed: boolean = false;
 
-  constructor(busIdentifier: string, channel: number) {
-    this.camera = cameraKeyOf(busIdentifier, channel);
+  // `camera` names the recording (cameraKeyOf in src/busCameras/recordingStore.ts), and `savePiece` keeps each piece.
+  constructor(camera: string, private readonly savePiece: (piece: RecordingPiece) => Promise<void>) {
+    this.camera = camera;
   }
 
   openConnection(): RecordedConnection {
@@ -63,11 +65,6 @@ export class CameraRecorder {
     return connection;
   }
 
-  // The size of the picture, which only the player knows.
-  setSize(width: number, height: number): void {
-    if (width && height) this.size = { width, height };
-  }
-
   // Saves what is still in memory.
   flush(): void {
     if (!this.frames.length) return;
@@ -82,10 +79,10 @@ export class CameraRecorder {
       position += frame.data.length;
     }
     const piece: RecordingPiece = {
-      camera: this.camera, startedAt: frameTimes[0], codec: frames[0].codec, description: frames[0].description.slice(), ...this.size, data,
+      camera: this.camera, startedAt: frameTimes[0], codec: frames[0].codec, description: frames[0].description.slice(), data,
       frames: frames.map((frame: VideoFrame, index: number) => ({ isKey: frame.isKey, decodedAt: frameTimes[index], shownDelay: frame.shownDelay, length: frame.data.length })),
     };
-    savePiece(piece).then(
+    this.savePiece(piece).then(
       () => { this.hasFailed = false; },
       (error: unknown) => {
         // Said once: with the disk full every piece fails.

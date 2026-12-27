@@ -72,6 +72,13 @@ function areStreetsSimilar(first: string, second: string): boolean {
   return firstName === secondName || firstName.includes(secondName) || secondName.includes(firstName);
 }
 
+// Whether two reports of the same kind are taken for the same incident. Also used to give an incident that comes back
+// its recordings (src/busCameras/incidentRecordingStore.ts).
+export function isSamePlace(first: RememberedReport, second: RememberedReport): boolean {
+  const meters: number = distanceMeters(first.coordinates, second.coordinates);
+  return meters <= CLOSE_RADIUS_METERS || (meters <= SAME_STREET_RADIUS_METERS && areStreetsSimilar(first.street, second.street));
+}
+
 function groupOf(identifier: string): RememberedGroup | undefined {
   return rememberedGroups.find((group: RememberedGroup) => group.members.has(identifier));
 }
@@ -84,10 +91,7 @@ function matchingGroup(trackedEvent: TrackedEvent, startedAt: number): Remembere
     if (startedAt - group.lastSeenAt > GROUP_GRACE_MILLISECONDS || group.kind !== trackedEvent.kind) return false;
     const members: RememberedReport[] = [...group.members.values()];
     if (distanceMeters(members[0].coordinates, trackedEvent.coordinates) > MAXIMUM_SPREAD_METERS) return false;
-    return members.some((member: RememberedReport) => {
-      const meters: number = distanceMeters(member.coordinates, trackedEvent.coordinates);
-      return meters <= CLOSE_RADIUS_METERS || (meters <= SAME_STREET_RADIUS_METERS && areStreetsSimilar(member.street, trackedEvent.street));
-    });
+    return members.some((member: RememberedReport) => isSamePlace(member, trackedEvent));
   });
 }
 

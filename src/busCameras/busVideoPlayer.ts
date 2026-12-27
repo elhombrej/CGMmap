@@ -142,8 +142,6 @@ export class BusVideoPlayer {
       this.next = null;
       this.record("conexión renovada");
     }
-    const videoElement: HTMLVideoElement = this.options.videoElements[connection.slot];
-    this.options.recorder.setSize(videoElement.videoWidth, videoElement.videoHeight);
     connection.recording.use();
     this.change({ state: "playing", shownSlot: connection.slot, keptPictureAt: null });
   }

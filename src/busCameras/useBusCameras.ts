@@ -10,10 +10,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import type { LatitudeLongitude } from "../../shared/types";
 import { BusHeadingTracker, BusLayer, toTitleCase, type BusPosition } from "../buses/busLayer";
+import { startBackgroundTimer } from "../backgroundTimer";
 import { recordDiagnostic, recordRepeatedDiagnostic } from "../diagnosticLog";
 import { fetchTransportRoutePaths, type TransportRoutePath } from "../transport/transportLines";
 import { findApproachingBuses, findPathOfBus, hasCurrentLine, type BusApproach } from "./approachingBuses";
 import { PositionEstimator, type EstimatedPosition } from "./positionEstimate";
+import { rememberPath, rememberReport, restoreReports, storeReports } from "./videoTrack";
 import {
   BusCameraRefusedError, canReachBusCameraServer, fetchCameraBuses, fetchCameraBusPositions, fetchConnectedIdentifiers, signInToBusCameras,
   type CameraBus, type CameraBusPosition,
@@ -21,10 +23,13 @@ import {
 
 // Each bus reports about once a minute, every one at its own second, so asking often shows each report soon.
 const REFRESH_MILLISECONDS: number = 5000;
-// With no bus on the map, only to notice the ones that go to an incident (src/busCameras/useBusNotices.ts).
+// With no bus on the map, only to notice and record the ones that go to an incident (src/busCameras/useBusNotices.ts,
+// src/busCameras/useIncidentRecordings.ts).
 const NOTICES_REFRESH_MILLISECONDS: number = 20000;
 // The city's feed comes through Apps Script, whose shared copy lasts 8 seconds.
 const CITY_REFRESH_MILLISECONDS: number = 10000;
+// With the page out of view, only to know the line of the buses that may be recorded.
+const HIDDEN_CITY_REFRESH_MILLISECONDS: number = 60000;
 // A bus this close to the incident, along its route, is "Cerca del punto": about 45 seconds at city speed, more than
 // the usual age of a position.
 const NEAR_POINT_METERS: number = 300;
@@ -222,6 +227,8 @@ export interface BusCamerasOptions {
   openCameraIdentifiers: string[];
   // Whether to keep the positions up to date, less often, with nothing to draw.
   watchesForNotices: boolean;
+  // Whether that must also work with the page out of view, to record the incidents.
+  worksOutOfView: boolean;
   // Whether to draw the routes of the buses with an open camera.
   showRoute: boolean;
   // The buses of the city's feed (src/buses/useBusSession.ts) under their cityBusKey, and how to ask for new ones.
@@ -312,7 +319,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   const signOut = useCallback((): void => changeSession(null), [changeSession]);
 
   // Reads the list once per session and the connected buses and their positions every REFRESH_MILLISECONDS, also while
-  // the tab is hidden, so the buses are up to date when the operator comes back (the browser slows the timer down then).
+  // the tab is hidden (less often), so the buses are up to date when the operator comes back.
   // Each round waits for the one before, so a slow server never gets piled-up requests.
   const approachPoint: LatitudeLongitude | null = isOn && options.showApproaching ? incidentPoint : null;
   const { openCameraIdentifiers } = options;
@@ -322,7 +329,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   useEffect(() => {
     if (!sessionKey || !isKeptUpToDate) return;
     let isCancelled: boolean = false;
-    let timer: number = 0;
+    let cancelTimer: () => void = () => undefined;
     let knownBuses: CameraBus[] | null = null;
 
     let isRefreshing: boolean = false;
@@ -359,20 +366,20 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
         setErrorMessage(error instanceof Error ? error.message : String(error));
       }
       isRefreshing = false;
-      if (!isCancelled) timer = window.setTimeout(() => void refresh(), isWatching ? REFRESH_MILLISECONDS : NOTICES_REFRESH_MILLISECONDS);
+      if (!isCancelled) cancelTimer = startBackgroundTimer(() => void refresh(), isWatching && !document.hidden ? REFRESH_MILLISECONDS : NOTICES_REFRESH_MILLISECONDS);
     };
 
-    // Back in the tab: now, instead of when the slowed down timer says.
+    // Back in the tab: now, without waiting for the timer.
     const refreshOnReturn = (): void => {
       if (document.hidden || isRefreshing) return;
-      window.clearTimeout(timer);
+      cancelTimer();
       void refresh();
     };
     void refresh();
     document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
       isCancelled = true;
-      window.clearTimeout(timer);
+      cancelTimer();
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
   }, [sessionKey, isWatching, isKeptUpToDate, changeSession]);
@@ -396,6 +403,35 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     };
   }, [isWatching, refreshCityBuses]);
 
+  // Out of view the page stops asking for the city's feed (src/buses/useBusSession.ts). The recording of incidents needs
+  // it, because it says which line each bus runs, and asks for it once a minute.
+  const { worksOutOfView } = options;
+  useEffect(() => {
+    if (!worksOutOfView) return;
+    let cancelTimer: () => void = () => undefined;
+    const refresh = (): void => {
+      if (document.hidden) refreshCityBuses();
+      cancelTimer = startBackgroundTimer(refresh, HIDDEN_CITY_REFRESH_MILLISECONDS);
+    };
+    refresh();
+    return () => cancelTimer();
+  }, [worksOutOfView, refreshCityBuses]);
+
+  // Every report is remembered, to know where a bus was when its video was recorded (src/busCameras/videoTrack.ts).
+  useEffect(() => {
+    buses.forEach(({ identifier, coordinates, measuredAt, speed, heading }: CameraBusStatus) => {
+      if (coordinates && measuredAt) rememberReport(identifier, { at: measuredAt, coordinates, heading: speed ? heading : null });
+    });
+  }, [buses]);
+  const openCamerasReference = useRef<string[]>(openCameraIdentifiers);
+  openCamerasReference.current = openCameraIdentifiers;
+  useEffect(() => {
+    restoreReports();
+    const keepReports = (): void => storeReports(openCamerasReference.current);
+    window.addEventListener("pagehide", keepReports);
+    return () => window.removeEventListener("pagehide", keepReports);
+  }, []);
+
   // The routes that pass by the incident, asked for once per incident.
   const [pointRoutes, setPointRoutes] = useState<{ point: LatitudeLongitude; routes: TransportRoutePath[]; hasFailed: boolean } | null>(null);
   const routesPoint: LatitudeLongitude | null = isWatching ? approachPoint : null;
@@ -417,6 +453,11 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
 
   // The routes of the buses with an open camera, by bus, asked for below.
   const [busRoutes, setBusRoutes] = useState<Map<string, BusRoute>>(new Map());
+  useEffect(() => {
+    busRoutes.forEach(({ path }: BusRoute, identifier: string) => {
+      if (path) rememberPath(identifier, path);
+    });
+  }, [busRoutes]);
   const [positionEstimator] = useState<PositionEstimator>(() => new PositionEstimator());
 
   // The connected buses in the shape the map draws, with their direction. The ones with an open camera stay,

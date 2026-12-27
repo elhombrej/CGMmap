@@ -5,18 +5,23 @@
 // A video plays until the operator closes it, and one that is cut opens again by itself, also with the page out of
 // view, because it is being recorded.
 //
-// Whatever plays is recorded on this computer (src/busCameras/cameraRecorder.ts), the last hour of it. "Descargar grabación" saves it
-// as a file, and src/App.tsx deletes it when the operator closes the camera.
+// Whatever plays is recorded on this computer (src/busCameras/cameraRecorder.ts), the last hour of it. "Ver grabación"
+// plays it over the live picture, which goes on underneath and keeps being recorded, "Descargar grabación" saves it as a
+// file, and src/App.tsx deletes it when the operator closes the camera.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import type L from "leaflet";
 import { BusVideoPlayer, INITIAL_VIDEO_VIEW, type VideoView } from "../busCameras/busVideoPlayer";
 import { CameraRecorder, PIECE_MILLISECONDS } from "../busCameras/cameraRecorder";
 import type { RecordingFile } from "../busCameras/recordingFile";
-import { cameraKeyOf, countPieces } from "../busCameras/recordingStore";
+import { cameraKeyOf, countPieces, readPieces, savePiece } from "../busCameras/recordingStore";
 import { usePictureZoom } from "../busCameras/usePictureZoom";
 import { buildFileName, copyVideoFrame, saveFile } from "../busCameras/videoSnapshot";
+import { buildVideoTrack, pathOf, reportsOf, type TrackPoint } from "../busCameras/videoTrack";
 import { recordDiagnostic } from "../diagnosticLog";
+import { formatClockTime } from "../format";
 import { Icon } from "../icons";
+import { RecordingPlayer } from "./RecordingPlayer";
 
 // How long to wait before opening a cut video again: longer after every failure in a row, so a bus without signal is
 // not asked all the time.
@@ -27,6 +32,9 @@ const NEAR_POINT_LASTS_MILLISECONDS: number = 60000;
 // How often a bus on its way to the point has the age of its connection checked.
 const RENEWAL_CHECK_MILLISECONDS: number = 5000;
 const RECORDED_TIME_REFRESH_MILLISECONDS: number = 10000;
+const PIECES_PER_READING: number = 24;
+// "Ver grabación" starts this long before the present; the bar goes back to the beginning.
+const PLAYBACK_START_SECONDS: number = 60;
 
 // "40 s", "12 min"
 function formatRecordedTime(milliseconds: number): string {
@@ -50,6 +58,14 @@ interface BusCameraVideoProps {
   // Null when the bus has no position: the locate button is hidden.
   onLocate: (() => void) | null;
   onClose: () => void;
+  // Where a recording shows its bus.
+  map: L.Map | null;
+}
+
+// The recording being watched, as it was when it was asked for.
+interface Playback {
+  file: RecordingFile;
+  track: TrackPoint[];
 }
 
 export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
@@ -78,7 +94,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   useEffect(() => {
     const [firstVideo, secondVideo, pictureCanvas] = [firstVideoReference.current, secondVideoReference.current, pictureCanvasReference.current];
     if (!firstVideo || !secondVideo || !pictureCanvas) return;
-    const recorder: CameraRecorder = new CameraRecorder(busIdentifier, channel);
+    const recorder: CameraRecorder = new CameraRecorder(cameraKeyOf(busIdentifier, channel), savePiece);
     recorderReference.current = recorder;
     const player: BusVideoPlayer = new BusVideoPlayer({
       sessionKey, busIdentifier, channel, pictureCanvas, recorder,
@@ -153,15 +169,43 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     };
   }, [busIdentifier, channel]);
 
+  // What is recorded until now, as video files. The recording goes on.
+  const buildFiles = async (): Promise<RecordingFile[]> => {
+    recorderReference.current?.flush();
+    const { buildRecordingFiles } = await import("../busCameras/recordingFile");
+    return buildRecordingFiles((after: number) => readPieces(cameraKeyOf(busIdentifier, channel), after, PIECES_PER_READING));
+  };
+
+  const playbackVideoReference = useRef<HTMLVideoElement | null>(null);
+  const [playback, setPlayback] = useState<Playback | null>(null);
+  const [isPreparingPlayback, setIsPreparingPlayback] = useState<boolean>(false);
+  // Another camera of the bus has another recording.
+  useEffect(() => setPlayback(null), [busIdentifier, channel]);
+  const watchRecording = async (): Promise<void> => {
+    if (playback) {
+      setPlayback(null);
+      return;
+    }
+    setIsPreparingPlayback(true);
+    setPictureNotice("");
+    try {
+      const file: RecordingFile | undefined = (await buildFiles()).pop();
+      if (file) setPlayback({ file, track: buildVideoTrack(reportsOf(busIdentifier), pathOf(busIdentifier), file.clockMarks) });
+      else setPictureNotice("Todavía no hay grabación");
+    } catch (error) {
+      recordDiagnostic(`ver la grabación de ${busIdentifier}: ${String(error)}`);
+      setPictureNotice("No se pudo abrir la grabación");
+    } finally {
+      setIsPreparingPlayback(false);
+    }
+  };
+
   const [isSavingVideo, setIsSavingVideo] = useState<boolean>(false);
   const saveVideo = async (): Promise<void> => {
     setIsSavingVideo(true);
     setPictureNotice("");
     try {
-      recorderReference.current?.flush();
-      const shownVideo: HTMLVideoElement | null = view.shownSlot === 0 ? firstVideoReference.current : secondVideoReference.current;
-      const { buildRecordingFiles } = await import("../busCameras/recordingFile");
-      const files: RecordingFile[] = await buildRecordingFiles(cameraKeyOf(busIdentifier, channel), { width: shownVideo?.videoWidth || 640, height: shownVideo?.videoHeight || 360 });
+      const files: RecordingFile[] = await buildFiles();
       files.forEach((file: RecordingFile) => saveFile(file.video, buildFileName(props.title, channel, file.startedAt, "mp4")));
       setPictureNotice(files.length ? "Grabación guardada en Descargas" : "Todavía no hay grabación");
     } catch (error) {
@@ -191,7 +235,8 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   // Copies the picture on screen (src/busCameras/videoSnapshot.ts).
   const copyPicture = async (): Promise<void> => {
     const shownVideo: HTMLVideoElement | null = view.shownSlot === 0 ? firstVideoReference.current : secondVideoReference.current;
-    const source: HTMLVideoElement | HTMLCanvasElement | null = view.keptPictureAt === null ? shownVideo : pictureCanvasReference.current;
+    const livePicture: HTMLVideoElement | HTMLCanvasElement | null = view.keptPictureAt === null ? shownVideo : pictureCanvasReference.current;
+    const source: HTMLVideoElement | HTMLCanvasElement | null = playback ? playbackVideoReference.current : livePicture;
     if (!source) return;
     setPictureNotice("");
     try {
@@ -227,6 +272,10 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
             <Icon name="copy" size={18} />
             <span>Copiar</span>
           </button>
+          <button className="bus-video-button" onClick={() => void watchRecording()} disabled={isPreparingPlayback || (!playback && recordedMilliseconds === 0)} title={playback ? "Volver al vivo" : "Ver lo grabado, sin dejar de grabar"} aria-label={playback ? `Volver al vivo de ${props.title}` : `Ver la grabación de ${props.title}`} aria-pressed={playback !== null}>
+            <Icon name={playback ? "radio" : "history"} size={18} />
+            <span>{isPreparingPlayback ? "Abriendo…" : playback ? "Volver al vivo" : "Ver grabación"}</span>
+          </button>
           <button className="bus-video-button is-download" onClick={() => void saveVideo()} disabled={isSavingVideo || recordedMilliseconds === 0} title="Descargar la grabación (la última hora). Se borra al cerrar la cámara." aria-label={`Descargar la grabación de ${props.title}`}>
             <Icon name="download" size={18} />
             <span>{isSavingVideo ? "Guardando…" : "Descargar grabación"}</span>
@@ -256,6 +305,13 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
         {selectionStyle && <div className="bus-video-selection" style={selectionStyle} />}
         {props.isNearPoint && <div className="bus-video-near" role="status">Cerca del punto</div>}
         {zoom.scale > 1 && <div className="bus-video-zoom" title="La rueda del mouse vuelve a la imagen completa">{zoom.scale.toFixed(1).replace(".", ",")}x</div>}
+        {playback && (
+          // Over everything else, with its own controls: the zoom of the live picture does not get these clicks.
+          <div className="bus-video-playback" onPointerDown={(pointerEvent) => pointerEvent.stopPropagation()}>
+            <RecordingPlayer video={playback.file.video} track={playback.track} busLabel={props.title} map={props.map} startSeconds={Math.max(0, playback.file.durationMilliseconds / 1000 - PLAYBACK_START_SECONDS)} videoReference={playbackVideoReference} />
+            <span className="bus-video-playback-label">Grabación de {formatClockTime(playback.file.startedAt)} a {formatClockTime(playback.file.clockMarks[playback.file.clockMarks.length - 1].at)}</span>
+          </div>
+        )}
         {pictureNotice && <div className="bus-video-notice" role="status">{pictureNotice}</div>}
         {/* The last picture stays in view while the video comes back, with a note so nobody takes it for live. */}
         {videoState !== "playing" && (
