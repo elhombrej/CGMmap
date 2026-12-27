@@ -13,14 +13,18 @@
 // ring on the map, "Abierto por" in the popup). It is optimistic in the same way ("pending views"), and a
 // failure is silent because it is only informative.
 //
+// The marks of the Omnia controllers (On / Off / opened) travel in the same `state` answer. `sendControllerMark` is
+// optimistic like the reviews (src/controllers/controllerMarks.ts); the backend keeps these marks without expiry.
+//
 // src/App.tsx calls this hook once; the map, the alerts drawer and the popups read from it, the
 // "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { ControllerMark, ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 import { readCached, writeCached } from "../browserCache";
+import { overlayPendingControllerMarks, type PendingControllerMark } from "../controllers/controllerMarks";
 
 export type ConnectionState = "connecting" | "online" | "offline";
 
@@ -33,6 +37,8 @@ export interface SharedState {
   connectionState: ConnectionState;
   wazeSnapshot: WazeSnapshot | null;
   trackedEvents: TrackedEvent[];
+  // Operators' marks on the Omnia controllers, by controller id.
+  controllerMarks: ControllerMarks;
   onlineUserNames: string[];
   // A new object for every error (count increases), so App shows a toast even when the message repeats.
   lastServerError: ServerError | null;
@@ -41,6 +47,8 @@ export interface SharedState {
   // Saves the corrected point of an incident (null goes back to Waze's point). Resolves to false when not saved.
   sendRelocation: (eventIdentifier: string, coordinates: LatitudeLongitude | null) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
+  // Marks a controller On or Off, records that it was opened ("viewed"), or removes its mark (null).
+  sendControllerMark: (controllerIdentifier: string, state: ControllerMarkState | null) => void;
   // Asks for the Waze feed now (confirmations change quickly); skipped when one was asked for in the last 20 s.
   refreshWaze: () => void;
 }
@@ -156,6 +164,17 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     knownIdentifiersReference.current = new Set(events.map((trackedEvent: TrackedEvent) => trackedEvent.identifier));
   }, [overlayPendingReviews]);
 
+  // The controllers' marks, with the clicks the backend has not confirmed yet laid on top. The same object is kept
+  // when nothing changed, so the 5-second polls do not redraw every controller pin.
+  const [controllerMarks, setControllerMarks] = useState<ControllerMarks>({});
+  const controllerMarksReference = useRef<ControllerMarks>(controllerMarks);
+  controllerMarksReference.current = controllerMarks;
+  const pendingControllerMarksReference = useRef<Map<string, PendingControllerMark>>(new Map());
+  const applyControllerMarks = useCallback((serverMarks: ControllerMarks): void => {
+    const nextMarks: ControllerMarks = overlayPendingControllerMarks(serverMarks, pendingControllerMarksReference.current, Date.now(), PENDING_REVIEW_LIFETIME_MILLISECONDS);
+    setControllerMarks((previous: ControllerMarks) => (JSON.stringify(previous) === JSON.stringify(nextMarks) ? previous : nextMarks));
+  }, []);
+
   // True while a poll is waiting for its answer, so a slow Apps Script never gets a second copy of the
   // same request stacked on top (each waiting run counts against its limit of simultaneous runs).
   const isStatePollRunningReference = useRef<boolean>(false);
@@ -169,6 +188,7 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
       const response: SharedStateResponse = JSON.parse(await fetchApiText("state", { user: userNameReference.current }, POLL_TIMEOUT_MILLISECONDS));
       if (response.error) throw new Error(response.error);
       applyEvents(response.events ?? [], response.serverTime);
+      applyControllerMarks(response.controllerMarks ?? {});
       const nextUserNames: string[] = response.onlineUserNames ?? [];
       setOnlineUserNames((previous: string[]) => (previous.join("\u0001") === nextUserNames.join("\u0001") ? previous : nextUserNames));
       setConnectionState("online");
@@ -178,7 +198,7 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     } finally {
       isStatePollRunningReference.current = false;
     }
-  }, [applyEvents]);
+  }, [applyEvents, applyControllerMarks]);
 
   const pollWaze = useCallback(async (): Promise<void> => {
     if (isWazePollRunningReference.current) return;
@@ -291,6 +311,40 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
       .catch((error: unknown) => forgetView(error));
   }, [applyEvents]);
 
+  // Shows the controller's mark at once and sends it. Opening a controller ("viewed") is skipped without a name or when
+  // it already has a mark, and its errors are only logged; a refused On / Off / removal is dropped and explained.
+  // The local update waits one tick for the same reason as in `sendReview`.
+  const sendControllerMark = useCallback((controllerIdentifier: string, state: ControllerMarkState | null): void => {
+    const markerName: string = userNameReference.current;
+    const isOpening: boolean = state === "viewed";
+    if (isOpening && (!markerName || controllerMarksReference.current[controllerIdentifier] || pendingControllerMarksReference.current.has(controllerIdentifier))) return;
+    const mark: ControllerMark | null = state ? { state, userName: markerName, markedAt: Date.now() } : null;
+    const pendingMark: PendingControllerMark = { mark, clickedAt: Date.now() };
+    pendingControllerMarksReference.current.set(controllerIdentifier, pendingMark);
+    window.setTimeout(() => {
+      setControllerMarks((previous: ControllerMarks) => {
+        const nextMarks: ControllerMarks = { ...previous };
+        if (mark) nextMarks[controllerIdentifier] = mark;
+        else delete nextMarks[controllerIdentifier];
+        return nextMarks;
+      });
+    }, 0);
+    const forgetMarkAndResync = (reason: string): void => {
+      // A newer click on the same controller stays.
+      if (pendingControllerMarksReference.current.get(controllerIdentifier) === pendingMark) pendingControllerMarksReference.current.delete(controllerIdentifier);
+      if (isOpening) console.warn("[shared state] controller opening not saved:", reason);
+      else reportError(reason);
+      void pollState();
+    };
+    const request: ControllerMarkRequest = { action: "controllerMark", controllerIdentifier, state, userName: markerName };
+    postApiJson<ControllerMarkResponse>(request)
+      .then((response: ControllerMarkResponse) => {
+        if (response.error) forgetMarkAndResync(response.error);
+        else if (response.controllerMarks) applyControllerMarks(response.controllerMarks);
+      })
+      .catch((error: unknown) => forgetMarkAndResync("No se pudo guardar la marca: " + (error instanceof Error ? error.message : String(error))));
+  }, [applyControllerMarks, pollState, reportError]);
+
   // Saves a comment; the answer carries the updated list. Resolves to false (after telling why) when not saved.
   const sendComment = useCallback(async (eventIdentifier: string, text: string): Promise<boolean> => {
     const request: CommentRequest = { action: "comment", eventIdentifier, text, userName: userNameReference.current };
@@ -324,10 +378,12 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     connectionState,
     wazeSnapshot,
     trackedEvents,
+    controllerMarks,
     onlineUserNames,
     lastServerError: serverError,
     sendReview,
     sendView,
+    sendControllerMark,
     refreshWaze,
   };
 }

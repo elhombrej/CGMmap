@@ -4,7 +4,8 @@
 
 import { findCameraLink } from "./cameraLink";
 import L from "leaflet";
-import type { ReviewStatus } from "../../shared/types";
+import type { ControllerMarkState, ReviewStatus } from "../../shared/types";
+import { CONTROLLER_MARK_CLASSES } from "../controllers/controllerMarks";
 import { iconSvgMarkup } from "../icons";
 
 // One base map choice. None of these need an API key, so the app stays free to run.
@@ -163,8 +164,10 @@ export function controllerStatusColor(status: string): string {
 
 // Builds a controller pin: an octagon (the only one on the map) with the traffic-light icon. A controller out of
 // "On" is big, coloured by its failure and blinks, above everything but the search pin; one in "On" (drawn only
-// with the "Controladores Omnia" switch on) is a small steady green octagon under the reports.
-export function createControllerMarker(coordinates: L.LatLngExpression, status: string, isAlarm: boolean = true): L.Marker {
+// with the "Controladores Omnia" switch on) is a small steady green octagon under the reports. An operator's mark
+// adds a steady ring (green On, red Off, light blue opened). A controller out of "On" keeps blinking under its ring:
+// marks do not expire, so an old one must not hide a new failure.
+export function createControllerMarker(coordinates: L.LatLngExpression, status: string, isAlarm: boolean = true, markState: ControllerMarkState | null = null): L.Marker {
   const size: number = isAlarm ? 28 : 18;
   const boxSize: number = size + 18;
   return L.marker(coordinates, {
@@ -176,6 +179,7 @@ export function createControllerMarker(coordinates: L.LatLngExpression, status: 
       iconAnchor: [boxSize / 2, boxSize / 2],
       html:
         `<div class="controller-pin${isAlarm ? "" : " is-on"}" style="--pin-color:${isAlarm ? controllerStatusColor(status) : "#16a34a"};--controller-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
+        (markState ? `<span class="controller-mark-ring ${CONTROLLER_MARK_CLASSES[markState]}"></span>` : "") +
         `<span class="controller-octagon"></span><span class="controller-icon">${iconSvgMarkup("traffic-light", Math.round(size * 0.55), 2.2)}</span></div>`,
     }),
   });

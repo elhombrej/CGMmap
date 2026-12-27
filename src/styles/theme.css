@@ -757,6 +757,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
    white edge and an expanding blinking ring, so a controller out of "On" is never mistaken for a report. */
 .controller-pin { position: relative; display: grid; place-items: center; cursor: pointer; }
 .controller-pin .controller-octagon,
+.controller-pin .controller-mark-ring,
 .controller-pin::after {
   position: absolute; width: var(--controller-size); height: var(--controller-size);
   clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
@@ -766,6 +767,10 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
   content: ""; position: absolute; inset: 2.5px; background: var(--pin-color);
   clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
 }
+/* An operator's mark: a bigger octagon behind the pin that shows as a ring, in the colours of the incident rings. */
+.controller-pin .controller-mark-ring { width: calc(var(--controller-size) + 10px); height: calc(var(--controller-size) + 10px); background: var(--review-viewed); }
+.controller-pin .controller-mark-ring.is-confirmed { background: var(--review-confirmed); }
+.controller-pin .controller-mark-ring.is-not-found { background: var(--review-not-found); }
 .controller-pin .controller-icon { position: relative; display: grid; place-items: center; color: #fff; }
 .leaflet-marker-icon:hover .controller-pin .controller-octagon { transform: scale(1.12); }
 .controller-pin::after {

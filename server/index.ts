@@ -7,6 +7,7 @@
 //   POST /api/gas  {"action":"review",…} -> stores a "Visto" / "No ubicable" review
 //   POST /api/gas  {"action":"relocate",…} -> stores the corrected point of an event
 //   POST /api/gas  {"action":"view",…}   -> records who opened an event (light blue ring)
+//   POST /api/gas  {"action":"controllerMark",…} -> stores an On / Off / opened mark of a controller, with no expiry
 //   GET  /api/gas?src=waze|kml|bus|tt…  -> forwarded to the real Apps Script with short shared caches
 //
 // Like Apps Script, it refreshes the event list from Waze once a minute and keeps every event for
@@ -18,7 +19,7 @@ import { resolve } from "node:path";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
-import type { ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { SharedCache } from "./sharedCache.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
 
@@ -108,8 +109,13 @@ async function signInToAppsScript(): Promise<void> {
   }
 }
 
-// Tracked events are written to disk; feed copies ("feed:") stay in memory only.
-const sharedCache: SharedCache = new SharedCache(resolve(".cache/shared-state.json"), [EVENT_KEY_PREFIX]);
+// Controller marks, mirroring apps-script/ControllerMarks.gs: one entry with the whole list. They never expire; the
+// cache needs a lifetime for every entry, so it gets a hundred years.
+const CONTROLLER_MARKS_KEY: string = "controllerMarks";
+const CONTROLLER_MARKS_LIFETIME_MILLISECONDS: number = 100 * 365 * 24 * 3600000;
+
+// Tracked events and controller marks are written to disk; feed copies ("feed:") stay in memory only.
+const sharedCache: SharedCache = new SharedCache(resolve(".cache/shared-state.json"), [EVENT_KEY_PREFIX, CONTROLLER_MARKS_KEY]);
 const eventTracker: EventTracker = new EventTracker(sharedCache);
 const lastPollByUserName: Map<string, number> = new Map();
 let latestWazeBody: Buffer | null = null;
@@ -202,7 +208,7 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
   try {
     if (source === "state") {
       const userName: string = (requestUrl.searchParams.get("user") || "").trim().slice(0, 40);
-      const state: SharedStateResponse = { events: eventTracker.listEvents(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
+      const state: SharedStateResponse = { events: eventTracker.listEvents(), controllerMarks: readControllerMarks(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
       return sendJson(response, state);
     }
     if (source === "waze") {
@@ -252,6 +258,25 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
   }
 }
 
+function readControllerMarks(): ControllerMarks {
+  return sharedCache.get<ControllerMarks>(CONTROLLER_MARKS_KEY) ?? {};
+}
+
+// POST {"action":"controllerMark"}, same rules as saveControllerMark in ControllerMarks.gs: null removes the mark and
+// "viewed" never replaces one. Called by handlePost.
+function saveControllerMark(request: ControllerMarkRequest): ControllerMarkResponse {
+  const userName: string = String(request.userName || "").trim().slice(0, 40);
+  if (!userName) return { error: "Ingresá tu nombre antes de marcar un controlador." };
+  const controllerIdentifier: string = String(request.controllerIdentifier || "");
+  const isKnownState: boolean = request.state === null || ["on", "off", "viewed"].includes(request.state);
+  if (!isKnownState || !/^[\w-]{1,20}$/.test(controllerIdentifier)) return { error: "Marca de controlador inválida." };
+  const marks: ControllerMarks = { ...readControllerMarks() };
+  if (request.state === null) delete marks[controllerIdentifier];
+  else if (request.state !== "viewed" || !marks[controllerIdentifier]) marks[controllerIdentifier] = { state: request.state, userName, markedAt: Date.now() };
+  sharedCache.set(CONTROLLER_MARKS_KEY, marks, CONTROLLER_MARKS_LIFETIME_MILLISECONDS);
+  return { controllerMarks: marks, serverTime: Date.now() };
+}
+
 // POST requests, mirroring doPost in Code.gs: a review click or an "opened" notice arrives as JSON in a text/plain body.
 async function handlePost(request: IncomingMessage, response: ServerResponse): Promise<void> {
   let rawBody: string = "";
@@ -262,6 +287,7 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     // The one call that needs no token: it is how the page gets one.
     if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
+    if (parsedBody.action === "controllerMark") return sendJson(response, saveControllerMark(parsedBody as ControllerMarkRequest));
     reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);

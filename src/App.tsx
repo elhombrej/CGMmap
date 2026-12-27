@@ -16,7 +16,7 @@ import { knownLocation, lookUpLocation } from "./geocoding/streetLookup";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
 
-import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
+import type { ControllerMarkState, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
 import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
@@ -670,6 +670,22 @@ export function App(): ReactElement {
       .forEach((identifier: string) => sendReview(identifier, status));
   }, [sendReview, eventsByIdentifier, sharedTrackedEvents]);
 
+  // On / Off / "Quitar marca" of a controller popup. Like a review it needs a name, which everybody else sees.
+  const sendControllerMark = sharedState.sendControllerMark;
+  const handleControllerMark = useCallback((controllerIdentifier: string, state: ControllerMarkState | null): void => {
+    if (!settingsReference.current.userName) {
+      setIsNameDialogOpen(true);
+      return;
+    }
+    sendControllerMark(controllerIdentifier, state);
+  }, [sendControllerMark]);
+  // Opening a controller without a mark gives it the light blue ring for everyone, like the incidents. It runs once per
+  // opening, so removing the mark with the popup open does not bring the ring back.
+  const selectedControllerIdentifier: string | null = selection?.kind === "controller" ? selection.identifier : null;
+  useEffect(() => {
+    if (selectedControllerIdentifier && settings.userName) sendControllerMark(selectedControllerIdentifier, "viewed");
+  }, [selectedControllerIdentifier, settings.userName, sendControllerMark]);
+
   // "Reubicar": the operator drags the point of an accident or stopped vehicle to where it really is. The point is
   // saved for everyone (validatedCoordinates), and later reports near it join the same incident (eventGroups.ts).
   const sendRelocation = sharedState.sendRelocation;
@@ -901,14 +917,14 @@ export function App(): ReactElement {
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
-      return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
+      return <ControllerPopup controller={controller} mark={sharedState.controllerMarks[selection.identifier]} isOnline={isOnline} onMark={handleControllerMark} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
     }
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1160,6 +1176,7 @@ export function App(): ReactElement {
         showSensors={settings.showSensors}
         keepDownSensors={settings.keepDownSensors}
         controllers={controllerStatus.controllers}
+        controllerMarks={sharedState.controllerMarks}
         showAllControllers={settings.watchControllers}
         relocation={relocation}
         onRelocationMove={(coordinates: LatitudeLongitude) => setRelocation((previous) => (previous ? { ...previous, coordinates } : previous))}
@@ -1252,6 +1269,7 @@ export function App(): ReactElement {
         onOpenSensor={openSensor}
         // Under the same condition as their notices (handleControllerChanges).
         downControllers={settings.watchControllers || settings.keepDownControllers ? alarmedControllers : NO_CONTROLLERS}
+        controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
         lastOpened={lastOpenedSelection}
@@ -1261,6 +1279,7 @@ export function App(): ReactElement {
       <OmniaDrawer
         isOpen={isOmniaDrawerOpen && controllerStatus.loadedAt !== null}
         controllers={alarmedControllers}
+        controllerMarks={sharedState.controllerMarks}
         now={now}
         lastOpened={lastOpenedSelection}
         trafficLightSourcesAt={trafficLightSourcesAt}

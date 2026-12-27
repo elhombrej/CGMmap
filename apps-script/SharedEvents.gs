@@ -34,12 +34,12 @@ const PRIORITY_COLORS = { accident: "#e5252f", stopped: "#ea580c" };
 const EVENT_STORAGE_BUDGET_BYTES = 330 * 1024;
 
 
-// GET ?src=state&user=Name -> { events, onlineUserNames, serverTime }
+// GET ?src=state&user=Name -> { events, controllerMarks, onlineUserNames, serverTime }
 function handleSharedState(event) {
   // A failed Waze download must not hide the stored events and reviews: they are answered anyway.
   try { refreshSharedEventsIfStale(); } catch (error) { console.warn("event refresh failed: " + error.message); }
   const userName = String(event.parameter.user || "").trim().slice(0, 40);
-  return { events: readSharedEvents(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
+  return { events: readSharedEvents(), controllerMarks: readControllerMarks(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
 }
 
 // POST {"action":"review", ...} stores a "Visto" / "No ubicable" decision.
@@ -57,6 +57,7 @@ function doPost(event) {
     if (request.action === "login") return jsonOutput(handleLogin(request));   // the only call that needs no token (Auth.gs)
     if (!isTokenValid(request.token)) return jsonOutput({ error: AUTH_ERROR_TEXT });
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
+    if (request.action === "controllerMark") return jsonOutput(saveControllerMark(request));   // ControllerMarks.gs
     if (request.action !== "review" && request.action !== "view" && request.action !== "comment" && request.action !== "relocate") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);
     if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });

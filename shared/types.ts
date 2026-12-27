@@ -111,9 +111,38 @@ export interface TrackedEvent {
   incidentIdentifiers?: string[];
 }
 
+// What an operator says about an Omnia controller. "viewed" is recorded when someone opens it: a light blue ring until
+// it is marked "on" (green) or "off" (red). Kept by the backend until someone changes or removes it.
+export type ControllerMarkState = "on" | "off" | "viewed";
+
+export interface ControllerMark {
+  state: ControllerMarkState;
+  userName: string;
+  markedAt: number;
+}
+
+// Every mark, by Omnia controller id.
+export type ControllerMarks = Record<string, ControllerMark>;
+
+// Body of the controller mark POST; a null state removes the mark. The answer carries the whole updated list.
+export interface ControllerMarkRequest {
+  action: "controllerMark";
+  controllerIdentifier: string;
+  state: ControllerMarkState | null;
+  userName: string;
+}
+
+export interface ControllerMarkResponse {
+  controllerMarks?: ControllerMarks;
+  serverTime?: number;
+  error?: string;
+}
+
 // Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.
 export interface SharedStateResponse {
   events?: TrackedEvent[];
+  // Missing while the published script predates the controller marks.
+  controllerMarks?: ControllerMarks;
   onlineUserNames?: string[];
   serverTime?: number;
   error?: string;

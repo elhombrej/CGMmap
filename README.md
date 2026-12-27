@@ -5,6 +5,9 @@ travel times. Operators share one live view: when someone marks an accident or s
 **Visto** or **No ubicable**, everyone sees who did it, the pin stops blinking and gets a green or red ring.
 Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
 ring until someone decides, and the popup lists who opened it ("Abierto por").
+Omnia controllers work the same way: opening one gives it a light blue ring, and **On** / **Off** in its popup a
+green or red one. These marks do not expire: they stay until someone changes them or clicks "Quitar marca". They do
+not change Omnia, and a controller out of "On" keeps blinking under its ring.
 The search box in the top bar finds streets, street numbers, corners ("Rivera y Artigas") and places in
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
@@ -54,10 +57,13 @@ operator's browser fetches it directly every 5 minutes while the layer is on. If
 it (outside the IMM network, or the intranet refuses cross-site requests), the drawer links to the API URL
 and accepts the answer pasted in.
 
+- `POST` with `{"action":"controllerMark", ...}` when someone opens a controller or marks it On or Off.
+
 Polling pauses while the tab is hidden. Apps Script keeps the shared state without a database:
 
 - one Script Property per event (`ev:<id>`), kept a little over 3 hours after the event was last seen, so a
   report that Waze sends again still finds its incident (`src/waze/eventGroups.ts`).
+- one Script Property per marked controller (`cm:<Omnia id>`, `apps-script/ControllerMarks.gs`), with no expiry.
 - a CacheService copy of the whole list, so the frequent polls do not hit the Properties quota.
 - Waze is refreshed at most once every 55 seconds, whichever operator polls first. Optionally add a
   time-driven trigger every minute on `refreshSharedEventsTrigger` so the history fills in when nobody is online.

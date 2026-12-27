@@ -7,7 +7,7 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import type { EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { ControllerMark, ControllerMarkState, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -15,6 +15,7 @@ import { findCameraLink } from "../map/cameraLink";
 import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
+import { CONTROLLER_MARK_CLASSES, CONTROLLER_MARK_LABELS } from "../controllers/controllerMarks";
 import { controllerStatusColor } from "../map/mapLayers";
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
@@ -676,7 +677,50 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
   );
 }
 
+interface ControllerMarkSectionProps {
+  mark: ControllerMark | undefined;
+  isOnline: boolean;
+  onMark: (state: ControllerMarkState | null) => void;
+}
+
+// The shared On / Off mark of a controller, in the colours of the incidents' review: who opened or marked it and when,
+// the two buttons (the current one filled) and "Quitar marca". Used by ControllerPopup; App sends the clicks through
+// useSharedState.sendControllerMark. The date is shown because a mark stays for days, until someone changes it.
+function ControllerMarkSection({ mark, isOnline, onMark }: ControllerMarkSectionProps): ReactElement {
+  return (
+    <>
+      {mark && (
+        <div className={mark.state === "viewed" ? "viewers-line" : `review-banner ${CONTROLLER_MARK_CLASSES[mark.state]}`}>
+          <Icon name={mark.state === "viewed" ? "eye" : "traffic-light"} size={mark.state === "viewed" ? 14 : 18} />
+          <span>
+            <strong>{CONTROLLER_MARK_LABELS[mark.state]}</strong> por <span title={mark.userName}>{firstNameOf(mark.userName)}</span>{" "}
+            <span className="small muted">{formatDateAndTime(mark.markedAt)}</span>
+          </span>
+        </div>
+      )}
+      <div className="popup-actions">
+        <button className={`button review-button is-confirm ${mark?.state === "on" ? "is-selected" : ""}`} aria-pressed={mark?.state === "on"} disabled={!isOnline} onClick={() => onMark("on")}>
+          On
+        </button>
+        <button className={`button review-button is-not-found ${mark?.state === "off" ? "is-selected" : ""}`} aria-pressed={mark?.state === "off"} disabled={!isOnline} onClick={() => onMark("off")}>
+          Off
+        </button>
+        {mark && (
+          <button className="text-link" disabled={!isOnline} onClick={() => onMark(null)}>
+            Quitar marca
+          </button>
+        )}
+      </div>
+      {!isOnline && <p className="small" style={{ color: "var(--adg-danger)", margin: "8px 0 0" }}>Sin conexión con el servidor.</p>}
+    </>
+  );
+}
+
 interface ControllerPopupProps {
+  // The operators' mark on this controller, shared by everyone (useSharedState).
+  mark: ControllerMark | undefined;
+  isOnline: boolean;
+  onMark: (controllerIdentifier: string, state: ControllerMarkState | null) => void;
   // The sheet reports and Waze faults at the same corner (incidentSources.ts).
   trafficLightSources?: TrafficLightSources | null;
   onOpenSource?: (selection: MapSelection) => void;
@@ -689,7 +733,7 @@ interface ControllerPopupProps {
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, mark, isOnline, onMark, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
   // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
@@ -699,6 +743,7 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
     <div className="popup">
       <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" copyText={name} onCopied={onCopied} />
       <div className="controller-state" style={{ ["--pin-color" as string]: color }}>{controller.status}</div>
+      <ControllerMarkSection mark={mark} isOnline={isOnline} onMark={(state: ControllerMarkState | null) => onMark(controller.identifier, state)} />
       <DetailTable
         rows={[
           ["Desde", sinceText],
