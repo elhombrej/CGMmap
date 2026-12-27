@@ -1059,14 +1059,16 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-video-recorded { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .bus-video-recorded::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
 .bus-video-channel { flex: none; padding: 5px 4px; border: 1px solid #555; background: #121212; color: inherit; font-size: 13px; }
-@container (min-width: 620px) {
+@container (min-width: 690px) {
   .bus-video-bar { flex-wrap: nowrap; padding: 4px 6px 4px 12px; }
   .bus-video-actions { flex: none; margin-left: 0; }
   .bus-video-button { flex: none; flex-direction: row; gap: 6px; min-height: 40px; padding: 4px 9px; font-size: 13px; }
 }
-@container (max-width: 270px) {
+@container (max-width: 340px) {
   .bus-video-button { min-height: 34px; }
-  .bus-video-button span:last-child { display: none; }
+  .bus-video-button:not(.is-download) span:last-child { display: none; }
+  /* "Foto" and "Grabación" have the same icon, so they keep their names. */
+  .bus-video-button.is-download { flex: 0 0 auto; font-size: 10px; }
 }
 .bus-video-button:disabled { opacity: .35; cursor: default; }
 .bus-video-button:hover:not(:disabled) { color: var(--adg-teal); }

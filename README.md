@@ -25,7 +25,7 @@ new connection opens behind the picture and replaces the old one (`src/busCamera
 version of the page waits until the cameras are closed. The page reads
 the server directly, so Edge or Chrome asks once for access to the local network.
 
-Every open camera is recorded on the operator's computer, the last hour of it, through cuts and reloads. "Video" saves the
+Every open camera is recorded on the operator's computer, the last hour of it, through cuts and reloads. "Grabación" saves the
 recording as an MP4 file, and closing the camera deletes it. The recording is a copy of the bytes that the player downloads
 (`src/busCameras/cameraRecorder.ts`), kept in the browser's IndexedDB; `src/busCameras/recordingFile.ts` writes the file.
 

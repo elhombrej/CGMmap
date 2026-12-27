@@ -1,4 +1,4 @@
-// Pictures of a live bus camera, and how it saves files. src/components/BusCameraVideo.tsx calls these from its "Copiar" and "Descargar"
+// Pictures of a live bus camera, and how it saves files. src/components/BusCameraVideo.tsx calls these from its "Copiar" and "Foto"
 // buttons. Both leave the picture in the clipboard; the second also saves it as a file.
 
 // The picture to take: the video that plays, or the canvas with the last picture of one that was cut.
