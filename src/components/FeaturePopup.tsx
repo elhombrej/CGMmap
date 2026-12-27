@@ -683,7 +683,7 @@ interface ControllerMarkSectionProps {
   onMark: (state: ControllerMarkState | null) => void;
 }
 
-// The shared On / Off mark of a controller, in the colours of the incidents' review: who opened or marked it and when,
+// The shared "Encendido" / "Apagado" mark of a controller, in the colours of the incidents' review: who opened or marked it and when,
 // the two buttons (the current one filled) and "Quitar marca". Used by ControllerPopup; App sends the clicks through
 // useSharedState.sendControllerMark. The date is shown because a mark stays for days, until someone changes it.
 function ControllerMarkSection({ mark, isOnline, onMark }: ControllerMarkSectionProps): ReactElement {
@@ -700,10 +700,10 @@ function ControllerMarkSection({ mark, isOnline, onMark }: ControllerMarkSection
       )}
       <div className="popup-actions">
         <button className={`button review-button is-confirm ${mark?.state === "on" ? "is-selected" : ""}`} aria-pressed={mark?.state === "on"} disabled={!isOnline} onClick={() => onMark("on")}>
-          On
+          Encendido
         </button>
         <button className={`button review-button is-not-found ${mark?.state === "off" ? "is-selected" : ""}`} aria-pressed={mark?.state === "off"} disabled={!isOnline} onClick={() => onMark("off")}>
-          Off
+          Apagado
         </button>
         {mark && (
           <button className="text-link" disabled={!isOnline} onClick={() => onMark(null)}>
