@@ -29,8 +29,6 @@ interface TopBarProps {
   // The Omnia drawer is its own panel, open or closed independently of the notification drawer.
   isOmniaDrawerOpen: boolean;
   onToggleOmnia: () => void;
-  isBusCamerasOpen: boolean;
-  onToggleBusCameras: () => void;
   userName: string;
   onEditName: () => void;
 }
@@ -72,9 +70,6 @@ export function TopBar(props: TopBarProps): ReactElement {
             {props.omniaAlarmCount > 0 && <span className="badge-count">{props.omniaAlarmCount}</span>}
           </button>
         )}
-        <button className={`top-bar-button ${props.isBusCamerasOpen ? "is-active" : ""}`} onClick={props.onToggleBusCameras} aria-pressed={props.isBusCamerasOpen} title="Cámaras de buses" aria-label="Cámaras de buses">
-          <Icon name="bus" size={18} />
-        </button>
         <button
           className={`top-bar-button ${props.isAlertsDrawerOpen ? "is-active" : ""}`}
           onClick={props.onToggleAlerts}

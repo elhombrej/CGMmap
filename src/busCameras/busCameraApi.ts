@@ -57,6 +57,12 @@ interface ServiceAnswer {
 
 type LooseRecord = Record<string, unknown>;
 
+// The requests repeated every few seconds are logged at most once a minute while they work, so they do not push
+// everything else out of the log.
+const REPEATED_PATHS: Set<string> = new Set(["/state/now", "/gps/last"]);
+const REPEATED_LOG_GAP_MILLISECONDS: number = 60000;
+const lastLoggedAtByPath: Map<string, number> = new Map();
+
 // Sends one request and returns the "data" of the answer. Every function below goes through here.
 async function callService(path: string, parameters: Record<string, string>, body?: LooseRecord): Promise<unknown> {
   const query: string = new URLSearchParams(parameters).toString();
@@ -80,8 +86,12 @@ async function callService(path: string, parameters: Record<string, string>, bod
   if (!response.ok) record(`HTTP ${response.status}`);
   if (!response.ok) throw new Error(`El servidor de cámaras respondió con error ${response.status}`);
   const answer = (await response.json()) as ServiceAnswer;
-  record(`código ${String(answer.errorcode)}, ${describeAnswer(answer.data)}`);
-  if (Number(answer.errorcode) !== SUCCESS_CODE) throw new BusCameraRefusedError(Number(answer.errorcode));
+  const isSuccessful: boolean = Number(answer.errorcode) === SUCCESS_CODE;
+  if (!isSuccessful || !REPEATED_PATHS.has(path) || startedAt - (lastLoggedAtByPath.get(path) ?? 0) >= REPEATED_LOG_GAP_MILLISECONDS) {
+    lastLoggedAtByPath.set(path, startedAt);
+    record(`código ${String(answer.errorcode)}, ${describeAnswer(answer.data)}`);
+  }
+  if (!isSuccessful) throw new BusCameraRefusedError(Number(answer.errorcode));
   return answer.data;
 }
 
@@ -96,6 +106,30 @@ function toNumberOrNull(value: unknown): number | null {
 
 function toRecords(data: unknown): LooseRecord[] {
   return Array.isArray(data) ? data.filter((item: unknown): item is LooseRecord => typeof item === "object" && item !== null) : [];
+}
+
+// Whether this browser may use the local network: "granted", "denied" or "prompt" (it would ask the operator now).
+// Browsers without that permission answer "unsupported".
+async function readLocalNetworkPermission(): Promise<PermissionState | "unsupported"> {
+  try {
+    return (await navigator.permissions.query({ name: "local-network-access" as PermissionName })).state;
+  } catch {
+    return "unsupported";
+  }
+}
+
+// Whether this computer reaches the camera server. Trying makes the browser ask for the local network permission, so
+// an operator who has not answered it yet is only asked when `isInsideNetwork` says the computer is in the
+// Intendencia's network. A no-cors request is enough: it settles when the server answers.
+export async function canReachBusCameraServer(isInsideNetwork: boolean): Promise<boolean> {
+  const permission: PermissionState | "unsupported" = await readLocalNetworkPermission();
+  if (permission === "denied" || (permission !== "granted" && !isInsideNetwork)) return false;
+  try {
+    await fetch(BUS_CAMERA_WEB_URL, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MILLISECONDS) });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Exchanges the platform's user and password for a session key. The service takes the password as typed:

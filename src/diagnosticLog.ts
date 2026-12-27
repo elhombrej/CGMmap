@@ -59,6 +59,16 @@ export function recordDiagnostic(text: string): void {
   sendTimer = sendTimer ?? window.setTimeout(() => void sendPendingEntries(), SEND_DELAY_MILLISECONDS);
 }
 
+const REPEATED_GAP_MILLISECONDS: number = 60000;
+const lastRecordedAtBySubject: Map<string, number> = new Map();
+
+// Same, for what happens every few seconds: at most one line a minute per subject, so it does not push the rest out.
+export function recordRepeatedDiagnostic(subject: string, text: string): void {
+  if (Date.now() - (lastRecordedAtBySubject.get(subject) ?? 0) < REPEATED_GAP_MILLISECONDS) return;
+  lastRecordedAtBySubject.set(subject, Date.now());
+  recordDiagnostic(`${subject}: ${text}`);
+}
+
 // Records the page's uncaught errors from now on. Called once by src/main.tsx.
 export function startRecordingPageErrors(): void {
   if (!IS_RECORDING) return;

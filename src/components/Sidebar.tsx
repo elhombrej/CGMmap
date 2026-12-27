@@ -61,7 +61,11 @@ interface SidebarProps {
   busSession: BusSessionState;
   // "Buses OTTO": the buses with a live camera (src/busCameras/useBusCameras.ts).
   busCameras: BusCameras;
-  onOpenBusCameras: () => void;
+  // Whether this computer reaches the camera server; without it the switch is hidden.
+  hasBusCameraAccess: boolean;
+  // Turning the switch on opens the drawer of the cameras, and so does signing in under it.
+  onChangeCameraBuses: (isOn: boolean) => void;
+  onSignedInToBusCameras: () => void;
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
   isCommunicationOpen: boolean;
@@ -265,32 +269,41 @@ export function Sidebar(props: SidebarProps): ReactElement {
             <p className="small muted switch-note">Todos los ómnibus de la ciudad en vivo, tengan o no cámara.</p>
           </SwitchWithOptions>
           {/* Turning it on without a session opens its options, where the sign-in form is. */}
-          <SwitchWithOptions
-            switchKey="cameraBuses"
-            label="Buses OTTO"
-            meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : "falta ingresar") : ""}
-            isChecked={settings.showCameraBuses}
-            onChange={(isChecked) =>
-              updateSettings({
-                showCameraBuses: isChecked,
-                ...(isChecked && !busCameras.sessionKey ? { openSwitchOptions: [...settings.openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"] } : {}),
-              })
-            }
-            {...sectionProps}
-          >
-            {busCameras.sessionKey ? (
-              <>
-                <p className="small muted switch-note">Buses con cámara en vivo, en violeta. Tocá uno en el mapa para ver su cámara.</p>
-                <div className="bus-camera-links">
-                  <button type="button" className="text-link" onClick={props.onOpenBusCameras}>Ver cámaras</button>
-                  <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>
-                </div>
-                {busCameras.errorMessage && <div className="status-line is-error">{busCameras.errorMessage}</div>}
-              </>
-            ) : (
-              <BusCameraSignIn busCameras={busCameras} onSignedIn={() => updateSettings({ showCameraBuses: true })} />
-            )}
-          </SwitchWithOptions>
+          {props.hasBusCameraAccess && (
+            <SwitchWithOptions
+              switchKey="cameraBuses"
+              label="Buses OTTO"
+              meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : "falta ingresar") : ""}
+              isChecked={settings.showCameraBuses}
+              onChange={(isChecked) => {
+                if (isChecked && !busCameras.sessionKey) updateSettings({ openSwitchOptions: [...settings.openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"] });
+                props.onChangeCameraBuses(isChecked);
+              }}
+              {...sectionProps}
+            >
+              {busCameras.sessionKey ? (
+                <>
+                  <ToggleRow label="Mostrar todos en el mapa" isChecked={settings.showAllCameraBuses} onChange={(isChecked) => updateSettings({ showAllCameraBuses: isChecked })} />
+                  <ToggleRow label="Mostrar los que van al incidente elegido" isChecked={settings.showApproachingCameraBuses} onChange={(isChecked) => updateSettings({ showApproachingCameraBuses: isChecked })} />
+                  {settings.showCameraBuses && settings.showApproachingCameraBuses && (
+                    <div className={`status-line ${busCameras.approachingSummary.isError ? "is-error" : ""}`} role="status">{busCameras.approachingSummary.message}</div>
+                  )}
+                  <ToggleRow label="Mostrar el recorrido del bus elegido" isChecked={settings.showCameraBusRoute} onChange={(isChecked) => updateSettings({ showCameraBusRoute: isChecked })} />
+                  {busCameras.routeProblem && <div className="status-line" role="status">{busCameras.routeProblem}</div>}
+                  <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente.</p>
+                  <div className="bus-camera-links">
+                    <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>
+                  </div>
+                  {busCameras.errorMessage && <div className="status-line is-error">{busCameras.errorMessage}</div>}
+                </>
+              ) : (
+                <BusCameraSignIn busCameras={busCameras} onSignedIn={() => {
+                  updateSettings({ showCameraBuses: true });
+                  props.onSignedInToBusCameras();
+                }} />
+              )}
+            </SwitchWithOptions>
+          )}
           {/* Like Omnia below, Vía pública is read only through the CGM Conector, so without it the switch is hidden. */}
           {hasConnector && (
             <SwitchWithOptions

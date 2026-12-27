@@ -19,6 +19,8 @@ export interface BusPosition {
   company: string;
   coordinates: [number, number];
   line: string;
+  // The city's code of the route variant the bus is running, or "" when the feed does not say.
+  variantCode: string;
   origin: string;
   destination: string;
   subline: string;
@@ -86,6 +88,7 @@ export function parseBusFeed(data: unknown): ParsedBusFeed {
       company,
       coordinates,
       line: String(source.line ?? source.lineName ?? source.lineVariantDescription ?? source.linea ?? ""),
+      variantCode: String(source.lineVariantId ?? source.lineVariant ?? ""),
       origin: String(source.origin ?? ""),
       destination: String(source.destination ?? source.destino ?? ""),
       subline: String(source.subline ?? ""),
@@ -164,8 +167,18 @@ interface BusEntry {
   bus: BusPosition;
   angle: number;
   isHeadingKnown: boolean;
-  animationToken: number;
+  // The movement in progress; null while the marker is where the bus last reported.
+  glide: { start: L.LatLng; target: [number, number]; startedAt: number; duration: number } | null;
+  // When the bus last changed position, to know how long to take for the next change.
+  movedAt: number;
 }
+
+// A marker takes as long to reach a new position as the bus took to report it, within these limits, so buses keep
+// moving between two reports instead of jumping and standing still.
+const SHORTEST_GLIDE_MILLISECONDS: number = 2000;
+const LONGEST_GLIDE_MILLISECONDS: number = 20000;
+// Ten small steps a second look continuous at a bus's speed and cost little with a hundred buses in view.
+const GLIDE_STEP_MILLISECONDS: number = 100;
 
 // How a layer differs from the city's buses: src/busCameras/useBusCameras.ts gives its own colour and opens the camera
 // on click instead of the popup.
@@ -173,17 +186,24 @@ export interface BusLayerOptions {
   markerClassName?: string;
   onBusClick?: (bus: BusPosition) => void;
   describe?: (bus: BusPosition) => string;
+  // Buses painted in the highlight colour.
+  isHighlighted?: (bus: BusPosition) => boolean;
 }
 
 export class BusLayer {
   private readonly group: L.LayerGroup;
   private readonly entries: Map<string, BusEntry> = new Map();
   private showAllBuses: boolean = false;
+  private glideTimer: number | undefined;
+  private isMapZooming: boolean = false;
 
   constructor(private readonly map: L.Map, private readonly options: BusLayerOptions = {}) {
     this.group = L.layerGroup().addTo(map);
     // Buses that enter the view after moving the map get their marker then.
     map.on("moveend", () => this.applyVisibility());
+    // Moving a marker during the zoom animation would misplace it.
+    map.on("zoomstart", () => { this.isMapZooming = true; });
+    map.on("zoomend", () => { this.isMapZooming = false; });
   }
 
   setVisibility(showAllBuses: boolean): void {
@@ -200,6 +220,7 @@ export class BusLayer {
   clear(): void {
     this.group.clearLayers();
     this.entries.clear();
+    this.stopGlideTimer();
   }
 
   // Applies one refresh: new buses get markers, known buses glide and turn, missing buses disappear.
@@ -213,7 +234,7 @@ export class BusLayer {
         const isHeadingKnown: boolean = bus.heading !== null;
         const angle: number = bus.heading ?? 0;
         const marker: L.Marker = L.marker(bus.coordinates, { icon: this.createIcon(angle, isHeadingKnown), zIndexOffset: 200 });
-        const newEntry: BusEntry = { marker, bus, angle, isHeadingKnown, animationToken: 0 };
+        const newEntry: BusEntry = { marker, bus, angle, isHeadingKnown, glide: null, movedAt: Date.now() };
         const onBusClick = this.options.onBusClick;
         if (onBusClick) marker.on("click", () => onBusClick(newEntry.bus));
         else marker.bindPopup(this.createPopupHtml(bus), { maxWidth: 300 });
@@ -223,7 +244,7 @@ export class BusLayer {
         entry.bus = bus;
         entry.marker.getPopup()?.setContent(this.createPopupHtml(bus));
         entry.marker.setTooltipContent(this.describe(bus));
-        this.glide(entry, bus.coordinates);
+        this.startGlide(entry, bus.coordinates);
         this.applyHeading(entry);
       }
     });
@@ -249,6 +270,7 @@ export class BusLayer {
       const isVisible: boolean = this.showAllBuses && (drawnArea.contains(entry.bus.coordinates) || entry.marker.isPopupOpen());
       if (isVisible && !this.group.hasLayer(entry.marker)) this.group.addLayer(entry.marker);
       if (!isVisible && this.group.hasLayer(entry.marker)) this.group.removeLayer(entry.marker);
+      if (isVisible && this.options.isHighlighted) entry.marker.getElement()?.querySelector(".bus-marker")?.classList.toggle("is-highlighted", this.options.isHighlighted(entry.bus));
     });
   }
 
@@ -289,25 +311,43 @@ export class BusLayer {
     }
   }
 
-  // Slides a marker to its new position over 1.8 s; big jumps (more than about 1 km) and buses out of view move
+  // Starts sliding a marker to its new position. Big jumps (more than about 1 km) and buses out of view move
   // instantly, and a bus that did not move is left alone.
-  private glide(entry: BusEntry, target: [number, number]): void {
-    const start: L.LatLng = entry.marker.getLatLng();
-    if (start.lat === target[0] && start.lng === target[1]) return;
-    const token: number = ++entry.animationToken;
-    if (!this.group.hasLayer(entry.marker) || Math.abs(start.lat - target[0]) > 0.01 || Math.abs(start.lng - target[1]) > 0.01) {
+  private startGlide(entry: BusEntry, target: [number, number]): void {
+    const current: L.LatLng = entry.marker.getLatLng();
+    const destination: [number, number] = entry.glide?.target ?? [current.lat, current.lng];
+    if (destination[0] === target[0] && destination[1] === target[1]) return;
+    const now: number = Date.now();
+    const duration: number = Math.min(LONGEST_GLIDE_MILLISECONDS, Math.max(SHORTEST_GLIDE_MILLISECONDS, now - entry.movedAt));
+    entry.movedAt = now;
+    if (!this.group.hasLayer(entry.marker) || Math.abs(current.lat - target[0]) > 0.01 || Math.abs(current.lng - target[1]) > 0.01) {
+      entry.glide = null;
       entry.marker.setLatLng(target);
       return;
     }
-    const startTime: number = performance.now();
-    const duration: number = 1800;
-    const step = (now: number): void => {
-      if (entry.animationToken !== token) return;
-      const progress: number = Math.min(1, (now - startTime) / duration);
+    entry.glide = { start: current, target, startedAt: now, duration };
+    this.glideTimer = this.glideTimer ?? window.setInterval(() => this.advanceGlides(), GLIDE_STEP_MILLISECONDS);
+  }
+
+  // Moves every sliding marker one step. One timer serves the whole layer and stops when nothing moves.
+  private advanceGlides(): void {
+    if (this.isMapZooming) return;
+    const now: number = Date.now();
+    let isAnyGliding: boolean = false;
+    this.entries.forEach((entry: BusEntry) => {
+      if (!entry.glide) return;
+      const { start, target, startedAt, duration } = entry.glide;
+      const progress: number = this.group.hasLayer(entry.marker) ? Math.min(1, (now - startedAt) / duration) : 1;
       entry.marker.setLatLng([start.lat + (target[0] - start.lat) * progress, start.lng + (target[1] - start.lng) * progress]);
-      if (progress < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+      if (progress === 1) entry.glide = null;
+      else isAnyGliding = true;
+    });
+    if (!isAnyGliding) this.stopGlideTimer();
+  }
+
+  private stopGlideTimer(): void {
+    window.clearInterval(this.glideTimer);
+    this.glideTimer = undefined;
   }
 
   private createPopupHtml(bus: BusPosition): string {
