@@ -13,6 +13,7 @@ import { BusHeadingTracker, BusLayer, toTitleCase, type BusPosition } from "../b
 import { recordDiagnostic, recordRepeatedDiagnostic } from "../diagnosticLog";
 import { fetchTransportRoutePaths, type TransportRoutePath } from "../transport/transportLines";
 import { findApproachingBuses, findPathOfBus, hasCurrentLine, type BusApproach } from "./approachingBuses";
+import { PositionEstimator, type EstimatedPosition } from "./positionEstimate";
 import {
   BusCameraRefusedError, canReachBusCameraServer, fetchCameraBuses, fetchCameraBusPositions, fetchConnectedIdentifiers, signInToBusCameras,
   type CameraBus, type CameraBusPosition,
@@ -144,6 +145,11 @@ function withNewestPosition(bus: CameraBusStatus, cityBusesByKey: Map<string, Bu
 // "850 m" or "2,4 km".
 function formatDistance(meters: number): string {
   return meters < 1000 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
+}
+
+// Tells the trips of a bus apart; "" while its line is unknown.
+function tripKeyOf(bus: BusPosition): string {
+  return bus.line ? `${bus.identifier}|${bus.line}|${bus.variantCode}` : "";
 }
 
 // Shapes a camera bus like the city's buses, so both are drawn by the same BusLayer.
@@ -278,8 +284,9 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
 
   const signOut = useCallback((): void => changeSession(null), [changeSession]);
 
-  // Reads the list once per session and the connected buses and their positions every REFRESH_MILLISECONDS, while
-  // the tab is visible. Each round waits for the one before, so a slow server never gets piled-up requests.
+  // Reads the list once per session and the connected buses and their positions every REFRESH_MILLISECONDS, also while
+  // the tab is hidden, so the buses are up to date when the operator comes back (the browser slows the timer down then).
+  // Each round waits for the one before, so a slow server never gets piled-up requests.
   const approachPoint: LatitudeLongitude | null = isOn && options.showApproaching ? incidentPoint : null;
   // The chosen bus is followed while its camera is open, also with no incident selected.
   const isWatching: boolean = Boolean(sessionKey) && isOn && (showAll || approachPoint !== null || options.hasChosenBusCamera);
@@ -289,46 +296,55 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     let timer: number = 0;
     let knownBuses: CameraBus[] | null = null;
 
+    let isRefreshing: boolean = false;
     const refresh = async (): Promise<void> => {
-      if (!document.hidden) {
-        try {
-          knownBuses = knownBuses ?? (await fetchCameraBuses(sessionKey));
-          const connectedIdentifiers: Set<string> = new Set(await fetchConnectedIdentifiers(sessionKey));
-          const connectedBuses: CameraBus[] = knownBuses.filter((bus: CameraBus) => connectedIdentifiers.has(bus.identifier));
-          const positions: CameraBusPosition[] = await fetchCameraBusPositions(sessionKey, connectedBuses.map((bus: CameraBus) => bus.identifier));
-          if (isCancelled) return;
-          const positionsByIdentifier: Map<string, CameraBusPosition> = new Map(positions.map((position: CameraBusPosition) => [position.identifier, position]));
-          // A bus without signal keeps its last position.
-          const previousBuses: Map<string, CameraBusStatus> = new Map(platformBusesReference.current.map((bus: CameraBusStatus) => [bus.identifier, bus]));
-          setPlatformBuses(
-            knownBuses.map((bus: CameraBus) => ({
-              coordinates: null, measuredAt: 0, heading: null, speed: null, cityBus: null,
-              ...previousBuses.get(bus.identifier),
-              ...positionsByIdentifier.get(bus.identifier),
-              ...bus,
-              isConnected: connectedIdentifiers.has(bus.identifier),
-            })),
-          );
-          setHasLoaded(true);
-          setErrorMessage("");
-        } catch (error) {
-          if (isCancelled) return;
-          if (error instanceof BusCameraRefusedError) {
-            // The key stopped working: back to the sign-in form, saying why.
-            changeSession(null);
-            setErrorMessage(`La sesión de cámaras se cerró (código ${error.code}). Ingresá de nuevo.`);
-            return;
-          }
-          setErrorMessage(error instanceof Error ? error.message : String(error));
+      isRefreshing = true;
+      try {
+        knownBuses = knownBuses ?? (await fetchCameraBuses(sessionKey));
+        const connectedIdentifiers: Set<string> = new Set(await fetchConnectedIdentifiers(sessionKey));
+        const connectedBuses: CameraBus[] = knownBuses.filter((bus: CameraBus) => connectedIdentifiers.has(bus.identifier));
+        const positions: CameraBusPosition[] = await fetchCameraBusPositions(sessionKey, connectedBuses.map((bus: CameraBus) => bus.identifier));
+        if (isCancelled) return;
+        const positionsByIdentifier: Map<string, CameraBusPosition> = new Map(positions.map((position: CameraBusPosition) => [position.identifier, position]));
+        // A bus without signal keeps its last position.
+        const previousBuses: Map<string, CameraBusStatus> = new Map(platformBusesReference.current.map((bus: CameraBusStatus) => [bus.identifier, bus]));
+        setPlatformBuses(
+          knownBuses.map((bus: CameraBus) => ({
+            coordinates: null, measuredAt: 0, heading: null, speed: null, cityBus: null,
+            ...previousBuses.get(bus.identifier),
+            ...positionsByIdentifier.get(bus.identifier),
+            ...bus,
+            isConnected: connectedIdentifiers.has(bus.identifier),
+          })),
+        );
+        setHasLoaded(true);
+        setErrorMessage("");
+      } catch (error) {
+        if (isCancelled) return;
+        if (error instanceof BusCameraRefusedError) {
+          // The key stopped working: back to the sign-in form, saying why.
+          changeSession(null);
+          setErrorMessage(`La sesión de cámaras se cerró (código ${error.code}). Ingresá de nuevo.`);
+          return;
         }
+        setErrorMessage(error instanceof Error ? error.message : String(error));
       }
+      isRefreshing = false;
       if (!isCancelled) timer = window.setTimeout(() => void refresh(), REFRESH_MILLISECONDS);
     };
 
+    // Back in the tab: now, instead of when the slowed down timer says.
+    const refreshOnReturn = (): void => {
+      if (document.hidden || isRefreshing) return;
+      window.clearTimeout(timer);
+      void refresh();
+    };
     void refresh();
+    document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
       isCancelled = true;
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshOnReturn);
     };
   }, [sessionKey, isWatching, changeSession]);
 
@@ -338,12 +354,17 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   // of each bus and positions between two reports of the platform.
   useEffect(() => {
     if (!isWatching) return;
+    // Not while the tab is hidden: every request spends the quota that all the operators share.
     const refresh = (): void => {
       if (!document.hidden) refreshCityBuses();
     };
     refresh();
     const timer: number = window.setInterval(refresh, CITY_REFRESH_MILLISECONDS);
-    return () => window.clearInterval(timer);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [isWatching, refreshCityBuses]);
 
   // The routes that pass by the incident, asked for once per incident.
@@ -365,6 +386,10 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     };
   }, [routesPoint]);
 
+  // The route of the chosen bus, asked for below.
+  const [busRoute, setBusRoute] = useState<{ tripKey: string; path: LatitudeLongitude[] | null; hasFailed: boolean } | null>(null);
+  const [positionEstimator] = useState<PositionEstimator>(() => new PositionEstimator());
+
   // The connected buses in the shape the map draws, with their direction. The chosen one stays while its camera is open,
   // even if it loses its signal for a while.
   const followedBusIdentifier: string | null = options.hasChosenBusCamera ? options.chosenBusIdentifier : null;
@@ -379,8 +404,16 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
       position.heading = bus.heading;
       headingTracker.remember(bus.identifier, bus.heading);
     });
+    // The buses whose route is known are drawn where they should be by the next refresh, and get there by then.
+    positions.forEach((position: BusPosition) => {
+      const path: LatitudeLongitude[] | null = busRoute?.path && busRoute.tripKey === tripKeyOf(position)
+        ? busRoute.path
+        : (pointRoutes?.routes.find((route: TransportRoutePath) => route.variantCode !== "" && route.variantCode === position.variantCode && route.lineName === position.line && route.path.length > 1)?.path ?? null);
+      const estimate: EstimatedPosition | null = path && positionEstimator.estimate(position, path, Date.now() + REFRESH_MILLISECONDS);
+      if (estimate) Object.assign(position, estimate, { glideMilliseconds: REFRESH_MILLISECONDS });
+    });
     return positions;
-  }, [buses, followedBusIdentifier, headingTracker]);
+  }, [buses, followedBusIdentifier, headingTracker, positionEstimator, pointRoutes, busRoute]);
 
   // An answer for an incident selected before is not used for the new one.
   const currentRoutes = pointRoutes && pointRoutes.point === routesPoint ? pointRoutes : null;
@@ -437,8 +470,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   // bus parked at the end of its line, for example), every time the bus moves.
   const routeBusIdentifier: string | null = options.showRoute ? chosenBusIdentifier : null;
   const routeBus: BusPosition | null = busPositions.find((bus: BusPosition) => bus.identifier === routeBusIdentifier) ?? null;
-  const tripKey: string = routeBus?.line ? `${routeBus.identifier}|${routeBus.line}|${routeBus.variantCode}` : "";
-  const [busRoute, setBusRoute] = useState<{ tripKey: string; path: LatitudeLongitude[] | null; hasFailed: boolean } | null>(null);
+  const tripKey: string = routeBus ? tripKeyOf(routeBus) : "";
   const currentRoute = busRoute && busRoute.tripKey === tripKey ? busRoute : null;
   const routeRequestKey: string = !tripKey || currentRoute?.path ? "" : `${tripKey}|${routeBus?.coordinates.join()}`;
   const routeBusReference = useRef<BusPosition | null>(routeBus);
@@ -504,9 +536,15 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
 
   const hasNoApproachingBuses: boolean = routesPoint !== null && !approachingList.length;
 
+  // "Ubicar" goes to where the map draws the bus.
+  const shownBuses: CameraBusStatus[] = useMemo(() => {
+    const coordinatesByIdentifier: Map<string, [number, number]> = new Map(busPositions.map((bus: BusPosition) => [bus.identifier, bus.coordinates]));
+    return buses.map((bus: CameraBusStatus) => ({ ...bus, coordinates: coordinatesByIdentifier.get(bus.identifier) ?? bus.coordinates }));
+  }, [buses, busPositions]);
+
   // The same object until something changes, so the drawer is not rendered again with every update of the page.
   return useMemo(
-    () => ({ sessionKey, buses, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
-    [sessionKey, buses, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
+    () => ({ sessionKey, buses: shownBuses, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
+    [sessionKey, shownBuses, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
   );
 }

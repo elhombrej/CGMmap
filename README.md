@@ -36,6 +36,10 @@ Two independent options say which buses are drawn; with neither in use, no bus i
 
 By default only the second one is on. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
 
+Each bus reports about once a minute, and the report arrives up to a minute late. So the buses whose route is known (the
+chosen one and those on their way to the point) are drawn where they should be now: moved along the route at the average
+speed of their last reports, for up to 90 seconds (`src/busCameras/positionEstimate.ts`).
+
 While buses are drawn, OTTO is asked every 5 seconds and the city's feed every 10 (through the shared Apps Script copy).
 
 Only the dev site keeps a log of those requests and of page errors, without passwords, keys or user names

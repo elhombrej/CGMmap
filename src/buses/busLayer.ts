@@ -27,6 +27,9 @@ export interface BusPosition {
   speed: number | null;
   reportedAt: number;
   heading: number | null;
+  // How long the marker takes to reach `coordinates`, when they are where the bus will be after that time
+  // (src/busCameras/positionEstimate.ts). Without it the marker goes to the last report.
+  glideMilliseconds?: number;
 }
 
 export interface ParsedBusFeed {
@@ -182,10 +185,10 @@ interface BusEntry {
   movedAt: number;
 }
 
-// A marker takes as long to reach a new position as the bus took to report it, within these limits, so buses keep
-// moving between two reports instead of jumping and standing still.
+// A marker takes as long to reach a new position as the bus took to report it, within these limits. Longer would look
+// smoother, but the position is already old when it arrives.
 const SHORTEST_GLIDE_MILLISECONDS: number = 2000;
-const LONGEST_GLIDE_MILLISECONDS: number = 20000;
+const LONGEST_GLIDE_MILLISECONDS: number = 8000;
 // Ten small steps a second look continuous at a bus's speed and cost little with a hundred buses in view.
 const GLIDE_STEP_MILLISECONDS: number = 100;
 
@@ -327,7 +330,7 @@ export class BusLayer {
     const destination: [number, number] = entry.glide?.target ?? [current.lat, current.lng];
     if (destination[0] === target[0] && destination[1] === target[1]) return;
     const now: number = Date.now();
-    const duration: number = Math.min(LONGEST_GLIDE_MILLISECONDS, Math.max(SHORTEST_GLIDE_MILLISECONDS, now - entry.movedAt));
+    const duration: number = entry.bus.glideMilliseconds ?? Math.min(LONGEST_GLIDE_MILLISECONDS, Math.max(SHORTEST_GLIDE_MILLISECONDS, now - entry.movedAt));
     entry.movedAt = now;
     if (!this.group.hasLayer(entry.marker) || Math.abs(current.lat - target[0]) > 0.01 || Math.abs(current.lng - target[1]) > 0.01) {
       entry.glide = null;

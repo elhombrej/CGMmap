@@ -28,7 +28,7 @@ interface PathPass {
   bearing: number;
 }
 
-function angleBetween(first: number, second: number): number {
+export function angleBetween(first: number, second: number): number {
   return Math.abs(((first - second + 540) % 360) - 180);
 }
 
