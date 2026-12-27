@@ -34,6 +34,8 @@ interface BusCameraVideoProps {
   busIdentifier: string;
   // "COETC-0022"
   title: string;
+  // Whether the bus is about to reach the selected incident.
+  isNearPoint: boolean;
   // Whether it is the bus marked on the map.
   isChosen: boolean;
   channelCount: number;
@@ -58,7 +60,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   const openVideo = (): void => {
     if (videoState !== "loading" && videoState !== "playing") setAttemptNumber((previous: number) => previous + 1);
   };
-  // "Abrir todos los videos", or a click on the same bus on the map.
+  // A click on the same bus on the map.
   const handledRequestReference = useRef<number>(props.playRequest);
   useEffect(() => {
     if (props.playRequest > handledRequestReference.current) openVideo();
@@ -246,13 +248,15 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
       </figcaption>
       <div className="bus-video-screen">
         <video ref={videoReference} muted playsInline />
+        {props.isNearPoint && <div className="bus-video-near" role="status">Cerca del punto</div>}
         {pictureNotice && <div className="bus-video-notice" role="status">{pictureNotice}</div>}
         {videoState !== "playing" && (
           <div className="bus-video-message" role="status">
-            {videoState === "loading" && "Conectando con el bus…"}
-            {videoState === "finished" && "Pausado para no gastar datos del bus"}
+            {(videoState === "loading" || (props.keepsOpen && isDown && videoState !== "failed")) && "Conectando con el bus…"}
+            {videoState === "finished" && !props.keepsOpen && "Pausado para no gastar datos del bus"}
             {videoState === "failed" && (props.keepsOpen ? `${failureMessage}. Se vuelve a abrir solo.` : failureMessage)}
-            {videoState !== "loading" && <button className="button primary" onClick={openVideo}>Abrir video</button>}
+            {/* With `keepsOpen` the video opens by itself, so there is nothing to press. */}
+            {isDown && !props.keepsOpen && <button className="button primary" onClick={openVideo}>Abrir video</button>}
           </div>
         )}
       </div>

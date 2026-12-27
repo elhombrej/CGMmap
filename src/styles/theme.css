@@ -979,7 +979,8 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 /* ---------- Bus cameras: drawer (src/components/BusCamerasDrawer.tsx) and purple buses on the map ---------- */
 .bus-marker.has-camera { --bus-color: #7c3aed; }
 /* On its way to the selected incident. */
-.bus-marker.has-camera.is-highlighted { --bus-color: #ea580c; }
+.bus-marker.has-camera.is-highlighted { --bus-color: #ea580c; transform: scale(1.25); }
+.bus-marker.has-camera.is-highlighted::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: rgba(234, 88, 12, .28); }
 /* The bus whose camera was clicked last: larger, inside a ring; its camera has a bar of the same colour. */
 .bus-marker.has-camera.is-chosen { transform: scale(1.5); }
 .bus-marker.has-camera.is-chosen::before { content: ""; position: absolute; inset: -7px; border: 2.5px solid #facc15; border-radius: 50%; background: rgba(18, 18, 18, .35); box-shadow: 0 0 0 1px #121212; }
@@ -1006,6 +1007,14 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-camera-sign-in { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
 .bus-camera-sign-in p { margin: 0; }
 .switch-options .bus-camera-sign-in { padding: 4px 0 12px; gap: 12px; }
+.approaching-buses { padding: 10px 12px 12px; border-bottom: 1px solid var(--adg-border); }
+.approaching-buses-title { margin: 0 0 6px; padding: 0 8px; font-size: 12px; font-weight: 600; }
+.approaching-bus { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-left: 3px solid transparent; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.approaching-bus .icon { flex: none; color: #ea580c; }
+.approaching-bus .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.approaching-bus:hover { background: var(--adg-muted); }
+.approaching-bus.is-chosen { border-left-color: #facc15; background: var(--adg-muted); }
+.approaching-bus-distance { flex: none; color: var(--adg-muted-fg); }
 /* Two cameras per row at most, one when the drawer is narrow; the drawer scrolls. */
 .bus-video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(240px, 50% - 1px), 1fr)); gap: 2px; }
 .bus-video { margin: 0; min-width: 0; background: #121212; color: #fafafa; }
@@ -1018,7 +1027,7 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-video-button:hover:not(:disabled) { color: var(--adg-teal); }
 .bus-video-screen { position: relative; aspect-ratio: 16 / 9; background: #000; }
 .bus-video-screen video { display: block; width: 100%; height: 100%; object-fit: contain; }
-.bus-video-open-all { flex: none; padding: 6px 10px; font-size: 11px; letter-spacing: .05em; }
+.bus-video-near { position: absolute; z-index: 1; left: 8px; top: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; color: #fff; background: #c2410c; pointer-events: none; }
 .bus-video-notice { position: absolute; z-index: 1; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 4px 10px; font-size: 12px; white-space: nowrap; color: #fafafa; background: rgba(0, 0, 0, .8); }
 .bus-video-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; font-size: 12px; text-align: center; background: rgba(0, 0, 0, .7); }
 .bus-video-message .button { padding: 6px 10px; letter-spacing: .1em; }

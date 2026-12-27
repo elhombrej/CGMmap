@@ -9,10 +9,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import type { LatitudeLongitude } from "../../shared/types";
-import { BusHeadingTracker, BusLayer, type BusPosition } from "../buses/busLayer";
+import { BusHeadingTracker, BusLayer, toTitleCase, type BusPosition } from "../buses/busLayer";
 import { recordDiagnostic, recordRepeatedDiagnostic } from "../diagnosticLog";
 import { fetchTransportRoutePaths, type TransportRoutePath } from "../transport/transportLines";
-import { findApproachingBuses, findPathOfBus, hasCurrentLine } from "./approachingBuses";
+import { findApproachingBuses, findPathOfBus, hasCurrentLine, type BusApproach } from "./approachingBuses";
 import {
   BusCameraRefusedError, canReachBusCameraServer, fetchCameraBuses, fetchCameraBusPositions, fetchConnectedIdentifiers, signInToBusCameras,
   type CameraBus, type CameraBusPosition,
@@ -22,6 +22,9 @@ import {
 const REFRESH_MILLISECONDS: number = 5000;
 // The city's feed comes through Apps Script, whose shared copy lasts 8 seconds.
 const CITY_REFRESH_MILLISECONDS: number = 10000;
+// A bus this close to the incident, along its route, is "Cerca del punto": about 45 seconds at city speed, more than
+// the usual age of a position.
+const NEAR_POINT_METERS: number = 300;
 const ACCESS_RETRY_MILLISECONDS: number = 60000;
 const SESSION_KEY_STORAGE_NAME: string = "cgm-bus-camera-session";
 
@@ -42,6 +45,19 @@ export interface ApproachingBusesSummary {
   isError: boolean;
 }
 
+// A bus on its way to the incident, as the drawer lists it.
+export interface ApproachingBus {
+  identifier: string;
+  label: string;
+  // "409 → Hospital"
+  route: string;
+  // "850 m"
+  distance: string;
+  // About to reach the incident: its camera says so until the bus passes it and leaves this list.
+  isNear: boolean;
+  coordinates: [number, number];
+}
+
 export interface BusCameras {
   // Null until the operator signs in, and again when the platform ends the session.
   sessionKey: string | null;
@@ -50,6 +66,8 @@ export interface BusCameras {
   // Whether the positions are being refreshed now.
   isWatching: boolean;
   approachingSummary: ApproachingBusesSummary;
+  // The buses on their way to the incident, nearest first; empty while that option is off.
+  approachingBuses: ApproachingBus[];
   // Why the route of the chosen bus is not drawn; "" when it is, or while it loads.
   routeProblem: string;
   hasLoaded: boolean;
@@ -154,8 +172,9 @@ export interface BusCamerasOptions {
   showApproaching: boolean;
   // Where the selected incident is, or null when none is selected. Must be the same object until it moves.
   incidentPoint: LatitudeLongitude | null;
-  // The bus the operator chose, marked on the map while its camera is in the drawer; null for none.
+  // The bus the operator chose, marked on the map; null for none.
   chosenBusIdentifier: string | null;
+  hasChosenBusCamera: boolean;
   // Whether to draw the route of the chosen bus.
   showRoute: boolean;
   // The buses of the city's feed (src/buses/useBusSession.ts) under their cityBusKey, and how to ask for new ones.
@@ -167,13 +186,15 @@ export interface BusCamerasOptions {
 
 // The dotted route of the chosen bus, in the colour of the camera buses.
 const ROUTE_LINE_STYLE: L.PolylineOptions = { color: "#7c3aed", weight: 5, opacity: 0.85, dashArray: "0 10", lineCap: "round", interactive: false };
+// The dotted line from each bus on its way to the incident, in the orange of those buses.
+const APPROACH_LINE_STYLE: L.PolylineOptions = { ...ROUTE_LINE_STYLE, color: "#ea580c" };
 // How far from the bus its route may pass: the position of a bus is less exact than the drawing.
 const ROUTE_REACH_METERS: number = 40;
 
-const NO_APPROACHING_BUSES: Map<string, number> = new Map();
+const NO_APPROACHING_BUSES: Map<string, BusApproach> = new Map();
 
 export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): BusCameras {
-  const { isOn, showAll, incidentPoint, chosenBusIdentifier, cityBusesByKey, refreshCityBuses, onOpenBus } = options;
+  const { isOn, showAll, incidentPoint, cityBusesByKey, refreshCityBuses, onOpenBus } = options;
   const [sessionKey, setSessionKey] = useState<string | null>(readStoredSessionKey);
   const [platformBuses, setPlatformBuses] = useState<CameraBusStatus[]>([]);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
@@ -186,10 +207,10 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   const platformBusesReference = useRef<CameraBusStatus[]>([]);
   platformBusesReference.current = platformBuses;
 
-  // The meters left to the incident of each bus on its way, for the layer's colour.
-  const approachingReference = useRef<Map<string, number>>(NO_APPROACHING_BUSES);
+  // The buses on their way to the incident, for the layer's colour.
+  const approachingReference = useRef<Map<string, BusApproach>>(NO_APPROACHING_BUSES);
 
-  const chosenBusReference = useRef<string | null>(chosenBusIdentifier);
+  const chosenBusReference = useRef<string | null>(null);
 
   // One layer per map instance; it is dropped when the map is recreated.
   useEffect(() => {
@@ -326,10 +347,14 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
 
   // An answer for an incident selected before is not used for the new one.
   const currentRoutes = pointRoutes && pointRoutes.point === routesPoint ? pointRoutes : null;
-  const approachingBuses: Map<string, number> = useMemo(
+  const approachingBuses: Map<string, BusApproach> = useMemo(
     () => (currentRoutes?.routes.length ? findApproachingBuses(busPositions.filter((bus: BusPosition) => bus.line), [...cityBusesByKey.values()], currentRoutes.routes, currentRoutes.point) : NO_APPROACHING_BUSES),
     [busPositions, cityBusesByKey, currentRoutes],
   );
+
+  // Without its camera in the drawer, the chosen bus is marked only while it goes to the incident.
+  const chosenBusIdentifier: string | null =
+    options.chosenBusIdentifier && (options.hasChosenBusCamera || approachingBuses.has(options.chosenBusIdentifier)) ? options.chosenBusIdentifier : null;
 
   // Draws the buses the options ask for whenever anything changes; an empty list (signed out) clears the map.
   useEffect(() => {
@@ -341,6 +366,35 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     layer.update(isWatching ? busPositions.filter((bus: BusPosition) => showAll || approachingBuses.has(bus.identifier) || bus.identifier === chosenBusIdentifier) : []);
     layer.setVisibility(isWatching);
   }, [busPositions, approachingBuses, chosenBusIdentifier, showAll, isWatching, map]);
+
+  // What each of those buses still has to travel, as dotted lines that end at the incident.
+  useEffect(() => {
+    if (!map || !approachingBuses.size) return;
+    const lines: L.Polyline[] = [...approachingBuses.values()].filter((approach: BusApproach) => approach.pathFromPoint.length > 1).map((approach: BusApproach) => L.polyline(approach.pathFromPoint, APPROACH_LINE_STYLE));
+    const lineGroup: L.LayerGroup = L.layerGroup(lines).addTo(map);
+    return () => {
+      lineGroup.remove();
+    };
+  }, [map, approachingBuses]);
+
+  const approachingList: ApproachingBus[] = useMemo(
+    () =>
+      busPositions
+        .flatMap((bus: BusPosition) => {
+          const approach: BusApproach | undefined = approachingBuses.get(bus.identifier);
+          return approach ? [{ bus, distanceLeft: approach.distanceLeft }] : [];
+        })
+        .sort((first, second) => first.distanceLeft - second.distanceLeft)
+        .map(({ bus, distanceLeft }) => ({
+          identifier: bus.identifier,
+          label: String(bus.busNumber),
+          route: `${bus.line}${bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}`,
+          distance: formatDistance(distanceLeft),
+          isNear: distanceLeft <= NEAR_POINT_METERS,
+          coordinates: bus.coordinates,
+        })),
+    [busPositions, approachingBuses],
+  );
 
   // The route of the chosen bus. It is asked for again when the bus starts another trip and, while none was found (a
   // bus parked at the end of its line, for example), every time the bus moves.
@@ -401,18 +455,17 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     if (!currentRoutes || !hasLoaded) return { message: "Buscando buses que van hacia el punto…", isError: false };
     if (currentRoutes.hasFailed) return { message: "No se pudieron leer los recorridos de la Intendencia.", isError: true };
     if (!currentRoutes.routes.length) return { message: "Ninguna línea de transporte pasa por el punto.", isError: false };
-    if (!approachingBuses.size) return { message: "Ningún bus con cámara va hacia el punto ahora.", isError: false };
-    const [nearestIdentifier, nearestDistance]: [string, number] = [...approachingBuses].reduce((nearest, candidate) => (candidate[1] < nearest[1] ? candidate : nearest));
-    const nearestLabel: string = buses.find((bus: CameraBusStatus) => bus.identifier === nearestIdentifier)?.label ?? "";
+    const [nearestBus]: ApproachingBus[] = approachingList;
+    if (!nearestBus) return { message: "Ningún bus con cámara va hacia el punto ahora.", isError: false };
     return {
-      message: `${approachingBuses.size === 1 ? "1 bus va" : `${approachingBuses.size} buses van`} hacia el punto. El más cercano, ${nearestLabel}, a ${formatDistance(nearestDistance)}.`,
+      message: `${approachingList.length === 1 ? "1 bus va" : `${approachingList.length} buses van`} hacia el punto. El más cercano, ${nearestBus.label}, a ${nearestBus.distance}.`,
       isError: false,
     };
-  }, [incidentPoint, currentRoutes, hasLoaded, approachingBuses, buses]);
+  }, [incidentPoint, currentRoutes, hasLoaded, approachingList]);
 
   // The same object until something changes, so the drawer is not rendered again with every update of the page.
   return useMemo(
-    () => ({ sessionKey, buses, isWatching, approachingSummary, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
-    [sessionKey, buses, isWatching, approachingSummary, routeProblem, hasLoaded, errorMessage, signIn, signOut],
+    () => ({ sessionKey, buses, isWatching, approachingSummary, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
+    [sessionKey, buses, isWatching, approachingSummary, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
   );
 }

@@ -68,14 +68,48 @@ export function findPasses(path: LatitudeLongitude[], point: LatitudeLongitude):
   return passes;
 }
 
-// Meters the bus still has to travel along the path to the point, or null when it is not on its way.
-function distanceAlongPath(bus: BusPosition, path: LatitudeLongitude[], pointPasses: PathPass[]): number | null {
+// What a bus on its way still has to travel.
+export interface BusApproach {
+  distanceLeft: number;
+  // From the point back to the bus, so that the lines of several buses match where they share a street. Empty when
+  // the route has no drawing.
+  pathFromPoint: LatitudeLongitude[];
+}
+
+// The stretch of a path between two distances from its start.
+function cutPath(path: LatitudeLongitude[], fromDistance: number, toDistance: number): LatitudeLongitude[] {
+  const stretch: LatitudeLongitude[] = [];
+  let distanceAlong: number = 0;
+  for (let index: number = 1; index < path.length; index++) {
+    const start: LatitudeLongitude = path[index - 1];
+    const end: LatitudeLongitude = path[index];
+    const segmentLength: number = distanceMeters(start, end);
+    const segmentEnd: number = distanceAlong + segmentLength;
+    if (segmentLength > 0 && segmentEnd >= fromDistance && distanceAlong <= toDistance) {
+      const spotAt = (distance: number): LatitudeLongitude => {
+        const fraction: number = Math.min(1, Math.max(0, (distance - distanceAlong) / segmentLength));
+        return [start[0] + (end[0] - start[0]) * fraction, start[1] + (end[1] - start[1]) * fraction];
+      };
+      if (!stretch.length) stretch.push(spotAt(fromDistance));
+      stretch.push(spotAt(toDistance));
+    }
+    distanceAlong = segmentEnd;
+  }
+  return stretch;
+}
+
+// What the bus still has to travel along the path to the point, or null when it is not on its way.
+function approachAlongPath(bus: BusPosition, path: LatitudeLongitude[], pointPasses: PathPass[]): BusApproach | null {
   const busPasses: PathPass[] = findPasses(path, bus.coordinates)
     .filter((pass: PathPass) => bus.heading === null || angleBetween(pass.bearing, bus.heading) <= 90)
     .sort((first: PathPass, second: PathPass) => first.distanceAway - second.distanceAway);
   if (!busPasses.length) return null;
   const distancesAhead: number[] = pointPasses.map((pass: PathPass) => pass.distanceAlong - busPasses[0].distanceAlong).filter((distance: number) => distance > 0);
-  return distancesAhead.length ? Math.min(...distancesAhead) : null;
+  if (!distancesAhead.length) return null;
+  const distanceLeft: number = Math.min(...distancesAhead);
+  if (distanceLeft > LONGEST_APPROACH_METERS) return null;
+  const startDistance: number = busPasses[0].distanceAlong;
+  return { distanceLeft, pathFromPoint: cutPath(path, startDistance, startDistance + distanceLeft).reverse() };
 }
 
 // Whether the paths are drawn against the direction of travel. The layer does not document it, so the buses that
@@ -99,9 +133,9 @@ function areAgainstTravel(buses: BusPosition[], findRoutes: (bus: BusPosition) =
   return againstCount >= 3 && againstCount > alongCount * 2;
 }
 
-// Returns the meters left to the point for every bus on its way to it, by bus identifier. `buses` carry the line
+// Returns what is left to the point for every bus on its way to it, by bus identifier. `buses` carry the line
 // and variant of the city's feed; `cityBuses` are all the buses of that feed, which help to read the layer.
-export function findApproachingBuses(buses: BusPosition[], cityBuses: BusPosition[], routes: TransportRoutePath[], point: LatitudeLongitude): Map<string, number> {
+export function findApproachingBuses(buses: BusPosition[], cityBuses: BusPosition[], routes: TransportRoutePath[], point: LatitudeLongitude): Map<string, BusApproach> {
   const routesByVariant: Map<string, TransportRoutePath[]> = new Map();
   const routesByLine: Map<string, TransportRoutePath[]> = new Map();
   routes.forEach((route: TransportRoutePath) => {
@@ -125,28 +159,29 @@ export function findApproachingBuses(buses: BusPosition[], cityBuses: BusPositio
     }),
   );
 
-  const distancesByIdentifier: Map<string, number> = new Map();
+  const approachesByIdentifier: Map<string, BusApproach> = new Map();
   let matchedCount: number = 0;
   buses.forEach((bus: BusPosition) => {
     const busRoutes: TransportRoutePath[] = findRoutes(bus);
     if (busRoutes.length) matchedCount++;
     // By line name both directions match, so a bus whose direction is unknown could be going either way.
     const canTellDirection: boolean = usesVariantCodes || bus.heading !== null;
-    const distances: number[] = (canTellDirection ? busRoutes : []).flatMap((route: TransportRoutePath) => {
+    const approaches: BusApproach[] = (canTellDirection ? busRoutes : []).flatMap((route: TransportRoutePath) => {
       const { path, pointPasses } = travelPaths.get(route)!;
-      if (path.length > 1) return distanceAlongPath(bus, path, pointPasses) ?? [];
+      if (path.length > 1) return approachAlongPath(bus, path, pointPasses) ?? [];
       // The server gave no drawing: the bus counts when it heads towards the point.
       const isHeadingThere: boolean = bus.heading !== null && angleBetween(bus.heading, bearingDegrees(bus.coordinates, point)) <= DIRECT_HEADING_TOLERANCE_DEGREES;
-      return isHeadingThere ? distanceMeters(bus.coordinates, point) : [];
+      const distanceLeft: number = distanceMeters(bus.coordinates, point);
+      return isHeadingThere && distanceLeft <= LONGEST_APPROACH_METERS ? { distanceLeft, pathFromPoint: [] } : [];
     });
-    const shortestDistance: number = Math.min(...distances);
-    if (shortestDistance <= LONGEST_APPROACH_METERS) distancesByIdentifier.set(bus.identifier, shortestDistance);
+    const [nearestApproach]: BusApproach[] = approaches.sort((first: BusApproach, second: BusApproach) => first.distanceLeft - second.distanceLeft);
+    if (nearestApproach) approachesByIdentifier.set(bus.identifier, nearestApproach);
   });
   recordRepeatedDiagnostic(
     "buses hacia el punto",
-    `${distancesByIdentifier.size} de ${matchedCount} en esas líneas (${buses.length} con línea conocida); por ${usesVariantCodes ? "variante" : "nombre de línea"}${isReversed ? ", dibujo invertido" : ""}`,
+    `${approachesByIdentifier.size} de ${matchedCount} en esas líneas (${buses.length} con línea conocida); por ${usesVariantCodes ? "variante" : "nombre de línea"}${isReversed ? ", dibujo invertido" : ""}`,
   );
-  return distancesByIdentifier;
+  return approachesByIdentifier;
 }
 
 // The path of the variant a bus is running, among the routes that pass by where it is; null when none fits.

@@ -1,11 +1,11 @@
 // The bus cameras drawer. The "Buses OTTO" switch of src/components/Sidebar.tsx opens it, and so does a click on a
-// camera bus of the map. It only holds the open cameras (src/components/BusCameraVideo.tsx), one under the other and
-// at most two per row. The data comes from src/busCameras/useBusCameras.ts and src/App.tsx owns which cameras are
+// camera bus of the map. On top it lists the buses on their way to the selected incident: a click goes to the bus on
+// the map. Below are the open cameras (src/components/BusCameraVideo.tsx), at most two per row. The data comes from src/busCameras/useBusCameras.ts and src/App.tsx owns which cameras are
 // open, because the map opens them.
 
 import { memo, type ReactElement } from "react";
 import type { CameraBus } from "../busCameras/busCameraApi";
-import type { BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
+import type { ApproachingBus, BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
 import { Icon } from "../icons";
 import { BusCameraVideo } from "./BusCameraVideo";
 import { DrawerResizeHandle } from "./DrawerResizeHandle";
@@ -19,7 +19,6 @@ interface BusCamerasDrawerProps {
   chosenIdentifier: string | null;
   // How many times each one was asked to play; one that was never asked stays stopped.
   playRequests: Record<string, number>;
-  onPlayAll: () => void;
   // "Mantener los videos abiertos", in the sidebar.
   keepsVideosOpen: boolean;
   onCloseCamera: (identifier: string) => void;
@@ -42,17 +41,30 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
         <div className="grow">
           <h2 className="split-title">Cámaras de buses</h2>
         </div>
-        {sessionKey && openCameras.length > 0 && (
-          <button type="button" className="button bus-video-open-all" onClick={props.onPlayAll} title="Vuelve a abrir los videos que se pausaron o se cortaron">
-            Abrir todos los videos
-          </button>
-        )}
         <button className="icon-button" onClick={props.onClose} title="Cerrar" aria-label="Cerrar cámaras de buses" style={{ color: "inherit" }}>
           <Icon name="x" size={20} />
         </button>
       </header>
       <div className="panel-scroll">
         {busCameras.errorMessage && <div className="status-line is-error" role="alert">{busCameras.errorMessage}</div>}
+        {busCameras.approachingBuses.length > 0 && (
+          <section className="approaching-buses" aria-label="Buses que van al incidente">
+            <h3 className="approaching-buses-title">Van al incidente · {busCameras.approachingBuses.length}</h3>
+            {busCameras.approachingBuses.map((bus: ApproachingBus) => (
+              <button
+                key={bus.identifier}
+                type="button"
+                className={`approaching-bus ${bus.identifier === props.chosenIdentifier ? "is-chosen" : ""}`}
+                onClick={() => props.onLocate(bus.identifier, bus.coordinates)}
+                title="Ver el bus en el mapa"
+              >
+                <Icon name="bus" size={15} />
+                <span className="grow"><strong>{bus.label}</strong> {bus.route}</span>
+                <span className="approaching-bus-distance">{bus.distance}</span>
+              </button>
+            ))}
+          </section>
+        )}
         {sessionKey && openCameras.length > 0 ? (
           <div className="bus-video-grid">
             {openCameras.map((bus: CameraBus) => {
@@ -66,6 +78,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
                   sessionKey={sessionKey}
                   busIdentifier={bus.identifier}
                   title={bus.label}
+                  isNearPoint={busCameras.approachingBuses.some((approachingBus: ApproachingBus) => approachingBus.identifier === bus.identifier && approachingBus.isNear)}
                   isChosen={bus.identifier === props.chosenIdentifier}
                   channelCount={bus.channelCount}
                   playRequest={props.playRequests[bus.identifier] ?? 0}
@@ -78,7 +91,9 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
           </div>
         ) : (
           <div className="small muted drawer-empty">
-            {sessionKey ? "Elegí un incidente en el mapa para ver los buses que van hacia él, o prendé \"Mostrar todos en el mapa\". Tocá un bus para ver su cámara acá." : "Ingresá con tu usuario en Buses OTTO, en el panel izquierdo."}
+            {busCameras.approachingBuses.length > 0
+              ? "Tocá un bus de la lista para ir a él y después tocalo en el mapa para ver su cámara."
+              : sessionKey ? "Elegí un incidente en el mapa para ver los buses que van hacia él, o prendé \"Mostrar todos en el mapa\". Tocá un bus para ver su cámara acá." : "Ingresá con tu usuario en Buses OTTO, en el panel izquierdo."}
           </div>
         )}
       </div>

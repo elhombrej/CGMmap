@@ -19,7 +19,7 @@ The "Buses OTTO" switch of the left panel shows the buses with live cameras and 
 which has its own users: the form under the switch sends the password only to that server and keeps the session until the
 tab closes. A click on a bus opens its camera in the drawer, where the picture can be copied or downloaded. With
 "Mantener los videos abiertos" (on by default) the videos of the drawer play while the page is in view and open again by
-themselves when they are cut. Without it a video stops after 3 minutes, and "Abrir video" or "Abrir todos los videos" opens it. The page reads
+themselves when they are cut. Without it a video stops after 3 minutes, and "Abrir video" opens it. The page reads
 the server directly, so Edge or Chrome asks once for access to the local network.
 
 The switch only appears on computers that reach that server. The drawer opens beside the others, and closes the left panel
@@ -29,7 +29,8 @@ Two independent options say which buses are drawn; with neither in use, no bus i
 
 - "Mostrar todos en el mapa": every connected bus, in purple.
 - "Mostrar los que van al incidente elegido": the buses on their way to the selected Waze report or event, in orange, up to
-  5 km before it (`src/busCameras/approachingBuses.ts`). It joins the line of each bus in the city's feed with the paths of
+  5 km before it (`src/busCameras/approachingBuses.ts`). Each has a dotted line to the incident and a row in the
+  drawer, which goes to the bus on the map. Its camera says "Cerca del punto" in the last 300 m. It joins the line of each bus in the city's feed with the paths of
   the Intendencia's transport layer, which only answers inside its network.
 
 By default only the second one is on. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
