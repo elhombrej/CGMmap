@@ -488,16 +488,18 @@ function EventRow({ trackedEvent, isUnread, isLastOpened, now, onOpen }: EventRo
 interface ToggleRowProps {
   label: string;
   meta?: string;
+  // Shown as "con error" in the place of `meta`, with this text on hover.
+  problem?: string;
   isChecked: boolean;
   onChange: (isChecked: boolean) => void;
 }
 
 // A labelled on/off switch, also used by the sidebar.
-export function ToggleRow({ label, meta, isChecked, onChange }: ToggleRowProps): ReactElement {
+export function ToggleRow({ label, meta, problem, isChecked, onChange }: ToggleRowProps): ReactElement {
   return (
     <label className="toggle-row">
       <span className="grow">{label}</span>
-      {meta && <span className="meta">{meta}</span>}
+      {problem ? <span className="meta is-error" title={problem}>con error</span> : meta && <span className="meta">{meta}</span>}
       <span className="switch">
         <input type="checkbox" checked={isChecked} onChange={(changeEvent) => onChange(changeEvent.target.checked)} />
         <span />

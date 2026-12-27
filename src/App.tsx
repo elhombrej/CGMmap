@@ -58,7 +58,7 @@ import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./senso
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
-import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
+import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor, controllerStatusTextColor } from "./map/mapLayers";
 import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
@@ -1218,7 +1218,7 @@ export function App(): ReactElement {
   const sensorLoadStatus: LoadStatus = sensorStatus.errorMessage
     ? { message: friendlyLoadError(sensorStatus.errorMessage), detail: sensorStatus.errorMessage, isError: true }
     : sensorStatus.loadedAt
-      ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: sensorStatus.downCount > 0 }
+      ? { message: `${sensorStatus.sensors.length} en Montevideo · ${sensorStatus.downCount ? `${sensorStatus.downCount} caído${sensorStatus.downCount === 1 ? "" : "s"}` : "todos funcionando"} · ${formatClockTime(sensorStatus.loadedAt)}`, isError: false }
       : { message: "Cargando…", isError: false };
 
   const controllerLoadStatus: LoadStatus = controllerStatus.errorMessage
@@ -1363,7 +1363,6 @@ export function App(): ReactElement {
         viaPublicaCount={viaPublica.works.length}
         onSetViaPublicaLayer={setViaPublicaLayer}
         onClose={() => setIsSidebarOpen(false)}
-        omniaNeedsLogin={controllerStatus.errorMessage === OMNIA_LOGIN_MESSAGE}
         onNotify={notify}
       />
 

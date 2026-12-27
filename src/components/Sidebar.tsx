@@ -51,7 +51,7 @@ interface SidebarProps {
   canUseTransportLines: boolean;
   uteUpdatedAtText: string;
   uteError: string;
-  // "Controladores Omnia" (useControllerStatus): status line and how many are not "On".
+  // "Controladores Omnia" (useControllerStatus): whether it loads and how many are not "On".
   controllerStatus: LoadStatus;
   controllerAlarmCount: number;
   trafficLightStatus: LoadStatus;
@@ -75,8 +75,6 @@ interface SidebarProps {
   viaPublicaCount: number;
   onSetViaPublicaLayer: (isChecked: boolean) => void;
   onClose: () => void;
-  // Omnia refused the request because this browser has no Omnia session: the error line links to Omnia's sign-in.
-  omniaNeedsLogin: boolean;
   // Short confirmation toasts (App.tsx notify), used by "Publicar en X".
   onNotify: (message: string, isSuccess: boolean) => void;
   // Asks the browser for permission before turning "Aviso del navegador" on (App.tsx enableBrowserNotifications).
@@ -119,6 +117,9 @@ interface SwitchWithOptionsProps {
   switchKey: string;
   label: string;
   meta?: string;
+  // Why the layer could not be loaded, or "". The row says "con error", with the reason on hover: nothing else in the
+  // panel tells that what the map shows may be old.
+  problem?: string;
   isChecked: boolean;
   onChange: (isChecked: boolean) => void;
   settings: UserSettings;
@@ -141,9 +142,14 @@ const FESTIVE_ROW_DECORATION: Record<string, { iconName: string; color: string }
   controllers: { iconName: "ornament", color: "#d9707a" },
 };
 
+// The failure of a layer, for its row; "" while it loads well.
+function problemOf(status: LoadStatus): string {
+  return status.isError ? status.message : "";
+}
+
 // A layer switch with its options right under it: the arrow on the left opens them, the switch keeps working
 // on its own. Every layer's configuration lives here, instead of in separate sections.
-function SwitchWithOptions({ switchKey, label, meta, isChecked, onChange, settings, updateSettings, children }: SwitchWithOptionsProps): ReactElement {
+function SwitchWithOptions({ switchKey, label, meta, problem, isChecked, onChange, settings, updateSettings, children }: SwitchWithOptionsProps): ReactElement {
   const isOpen: boolean = Boolean(children) && settings.openSwitchOptions.includes(switchKey);
   // The switch and its options together are brought into view when the options open.
   const wrapperReference = useRevealOnOpen<HTMLDivElement>(isOpen);
@@ -164,7 +170,7 @@ function SwitchWithOptions({ switchKey, label, meta, isChecked, onChange, settin
             <Icon name={FESTIVE_ROW_DECORATION[switchKey].iconName} size={16} strokeWidth={2} />
           </span>
         )}
-        <ToggleRow label={label} meta={meta} isChecked={isChecked} onChange={onChange} />
+        <ToggleRow label={label} meta={meta} problem={problem} isChecked={isChecked} onChange={onChange} />
       </div>
       {isOpen && <div className="switch-options">{children}</div>}
     </div>
@@ -239,12 +245,13 @@ export function Sidebar(props: SidebarProps): ReactElement {
         </div>
         )}
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
-          <SwitchWithOptions switchKey="cameras" label="Cámaras" meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps} />
-          <SwitchWithOptions switchKey="waze" label="Waze" meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} {...sectionProps}>
+          <SwitchWithOptions switchKey="cameras" label="Cámaras" problem={problemOf(props.cameraStatus)} meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps} />
+          <SwitchWithOptions switchKey="waze" label="Waze" problem={problemOf(props.wazeStatus)} meta={String(props.wazeAlertCount || "")} isChecked={settings.showWaze} onChange={(isChecked) => updateSettings({ showWaze: isChecked })} {...sectionProps}>
             <WazeOptions settings={settings} updateSettings={updateSettings} />
           </SwitchWithOptions>
           <SwitchWithOptions
             switchKey="trafficLights"
+            problem={problemOf(props.trafficLightStatus)}
             label="Semáforos"
             meta={props.trafficLightOpenCount ? String(props.trafficLightOpenCount) : ""}
             isChecked={settings.showTrafficLights}
@@ -262,6 +269,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
           {props.hasBusCameraAccess && (
             <SwitchWithOptions
               switchKey="cameraBuses"
+              problem={settings.showCameraBuses ? busCameras.errorMessage : ""}
               label="Buses OTTO"
               meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : "falta ingresar") : ""}
               isChecked={settings.showCameraBuses}
@@ -275,17 +283,12 @@ export function Sidebar(props: SidebarProps): ReactElement {
                 <>
                   <ToggleRow label="Mostrar todos en el mapa" isChecked={settings.showAllCameraBuses} onChange={(isChecked) => updateSettings({ showAllCameraBuses: isChecked })} />
                   <ToggleRow label="Mostrar los que van al incidente elegido" isChecked={settings.showApproachingCameraBuses} onChange={(isChecked) => updateSettings({ showApproachingCameraBuses: isChecked })} />
-                  {settings.showCameraBuses && settings.showApproachingCameraBuses && (
-                    <div className={`status-line ${busCameras.approachingSummary.isError ? "is-error" : ""}`} role="status">{busCameras.approachingSummary.message}</div>
-                  )}
                   <ToggleRow label="Mostrar el recorrido del bus elegido" isChecked={settings.showCameraBusRoute} onChange={(isChecked) => updateSettings({ showCameraBusRoute: isChecked })} />
-                  {busCameras.routeProblem && <div className="status-line" role="status">{busCameras.routeProblem}</div>}
                   <ToggleRow label="Mantener los videos abiertos" isChecked={settings.keepBusVideosOpen} onChange={(isChecked) => updateSettings({ keepBusVideosOpen: isChecked })} />
                   <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente.</p>
                   <div className="bus-camera-links">
                     <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>
                   </div>
-                  {busCameras.errorMessage && <div className="status-line is-error">{busCameras.errorMessage}</div>}
                 </>
               ) : (
                 <BusCameraSignIn busCameras={busCameras} onSignedIn={() => {
@@ -297,6 +300,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
           )}
           <SwitchWithOptions
             switchKey="buses"
+            problem={busSession.isError ? busSession.statusMessage : ""}
             label="Todos los buses"
             meta={busSession.secondsLeft && busSession.showAllBuses ? `${busSession.allCount} · ${busSession.secondsLeft} s` : ""}
             isChecked={busSession.showAllBuses}
@@ -320,6 +324,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
           )}
           <SwitchWithOptions
             switchKey="sensors"
+            problem={problemOf(props.sensorStatus)}
             label="Sensores Acyclica"
             meta={props.sensorDownCount ? `${props.sensorDownCount} caído${props.sensorDownCount === 1 ? "" : "s"}` : ""}
             isChecked={settings.showSensors}
@@ -331,6 +336,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
           </SwitchWithOptions>
           <SwitchWithOptions
             switchKey="ute"
+            problem={(settings.showUte || settings.keepUteRedZones) && props.uteError ? friendlyLoadError(props.uteError) : ""}
             label="UTE"
             meta={props.uteRedCount ? `${props.uteRedCount} en rojo` : ""}
             isChecked={settings.showUte}
@@ -339,13 +345,13 @@ export function Sidebar(props: SidebarProps): ReactElement {
           >
             <UteOptions settings={settings} updateSettings={updateSettings} updatedAtText={props.uteUpdatedAtText} />
           </SwitchWithOptions>
-          {(settings.showUte || settings.keepUteRedZones) && props.uteError && <div className="status-line is-error" title={props.uteError}>UTE: {friendlyLoadError(props.uteError)}</div>}
           {/* Omnia is read only through the CGM Conector extension: without it these switches could never work, so
               they are not shown at all (the "CGM Conector" section below offers the download). */}
           {hasConnector && (
             <>
               <SwitchWithOptions
                 switchKey="controllers"
+                problem={problemOf(props.controllerStatus)}
                 label="Controladores Omnia"
                 meta={props.controllerAlarmCount ? `${props.controllerAlarmCount} fuera de On` : ""}
                 isChecked={settings.watchControllers}
@@ -372,25 +378,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
               Principales líneas de transporte (recorridos de ómnibus de la Intendencia). Si ocurren incidentes sobre estas calles, hay que publicarlos en X.
             </p>
           </SwitchWithOptions>
-          )}
-          {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
-          {/* Load details only matter when something fails, so only failures are shown. */}
-          {props.wazeStatus.isError && <div className="status-line is-error" title={props.wazeStatus.detail}>Waze: {props.wazeStatus.message}</div>}
-          {props.cameraStatus.isError && <div className="status-line is-error" title={props.cameraStatus.detail}>Cámaras: {props.cameraStatus.message}</div>}
-          {props.sensorStatus.isError && <div className="status-line is-error" title={props.sensorStatus.detail}>Sensores: {props.sensorStatus.message}</div>}
-          {props.trafficLightStatus.isError && <div className="status-line is-error" title={props.trafficLightStatus.detail}>Semáforos: {props.trafficLightStatus.message}</div>}
-          {/* Without the extension the error only shows with the switch on; any other Omnia error (no session…)
-              always shows, because alarms are read even with the switch off. */}
-          {props.controllerStatus.isError && (settings.watchControllers || !/falta la extensión/.test(props.controllerStatus.message)) && (
-            <div className="status-line is-error" title={props.controllerStatus.detail}>
-              Omnia: {props.controllerStatus.message}
-              {props.omniaNeedsLogin && (
-                <>
-                  {" "}
-                  <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
-                </>
-              )}
-            </div>
           )}
         </FoldingSection>
 

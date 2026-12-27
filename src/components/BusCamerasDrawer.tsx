@@ -50,6 +50,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
       </header>
       <div className="panel-scroll">
         {busCameras.errorMessage && <div className="status-line is-error" role="alert">{busCameras.errorMessage}</div>}
+        {busCameras.routeProblem && <div className="status-line approaching-none" role="status">{busCameras.routeProblem}</div>}
         {props.showsApproachingBuses && <ApproachingBusList busCameras={busCameras} chosenIdentifier={props.chosenIdentifier} onLocate={props.onLocate} />}
         {sessionKey && openCameras.length > 0 ? (
           <div className="bus-video-grid">
