@@ -13,8 +13,9 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import type L from "leaflet";
 import { BusVideoPlayer, INITIAL_VIDEO_VIEW, type VideoView } from "../busCameras/busVideoPlayer";
 import { CameraRecorder, PIECE_MILLISECONDS } from "../busCameras/cameraRecorder";
+import { forgetCamera, publishPiece } from "../busCameras/openCameraPieces";
 import type { RecordingFile } from "../busCameras/recordingFile";
-import { cameraKeyOf, countPieces, readPieces, savePiece } from "../busCameras/recordingStore";
+import { cameraKeyOf, countPieces, readPieces, savePiece, type RecordingPiece } from "../busCameras/recordingStore";
 import { usePictureZoom } from "../busCameras/usePictureZoom";
 import { buildFileName, copyVideoFrame, saveFile } from "../busCameras/videoSnapshot";
 import { buildVideoTrack, pathOf, reportsOf, type TrackPoint } from "../busCameras/videoTrack";
@@ -46,7 +47,7 @@ interface BusCameraVideoProps {
   busIdentifier: string;
   // "COETC-0022"
   title: string;
-  // Whether the bus is about to reach the selected incident.
+  // Whether the bus is about to reach the selected point, or any accident or stopped vehicle.
   isNearPoint: boolean;
   // Whether it is a little before that.
   isArriving: boolean;
@@ -94,7 +95,10 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   useEffect(() => {
     const [firstVideo, secondVideo, pictureCanvas] = [firstVideoReference.current, secondVideoReference.current, pictureCanvasReference.current];
     if (!firstVideo || !secondVideo || !pictureCanvas) return;
-    const recorder: CameraRecorder = new CameraRecorder(cameraKeyOf(busIdentifier, channel), savePiece);
+    const recorder: CameraRecorder = new CameraRecorder(cameraKeyOf(busIdentifier, channel), (piece: RecordingPiece) => {
+      publishPiece(piece);
+      return savePiece(piece);
+    });
     recorderReference.current = recorder;
     const player: BusVideoPlayer = new BusVideoPlayer({
       sessionKey, busIdentifier, channel, pictureCanvas, recorder,
@@ -108,6 +112,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     player.open();
     return () => {
       player.destroy();
+      forgetCamera(cameraKeyOf(busIdentifier, channel));
       playerReference.current = null;
     };
   }, [sessionKey, busIdentifier, channel, resetZoom]);

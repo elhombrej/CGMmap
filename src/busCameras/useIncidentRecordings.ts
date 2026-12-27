@@ -3,20 +3,25 @@
 // (src/busCameras/useIncidentApproaches.ts), and src/components/IncidentRecordings.tsx lists the videos in the detail.
 //
 // A recording starts when a moving bus is about to arrive and ends some seconds after it left the point behind. Each
-// incident gets three at most, some minutes apart, one bus at a time. They are deleted 12 hours after they were made,
+// incident gets three at most, some minutes apart, one bus at a time. An incident marked "Visto" is not recorded any more;
+// one marked "No ubicable" is, because a bus may be the one that finds it. The points that
+// the operator added (src/busCameras/ownPoints.ts) are recorded too, but their videos stay in this computer. They are deleted 12 hours after they were made,
 // whatever became of the incident.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TrackedEvent } from "../../shared/types";
+import type { BusPosition } from "../buses/busLayer";
 import { startBackgroundTimer, waitInBackground } from "../backgroundTimer";
 import { recordDiagnostic } from "../diagnosticLog";
 import { incidentIdentifiersOf } from "../waze/eventGroups";
 import { MAXIMUM_OPEN_BUS_CAMERAS } from "../settings";
 import {
-  findFingerprint, isRecordingMissing, isRecordingOf, listIncidentRecordings, MAXIMUM_RECORDINGS_PER_INCIDENT, readRecordingContents, saveIncidentRecording,
+  findFingerprint, isOfOwnPoint, isRecordingMissing, isRecordingOf, listIncidentRecordings, MAXIMUM_RECORDINGS_PER_INCIDENT, readRecordingContents, saveIncidentRecording,
   type IncidentRecording, type RecordingContents,
 } from "./incidentRecordingStore";
-import { PassRecording } from "./passRecording";
+import { isCameraReceiving } from "./openCameraPieces";
+import { isOwnPoint } from "./ownPointIdentifier";
+import { PassRecording, passCameraKeyOf } from "./passRecording";
 import { measureDistance } from "./positionEstimate";
 import type { RecordingFile } from "./recordingFile";
 import { askForRecordings, claimIncident, downloadRecording, LARGEST_SHARED_BYTES, sendRecording, syncRecordings, type SharedRecording } from "./recordingShare";
@@ -33,6 +38,8 @@ const STANDING_LIMIT_MILLISECONDS: number = 2 * 60000;
 // The point is behind when the bus reports from beyond it by more than the error of a position. From then on the
 // recording goes on a little.
 const POSITION_ERROR_METERS: number = 30;
+// The drawn position is an estimate: from this far beyond the point the bus is taken to have passed.
+const BEHIND_METERS: number = 80;
 const AFTER_POINT_MILLISECONDS: number = 15000;
 // A bus that never gets there is let go.
 const LONGEST_RECORDING_MILLISECONDS: number = 8 * 60000;
@@ -56,6 +63,11 @@ interface ActiveRecording {
   cancelTimer: () => void;
 }
 
+// Whether nobody needs more videos of an incident, because an operator already saw it.
+function isSeen(incident: TrackedEvent): boolean {
+  return incident.review?.status === "confirmed";
+}
+
 export interface IncidentRecordings {
   // The ones of an incident that this computer has, newest first, three at most.
   recordingsOf: (incident: TrackedEvent) => IncidentRecording[];
@@ -64,6 +76,8 @@ export interface IncidentRecordings {
   // The bus that is recording the incident now ("COETC-0022"), or "".
   recordingBusOf: (incident: TrackedEvent) => string;
   isRecording: boolean;
+  // The buses that are being recorded and have not left the point behind yet.
+  arrivingBusIdentifiers: string[];
   // Reads a video from the disk. Rejects with a message for the operator.
   openRecording: (recording: IncidentRecording) => Promise<RecordingContents>;
 }
@@ -74,7 +88,9 @@ interface IncidentRecordingsOptions {
   sessionKey: string | null;
   incidents: TrackedEvent[];
   approaches: IncidentApproaches;
-  openCameraCount: number;
+  // The buses with an open camera.
+  openCameraIdentifiers: string[];
+  busPositions: BusPosition[];
 }
 
 function isSameIncident(first: TrackedEvent, second: TrackedEvent): boolean {
@@ -101,7 +117,7 @@ function findPassingTime({ approach, startedAt }: ActiveRecording, approaches: I
   return latest && latest.at > startedAt && !isStillComing ? latest.at : null;
 }
 
-export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches, openCameraCount }: IncidentRecordingsOptions): IncidentRecordings {
+export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches, openCameraIdentifiers, busPositions }: IncidentRecordingsOptions): IncidentRecordings {
   const [ownRecordings, setOwnRecordings] = useState<IncidentRecording[]>([]);
   const [sharedRecordings, setSharedRecordings] = useState<SharedRecording[]>([]);
   const [activeRecordings, setActiveRecordings] = useState<ActiveRecording[]>([]);
@@ -143,7 +159,7 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
     const sync = async (): Promise<void> => {
       try {
         const held: IncidentRecording[] = await readOwnRecordings();
-        const { recordings, toSend } = await syncRecordings(held);
+        const { recordings, toSend } = await syncRecordings(held.filter((recording: IncidentRecording) => !isOfOwnPoint(recording)));
         if (isCancelled) return;
         setSharedRecordings((previous: SharedRecording[]) => (JSON.stringify(previous) === JSON.stringify(recordings) ? previous : recordings));
         toSend.forEach((identifier: string) => void send(identifier));
@@ -235,6 +251,11 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
     setActiveRecordings(next);
   }, []);
 
+  // Whether it is a point that the operator removed: its video is not wanted any more.
+  const incidentsReference = useRef<TrackedEvent[]>(incidents);
+  incidentsReference.current = incidents;
+  const isRemoved = useCallback((incident: TrackedEvent): boolean => isOwnPoint(incident.identifier) && !incidentsReference.current.some((other: TrackedEvent) => other.identifier === incident.identifier), []);
+
   // Ends a recording and saves it, unless it was ended before.
   const finish = useCallback(async (active: ActiveRecording, endAt: number): Promise<void> => {
     if (!activeReference.current.includes(active)) return;
@@ -245,7 +266,7 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
     try {
       const file: RecordingFile | null = await active.pass.stop(endAt);
       recordDiagnostic(`grabación automática de ${bus.identifier}: ${file ? `${Math.round(file.durationMilliseconds / 1000)} s, ${Math.round(file.video.size / 1024)} KB` : "sin video"}`);
-      if (!file) return;
+      if (!file || isRemoved(incident)) return;
       const track: TrackPoint[] = buildVideoTrack(reportsOf(bus.identifier), approach.path, file.clockMarks);
       const recording: IncidentRecording = {
         identifier: crypto.randomUUID(),
@@ -262,19 +283,21 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
         fingerprint: await findFingerprint(file.video),
       };
       // Another computer may have completed the three meanwhile.
-      if (isRecordingMissing(recording, knownReference.current)) await saveIncidentRecording(recording, { video: file.video, track });
+      const isSaved: boolean = isRecordingMissing(recording, knownReference.current) && (await saveIncidentRecording(recording, { video: file.video, track }));
+      if (!isSaved) recordDiagnostic("grabación automática descartada: el incidente ya tiene tres");
     } catch (error) {
       recordDiagnostic(`guardar grabación automática: ${String(error)}`);
     }
     setSyncRequest((previous: number) => previous + 1);
-  }, [changeActive]);
+  }, [changeActive, isRemoved]);
 
   // The operator's own cameras come first: the browser opens six videos at most from the server.
   useEffect(() => {
-    if (openCameraCount + activeReference.current.length <= MAXIMUM_OPEN_BUS_CAMERAS) return;
-    const [latest]: ActiveRecording[] = activeReference.current.slice(-1);
+    const withOwnConnection: ActiveRecording[] = activeReference.current.filter(({ approach, pass }: ActiveRecording) => pass.usesOwnConnection && !openCameraIdentifiers.includes(approach.bus.identifier));
+    if (openCameraIdentifiers.length + withOwnConnection.length <= MAXIMUM_OPEN_BUS_CAMERAS) return;
+    const [latest]: ActiveRecording[] = withOwnConnection.slice(-1);
     if (latest) void finish(latest, Date.now());
-  }, [openCameraCount, activeRecordings, finish]);
+  }, [openCameraIdentifiers, activeRecordings, finish]);
 
   // When the last recording of each incident started, also of the ones that brought nothing.
   const attemptsReference = useRef<Array<{ incident: TrackedEvent; at: number }>>([]);
@@ -282,8 +305,8 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
   // When each bus was last seen moving.
   const lastMovedAtReference = useRef<Map<string, number>>(new Map());
   // Read by the check below, which must only run when there is news of the buses.
-  const latestReference = useRef({ incidents, openCameraCount, sessionKey });
-  latestReference.current = { incidents, openCameraCount, sessionKey };
+  const latestReference = useRef({ incidents, openCameraIdentifiers, sessionKey });
+  latestReference.current = { incidents, openCameraIdentifiers, sessionKey };
   const canRecord: boolean = isOn && isRecorder && Boolean(sessionKey);
   useEffect(() => {
     if (!canRecord) {
@@ -318,17 +341,25 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
       if (bus.speed) lastMovedAtReference.current.set(bus.identifier, bus.reportedAt);
     }));
 
+    // An open camera needs no other connection. For the rest, one is left free for the camera that the operator may open
+    // next.
+    const canConnect = ({ bus }: ApproachingCameraBus): boolean => {
+      if (isCameraReceiving(passCameraKeyOf(bus.identifier))) return true;
+      const connectionCount: number = activeReference.current.filter(({ pass }: ActiveRecording) => pass.usesOwnConnection).length;
+      return connectionCount < MAXIMUM_AT_ONCE && latestReference.current.openCameraIdentifiers.length + connectionCount < MAXIMUM_OPEN_BUS_CAMERAS - 1;
+    };
+
     const start = async (): Promise<void> => {
       isClaimingReference.current = true;
       try {
         for (const incident of latestReference.current.incidents) {
-          // One connection is left free for the camera that the operator may open next.
-          if (activeReference.current.length >= MAXIMUM_AT_ONCE || latestReference.current.openCameraCount + activeReference.current.length >= MAXIMUM_OPEN_BUS_CAMERAS - 1) return;
-          const approach: ApproachingCameraBus | undefined = approaches.busesByIncident.get(incident.identifier)?.find(isArriving);
-          if (!approach || !wantsRecording(incident)) continue;
+          const approach: ApproachingCameraBus | undefined = approaches.busesByIncident.get(incident.identifier)?.find((candidate: ApproachingCameraBus) => isArriving(candidate) && canConnect(candidate));
+          if (!approach || isSeen(incident) || !wantsRecording(incident)) continue;
           attemptsReference.current = [...attemptsReference.current.filter((attempt) => now - attempt.at < GAP_BETWEEN_RECORDINGS_MILLISECONDS), { incident, at: now }];
           const currentSessionKey: string | null = latestReference.current.sessionKey;
-          if (!(await claimIncident(incidentIdentifiersOf(incident, incident.identifier))) || !currentSessionKey) continue;
+          // Nobody else records a point that only this computer has.
+          const isGranted: boolean = isOwnPoint(incident.identifier) || (await claimIncident(incidentIdentifiersOf(incident, incident.identifier)));
+          if (!isGranted || !currentSessionKey) continue;
           const active: ActiveRecording = { incident, approach, startedAt: Date.now(), pass: new PassRecording(currentSessionKey, approach.bus.identifier), cancelTimer: () => undefined };
           active.cancelTimer = startBackgroundTimer(() => void finish(active, Date.now()), LONGEST_RECORDING_MILLISECONDS);
           changeActive([...activeReference.current, active]);
@@ -340,6 +371,25 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
     };
     if (!isClaimingReference.current) void start();
   }, [canRecord, approaches, finish, changeActive]);
+
+  // Marked "Visto", or removed by the operator who added it: what is being recorded ends there.
+  useEffect(() => {
+    activeReference.current
+      .filter((active: ActiveRecording) => isRemoved(active.incident) || incidents.some((incident: TrackedEvent) => isSeen(incident) && isSameIncident(incident, active.incident)))
+      .forEach((active: ActiveRecording) => void finish(active, Date.now()));
+  }, [incidents, activeRecordings, finish, isRemoved]);
+
+  // The report that says that a bus passed takes up to a minute, so where the map draws it counts too.
+  const arrivingSignature: string = activeRecordings
+    .filter(({ approach }: ActiveRecording) => {
+      const position: BusPosition | undefined = busPositions.find((bus: BusPosition) => bus.identifier === approach.bus.identifier);
+      if (!position || !approach.path.length) return true;
+      const distance: number | null = measureDistance(approach.path, position, approach.pointDistance - approach.distanceLeft);
+      return distance === null || distance <= approach.pointDistance + BEHIND_METERS;
+    })
+    .map(({ approach }: ActiveRecording) => approach.bus.identifier)
+    .join("|");
+  const arrivingBusIdentifiers: string[] = useMemo(() => (arrivingSignature ? arrivingSignature.split("|") : []), [arrivingSignature]);
 
   // Closing the page or leaving the map loses what was being recorded.
   useEffect(() => () => activeReference.current.forEach((active: ActiveRecording) => {
@@ -363,7 +413,8 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
       },
       recordingBusOf: (incident: TrackedEvent) => String(activeRecordings.find((active: ActiveRecording) => isSameIncident(active.incident, incident))?.approach.bus.busNumber ?? ""),
       isRecording: activeRecordings.length > 0,
+      arrivingBusIdentifiers,
       openRecording,
     };
-  }, [ownRecordings, sharedRecordings, activeRecordings, openRecording]);
+  }, [ownRecordings, sharedRecordings, activeRecordings, arrivingBusIdentifiers, openRecording]);
 }

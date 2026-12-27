@@ -30,6 +30,10 @@ interface BusCamerasDrawerProps {
   width: number;
   onChangeWidth: (width: number) => void;
   onClose: () => void;
+  // The buses about to reach an accident or stopped vehicle, whether or not it is the selected one, and the ones a little
+  // before that.
+  nearIncidentIdentifiers: string[];
+  arrivingIdentifiers: string[];
   // Where a recording shows its bus.
   map: L.Map | null;
 }
@@ -84,8 +88,8 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
                   busIdentifier={bus.identifier}
                   title={bus.label}
                   map={props.map}
-                  isNearPoint={approach?.isNear ?? false}
-                  isArriving={approach?.isArriving ?? false}
+                  isNearPoint={approach?.isNear || props.nearIncidentIdentifiers.includes(bus.identifier)}
+                  isArriving={approach?.isArriving || props.arrivingIdentifiers.includes(bus.identifier)}
                   isChosen={bus.identifier === props.chosenIdentifier}
                   channelCount={bus.channelCount}
                   playRequest={props.playRequests[bus.identifier] ?? 0}

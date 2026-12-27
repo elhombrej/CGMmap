@@ -240,6 +240,8 @@ button, input, select { font: inherit; color: inherit; }
 .nearby-camera { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--adg-border); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .nearby-camera:hover, .nearby-camera:focus-visible { background: var(--adg-muted); color: var(--adg-teal-ink); }
 /* The place picked in the address search: a dark square pin with a teal edge, and the street drawn in teal. */
+/* The operator's own points: round and blue in every mode, with the bell of the notices they give. */
+.map-pin.is-own { background: var(--pin-color); border: 2px solid #fff; border-radius: 50%; color: #fff; box-shadow: 0 0 0 2px var(--pin-color), 0 2px 8px rgba(18, 18, 18, .35); }
 .map-pin.is-place { background: #121212; border: 2px solid var(--adg-teal); box-shadow: 0 2px 8px rgba(18, 18, 18, .35); }
 /* Small teal square that stands for a camera in search results and in the place popup. */
 .camera-suggestion-mark { width: 10px; height: 10px; flex: none; background: #287c8a; border: 1.5px solid #fff; box-shadow: 0 0 0 1px var(--adg-border); }
@@ -741,8 +743,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .expected-event .icon { color: #a16207; flex: none; margin-top: 1px; }
 .expected-event .small { display: block; }
 
-/* Street name shown on right click (MapView). */
-.street-name-popup .leaflet-popup-content { margin: 8px 12px; font-weight: 500; }
+/* Street name and "Avisarme de buses acá", shown on right click (MapView). */
+.street-popup .button { margin-top: 12px; }
 
 /* Acyclica sensors (MapView). */
 /* Diamond with a white border and a soft halo of its own color, so sensors never look like cameras (squares)

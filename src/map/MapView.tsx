@@ -27,6 +27,7 @@ import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports"
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import { summarizeDescription, type ViaPublicaWork } from "../viaPublica/viaPublica";
 import { TRANSPORT_WMS_LAYER, TRANSPORT_WMS_URL, transportInfoUrl } from "../transport/transportLines";
+import { OWN_POINT_COLOR, OWN_POINT_ICON, type OwnPoint } from "../busCameras/ownPoints";
 import { UTE_LEVEL_COLORS, UTE_LEVEL_LABELS, type UteZone } from "../ute/useUteOutages";
 
 // What the user clicked. `event` is a tracked event opened from the drawer history (it may no longer be in the feed).
@@ -36,6 +37,8 @@ export type MapSelection =
   | { kind: "line"; identifier: string }
   | { kind: "camera"; identifier: string }
   | { kind: "place"; identifier: string }
+  // A point the operator added to follow the buses that pass by (src/busCameras/ownPoints.ts).
+  | { kind: "ownPoint"; identifier: string }
   // A street work or closure from the "Actividad en vía pública" layer.
   | { kind: "work"; identifier: string }
   // An Acyclica sensor; the identifier is its device number.
@@ -64,6 +67,10 @@ interface MapViewProps {
   cameras: CameraFeature[];
   // The place picked in the address search, drawn as a pin (and the street line for a whole street).
   pickedPlace: ResolvedPlace | null;
+  // The points the operator added. The right-click popup offers to add one with `canAddOwnPoint`.
+  ownPoints: OwnPoint[];
+  canAddOwnPoint: boolean;
+  onAddOwnPoint: (coordinates: LatitudeLongitude, streetName: string) => void;
   // "Actividad en vía pública" works (empty while the layer is off), from useViaPublica.
   viaPublicaWorks: ViaPublicaWork[];
   // Acyclica sensors (useSensorStatus). Down sensors are drawn with `showSensors` off when `keepDownSensors` is on.
@@ -134,12 +141,34 @@ function detailLevelForZoom(zoom: number): DetailLevel {
   return "detail-near";
 }
 
+// What a right click on the map shows. `onAddPoint` is null where the buses cannot be followed.
+function createStreetPopupContent(onAddPoint: (() => void) | null): HTMLElement {
+  const content: HTMLElement = document.createElement("div");
+  content.className = "popup street-popup";
+  content.innerHTML = `<div class="popup-head"><span class="event-badge" style="--pin-color:#121212">${iconSvgMarkup("map-pin", 16, 2)}</span><div><div class="eyebrow">Calle más cercana</div><div class="popup-title">Buscando calle…</div></div></div>`;
+  if (!onAddPoint) return content;
+  const button: HTMLButtonElement = document.createElement("button");
+  button.type = "button";
+  button.className = "button full";
+  button.title = "Agrega un punto que solo se ve en esta computadora";
+  button.innerHTML = `${iconSvgMarkup(OWN_POINT_ICON, 16, 2)} Avisarme de buses acá`;
+  button.addEventListener("click", onAddPoint);
+  content.append(button);
+  return content;
+}
+
 export function MapView(props: MapViewProps): ReactElement {
   const containerReference = useRef<HTMLDivElement | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const cameraGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const wazeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const placeGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  const ownPointGroupReference = useRef<L.LayerGroup>(L.layerGroup());
+  // Read by the right click, whose handler is set once.
+  const onAddOwnPointReference = useRef(props.onAddOwnPoint);
+  onAddOwnPointReference.current = props.onAddOwnPoint;
+  const canAddOwnPointReference = useRef<boolean>(props.canAddOwnPoint);
+  canAddOwnPointReference.current = props.canAddOwnPoint;
   const viaPublicaGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const sensorGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   const trafficLightGroupReference = useRef<L.LayerGroup>(L.layerGroup());
@@ -181,6 +210,7 @@ export function MapView(props: MapViewProps): ReactElement {
     controllerGroupReference.current.addTo(leafletMap);
     wazeGroupReference.current.addTo(leafletMap);
     placeGroupReference.current.addTo(leafletMap);
+    ownPointGroupReference.current.addTo(leafletMap);
     overlapFanReference.current = new OverlapFan(leafletMap);
     const container: HTMLElement = leafletMap.getContainer();
     const applyDetailLevel = (): void => {
@@ -197,19 +227,29 @@ export function MapView(props: MapViewProps): ReactElement {
     leafletMap.on("popupclose", (popupEvent: L.PopupEvent) => {
       if (popupEvent.popup === popupReference.current) onSelectReference.current(null);
     });
-    // Right click anywhere: a small popup with the name of the nearest street (IDE Uruguay, see streetLookup.ts).
-    const streetPopup: L.Popup = L.popup({ autoPan: false, closeButton: false, className: "street-name-popup", offset: [0, -4] });
+    // Right click anywhere: the name of the nearest street (IDE Uruguay, see streetLookup.ts) and the button that adds a
+    // point there. It looks like the popups of the pins.
+    const streetPopup: L.Popup = L.popup({ autoPanPadding: [40, 40], maxWidth: 340, minWidth: 260, className: "map-popup", offset: [0, -4] });
     let streetRequestNumber: number = 0;
     leafletMap.on("contextmenu", (mouseEvent: L.LeafletMouseEvent) => {
       const requestNumber: number = ++streetRequestNumber;
-      streetPopup.setLatLng(mouseEvent.latlng).setContent("Buscando calle…").openOn(leafletMap);
-      findStreetName([mouseEvent.latlng.lat, mouseEvent.latlng.lng])
+      const coordinates: LatitudeLongitude = [mouseEvent.latlng.lat, mouseEvent.latlng.lng];
+      let foundStreetName: string = "";
+      const addPoint = (): void => {
+        leafletMap.closePopup(streetPopup);
+        onAddOwnPointReference.current(coordinates, foundStreetName);
+      };
+      const content: HTMLElement = createStreetPopupContent(canAddOwnPointReference.current ? addPoint : null);
+      const showName = (text: string): void => {
+        if (requestNumber === streetRequestNumber) content.querySelector(".popup-title")!.textContent = text;
+      };
+      streetPopup.setLatLng(mouseEvent.latlng).setContent(content).openOn(leafletMap);
+      findStreetName(coordinates)
         .then((streetName: string) => {
-          if (requestNumber === streetRequestNumber) streetPopup.setContent(streetName || "Sin calle cercana");
+          foundStreetName = streetName;
+          showName(streetName || "Sin calle cercana");
         })
-        .catch(() => {
-          if (requestNumber === streetRequestNumber) streetPopup.setContent("No se pudo buscar la calle");
-        });
+        .catch(() => showName("No se pudo buscar la calle"));
     });
     setMap(leafletMap);
     // React StrictMode and hot reload mount this twice; clearing the state stops other effects
@@ -437,6 +477,18 @@ export function MapView(props: MapViewProps): ReactElement {
     marker.on("click", () => onSelectReference.current({ kind: "place", identifier: "place" }));
     placeGroup.addLayer(marker);
   }, [props.pickedPlace]);
+
+  // The points the operator added, each with a click that opens its buses and videos.
+  useEffect(() => {
+    const ownPointGroup: L.LayerGroup = ownPointGroupReference.current;
+    ownPointGroup.clearLayers();
+    props.ownPoints.forEach((point: OwnPoint) => {
+      const marker: L.Marker = createPinMarker(point.coordinates, OWN_POINT_ICON, OWN_POINT_COLOR, "own");
+      marker.bindTooltip(tooltipMarkup(point.street ? `Mi punto · ${point.street}` : "Mi punto", "Avisa cuando se acerca un bus OTTO"), { direction: "top", offset: [0, -14], className: "rich-tooltip" });
+      marker.on("click", () => onSelectReference.current({ kind: "ownPoint", identifier: point.identifier }));
+      ownPointGroup.addLayer(marker);
+    });
+  }, [props.ownPoints]);
 
   // Ring state per event, so priority pins can show it: a review decision wins, then "viewed" when anyone
   // opened the popup, otherwise null (blinking).
