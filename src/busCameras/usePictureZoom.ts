@@ -91,8 +91,8 @@ export function usePictureZoom(screenReference: RefObject<HTMLDivElement | null>
   }, [screenReference, applyZoom]);
 
   const handlePointerDown = (pointerEvent: PointerEvent<HTMLDivElement>): void => {
-    // A finger scrolls the drawer, and "Abrir video" is a button on the picture.
-    if (pointerEvent.button !== 0 || pointerEvent.pointerType === "touch" || (pointerEvent.target as HTMLElement).closest("button")) return;
+    // A finger scrolls the drawer.
+    if (pointerEvent.button !== 0 || pointerEvent.pointerType === "touch") return;
     pointerEvent.preventDefault();
     pointerEvent.currentTarget.setPointerCapture(pointerEvent.pointerId);
     const start: ScreenPoint = findScreenPoint(pointerEvent.currentTarget, pointerEvent.clientX, pointerEvent.clientY);

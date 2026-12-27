@@ -17,13 +17,17 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
 (`src/components/BusCamerasDrawer.tsx`). They come from the OTTO platform (`10.210.2.112`, only inside the CGM network),
 which has its own users: the form under the switch sends the password only to that server and keeps the session until the
-tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied or downloaded.
-The wheel zooms in on the picture, dragging a rectangle fills the camera with it, and the wheel goes back. With
-"Mantener los videos abiertos" (on by default) the videos of the drawer play while the page is in view and open again by
+tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied.
+The wheel zooms in on the picture, dragging a rectangle fills the camera with it, and the wheel goes back. The videos
+of the drawer play until their camera is closed, also with the page out of view, and open again by
 themselves when they are cut, with the last picture on screen meanwhile. Between 800 and 300 m before the selected point a
 new connection opens behind the picture and replaces the old one (`src/busCameras/busVideoPlayer.ts`). The chosen bus stays marked, with its route, through a reload or a loss of signal, and a new
-version of the page waits until the cameras are closed. Without that option a video stops after 3 minutes, and "Abrir video" opens it. The page reads
+version of the page waits until the cameras are closed. The page reads
 the server directly, so Edge or Chrome asks once for access to the local network.
+
+Every open camera is recorded on the operator's computer, the last hour of it, through cuts and reloads. "Descargar grabación" saves the
+recording as an MP4 file, and closing the camera deletes it. The recording is a copy of the bytes that the player downloads
+(`src/busCameras/cameraRecorder.ts`), kept in the browser's IndexedDB; `src/busCameras/recordingFile.ts` writes the file.
 
 The switch only appears on computers that reach that server. The drawer is hidden while it has no camera. It opens beside the others, and closes the left panel
 when the map would run out of room.
@@ -38,9 +42,10 @@ Two independent options say which buses are drawn; with neither in use, and no n
 
 "Avisar si un bus va a un incidente sin ver" (on by default) puts a notice in "Recientes" when a camera bus is between 500 and
 1500 m, along its route, from an accident or stopped vehicle that nobody marked (`src/busCameras/useBusNotices.ts`). A click
-opens the incident and the camera of the bus. For it the positions are asked for every 20 seconds with nothing drawn.
+opens the incident and the camera of the bus. Controllers and traffic lights never bring a notice. For it the positions are asked for every 20 seconds with nothing drawn.
 
-Of the two, only the second one is on by default. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
+Of the two, only the second one is on by default. A third option, also on by default, draws the route of every bus with an open camera as a dotted line. Those buses stay on the map,
+marked, until their camera is closed.
 
 Each bus reports about once a minute, and the report arrives up to a minute late. So the buses whose route is known (the
 chosen one and those on their way to the point) are drawn where they should be now: moved along the route at the average

@@ -33,13 +33,16 @@ import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
 import { friendlyLoadError } from "./api";
 import { TopBar } from "./components/TopBar";
-import { AlertsDrawer, BUS_NOTICE_COLOR } from "./components/AlertsDrawer";
+import { AlertsDrawer } from "./components/AlertsDrawer";
+import { BUS_NOTICE_COLOR, BusNoticeBadges } from "./components/BusNoticeBadges";
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
 import { ApproachingBusList } from "./components/ApproachingBusList";
 import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
 import type { CameraBus } from "./busCameras/busCameraApi";
+import { deleteOldRecordings } from "./busCameras/recordingStore";
 import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
+import { recordDiagnostic } from "./diagnosticLog";
 import { useBusNotices, type BusNotice } from "./busCameras/useBusNotices";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
@@ -127,6 +130,9 @@ function playBeep(): void {
 
 // The drawers that open on the right. Only one is open at a time, so they never cover each other.
 type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
+
+// How often what is older than an hour is deleted from the recordings of the bus cameras.
+const RECORDINGS_CLEANUP_MILLISECONDS: number = 5 * 60000;
 
 // How many bus cameras can be open at once; opening another closes the oldest. Browsers keep at most six connections
 // to one server, and each video takes one.
@@ -665,14 +671,17 @@ export function App(): ReactElement {
   // "Buses OTTO" (src/busCameras/useBusCameras.ts): a click on a camera bus of the map opens its live video in the
   // drawer. The newest camera goes first, where it is seen without scrolling.
   const openBusCameras: CameraBus[] = settings.openBusCameras;
-  // How many times each camera was asked to play since the drawer opened. The ones kept from before stay stopped
-  // until "Abrir video", unless "Mantener los videos abiertos" is on.
+  // How many times each camera was clicked on the map since the drawer opened; every click tries a cut video again.
   const [playRequests, setPlayRequests] = useState<Record<string, number>>({});
-  // The bus last clicked on the map or located from the drawer. It is marked while its camera is in the drawer or it is
-  // listed there as going to the incident; its route is drawn only with the camera. It is kept through a reload.
+  // The bus last clicked on the map or located from the drawer: its camera is the marked one of the drawer, and without
+  // a camera it is marked on the map while it goes to the incident. It is kept through a reload.
   const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(readStoredChosenBus);
   useEffect(() => storeChosenBus(chosenBusIdentifier), [chosenBusIdentifier]);
-  const hasChosenBusCamera: boolean = isBusCamerasAllowed && openBusCameras.some((bus: CameraBus) => bus.identifier === chosenBusIdentifier);
+  // Every bus with an open camera stays on the map, marked and with its route.
+  const openCameraIdentifiers: string[] = useMemo(
+    () => (isBusCamerasAllowed ? openBusCameras.map((bus: CameraBus) => bus.identifier) : []),
+    [isBusCamerasAllowed, openBusCameras],
+  );
   const openBusCamera = useCallback((bus: CameraBus): void => {
     setChosenBusIdentifier(bus.identifier);
     setIsBusCamerasOpen(true);
@@ -708,9 +717,9 @@ export function App(): ReactElement {
     showApproaching: settings.showApproachingCameraBuses,
     incidentPoint,
     chosenBusIdentifier,
-    hasChosenBusCamera,
+    openCameraIdentifiers,
     watchesForNotices: watchesForBusNotices,
-    showRoute: settings.showCameraBusRoute && hasChosenBusCamera,
+    showRoute: settings.showCameraBusRoute,
     cityBusesByKey,
     refreshCityBuses: busSession.refreshNow,
     onOpenBus: openBusCamera,
@@ -771,6 +780,15 @@ export function App(): ReactElement {
     // Only when the server is first reached; later changes have their own handlers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasBusCameraAccess]);
+  // The recording of a camera lasts while the camera is open, and at most an hour (src/busCameras/recordingStore.ts).
+  useEffect(() => {
+    const deleteRecordings = (): void => {
+      deleteOldRecordings(openBusCameras.map((bus: CameraBus) => bus.identifier)).catch((error: unknown) => recordDiagnostic(`borrar grabaciones: ${String(error)}`));
+    };
+    deleteRecordings();
+    const timer: number = window.setInterval(deleteRecordings, RECORDINGS_CLEANUP_MILLISECONDS);
+    return () => window.clearInterval(timer);
+  }, [openBusCameras]);
   // Stable callbacks for the drawer, which is memoized.
   const closeBusCamera = useCallback(
     (identifier: string): void => updateSettings({ openBusCameras: openBusCameras.filter((bus: CameraBus) => bus.identifier !== identifier) }),
@@ -780,6 +798,15 @@ export function App(): ReactElement {
     setChosenBusIdentifier(identifier);
     setFocusRequest({ coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
   }, []);
+  // "Ubicar" in the detail drawer: whatever it shows, back in the middle of the map. A street or a work is framed whole.
+  const locateSelection = (): void => {
+    if (!selection || !selectionCoordinates) return;
+    const bounds: LatitudeLongitude[] | undefined = selection.kind === "place" ? pickedPlace?.streetLines.flat()
+      : selection.kind === "work" ? worksByIdentifier.get(selection.identifier)?.lines.flat()
+      : selection.kind === "line" ? linesByIdentifier.get(selection.identifier)?.coordinates
+      : undefined;
+    setFocusRequest({ coordinates: selectionCoordinates, requestNumber: Date.now(), shouldKeepZoom: false, bounds });
+  };
   // Two cameras side by side need a wider drawer; one that is already wide keeps its width.
   const changeBusCamerasPerRow = useCallback((camerasPerRow: 1 | 2): void => {
     const width: number = settingsReference.current.busDrawerWidth;
@@ -1374,6 +1401,10 @@ export function App(): ReactElement {
       <aside className={`side-panel right detail-panel ${isDetailOpen ? "" : "is-hidden"}`} aria-label="Detalle" aria-hidden={!isDetailOpen}>
         <header className="detail-header">
           <span className="eyebrow grow">Detalle</span>
+          <button className="text-link detail-locate" onClick={locateSelection} title="Ver en el mapa">
+            <Icon name="locate-fixed" size={15} />
+            Ubicar
+          </button>
           <button className="icon-button" onClick={() => setSelection(null)} title="Cerrar detalle" aria-label="Cerrar detalle">
             <Icon name="x" size={18} />
           </button>
@@ -1476,7 +1507,6 @@ export function App(): ReactElement {
         chosenIdentifier={chosenBusIdentifier}
         showsApproachingBuses={!isDetailDrawerStyle}
         playRequests={playRequests}
-        keepsVideosOpen={settings.keepBusVideosOpen}
         onCloseCamera={closeBusCamera}
         onLocate={locateCameraBus}
         camerasPerRow={settings.busCamerasPerRow}
@@ -1533,9 +1563,13 @@ export function App(): ReactElement {
           };
           const content: ReactNode = (
             <>
-              <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
-                <Icon name={toast.iconName} size={15} strokeWidth={2} />
-              </span>
+              {toast.busNotice ? (
+                <BusNoticeBadges notice={toast.busNotice} />
+              ) : (
+                <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
+                  <Icon name={toast.iconName} size={15} strokeWidth={2} />
+                </span>
+              )}
               <div className="grow">
                 <MarqueeText className="event-title" text={toast.text} />
                 {toast.detail && <MarqueeText className="event-meta" text={toast.detail} />}
