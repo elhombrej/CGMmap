@@ -1,11 +1,12 @@
 // The marks operators put on Omnia controllers: "on" (green ring), "off" (red ring) or "viewed" (light blue ring,
 // someone opened it and nobody marked it yet). The backend shares and keeps them until someone changes or removes
 // them (apps-script/ControllerMarks.gs). They are the operator's word and never change what Omnia reports.
+// Operators read them in Spanish ("Encendido" / "Apagado"); "On" on screen is always the status Omnia reports.
 // useSharedState.ts loads and sends them; the map pin, the controller popup and the drawer rows show them.
 
 import type { ControllerMark, ControllerMarks, ControllerMarkState } from "../../shared/types";
 
-export const CONTROLLER_MARK_LABELS: Record<ControllerMarkState, string> = { on: "Marcado On", off: "Marcado Off", viewed: "Abierto" };
+export const CONTROLLER_MARK_LABELS: Record<ControllerMarkState, string> = { on: "Marcado encendido", off: "Marcado apagado", viewed: "Abierto" };
 
 // The same state classes the incidents use in theme.css, so both share the green, the red and the light blue.
 export const CONTROLLER_MARK_CLASSES: Record<ControllerMarkState, string> = { on: "is-confirmed", off: "is-not-found", viewed: "is-viewed" };

@@ -18,6 +18,8 @@ const PATH_TOLERANCE_METERS: number = 80;
 const LONGEST_RECORD_AGE_MILLISECONDS: number = 5 * 60000;
 // Without a drawn path: how far the bus's direction may be from pointing at the incident.
 const DIRECT_HEADING_TOLERANCE_DEGREES: number = 60;
+// Following a bus along its route takes time, and this many are enough to tell which way the routes are drawn.
+const ENOUGH_DIRECTION_VOTES: number = 20;
 
 // A place where a path passes near a point.
 interface PathPass {
@@ -118,7 +120,7 @@ function areAgainstTravel(buses: BusPosition[], findRoutes: (bus: BusPosition) =
   let alongCount: number = 0;
   let againstCount: number = 0;
   buses.forEach((bus: BusPosition) => {
-    if (bus.heading === null || !bus.speed) return;
+    if (bus.heading === null || !bus.speed || alongCount + againstCount >= ENOUGH_DIRECTION_VOTES) return;
     const heading: number = bus.heading;
     findRoutes(bus).forEach((route: TransportRoutePath) => {
       const passes: PathPass[] = findPasses(route.path, bus.coordinates);
