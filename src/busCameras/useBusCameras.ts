@@ -217,10 +217,12 @@ export interface BusCamerasOptions {
   incidentPoint: LatitudeLongitude | null;
   // The bus the operator chose, marked on the map; null for none.
   chosenBusIdentifier: string | null;
-  hasChosenBusCamera: boolean;
+  // The buses with an open camera. They stay on the map, marked and with their route, until the camera is closed. Must
+  // be the same array until it changes.
+  openCameraIdentifiers: string[];
   // Whether to keep the positions up to date, less often, with nothing to draw.
   watchesForNotices: boolean;
-  // Whether to draw the route of the chosen bus.
+  // Whether to draw the routes of the buses with an open camera.
   showRoute: boolean;
   // The buses of the city's feed (src/buses/useBusSession.ts) under their cityBusKey, and how to ask for new ones.
   cityBusesByKey: Map<string, BusPosition>;
@@ -229,7 +231,7 @@ export interface BusCamerasOptions {
   onOpenBus: (bus: CameraBus) => void;
 }
 
-// The dotted route of the chosen bus, in the colour of the camera buses.
+// The dotted route of each bus with an open camera, in the colour of the camera buses.
 const ROUTE_LINE_STYLE: L.PolylineOptions = { color: "#7c3aed", weight: 5, opacity: 0.85, dashArray: "0 10", lineCap: "round", interactive: false };
 // The dotted line from each bus on its way to the incident, in the orange of those buses.
 const APPROACH_LINE_STYLE: L.PolylineOptions = { ...ROUTE_LINE_STYLE, color: "#ea580c" };
@@ -237,6 +239,16 @@ const APPROACH_LINE_STYLE: L.PolylineOptions = { ...ROUTE_LINE_STYLE, color: "#e
 const ROUTE_REACH_METERS: number = 40;
 
 const NO_APPROACHING_BUSES: Map<string, BusApproach> = new Map();
+
+// The last route found for a bus.
+interface BusRoute {
+  // The trip it was looked for, so another trip asks again.
+  tripKey: string;
+  // The route of that trip, or of the one before while the new one is not found; null when none was ever found.
+  path: LatitudeLongitude[] | null;
+  isOfThisTrip: boolean;
+  hasFailed: boolean;
+}
 
 export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): BusCameras {
   const { isOn, showAll, incidentPoint, cityBusesByKey, refreshCityBuses, onOpenBus } = options;
@@ -260,14 +272,14 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   // The buses on their way to the incident, for the layer's colour.
   const approachingReference = useRef<Map<string, BusApproach>>(NO_APPROACHING_BUSES);
 
-  const chosenBusReference = useRef<string | null>(null);
+  const markedBusesReference = useRef<Set<string>>(new Set());
 
   // One layer per map instance; it is dropped when the map is recreated.
   useEffect(() => {
     if (!map) return;
     const layer: BusLayer = new BusLayer(map, { markerClassName: "has-camera",
       isHighlighted: (bus: BusPosition) => approachingReference.current.has(bus.identifier),
-      isChosen: (bus: BusPosition) => bus.identifier === chosenBusReference.current,
+      isChosen: (bus: BusPosition) => markedBusesReference.current.has(bus.identifier),
       onBusClick: ({ identifier }: BusPosition) => {
         const bus: CameraBusStatus | undefined = platformBusesReference.current.find((candidate: CameraBusStatus) => candidate.identifier === identifier);
         if (bus) onOpenBusReference.current({ identifier, label: bus.label, channelCount: bus.channelCount });
@@ -303,8 +315,9 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   // the tab is hidden, so the buses are up to date when the operator comes back (the browser slows the timer down then).
   // Each round waits for the one before, so a slow server never gets piled-up requests.
   const approachPoint: LatitudeLongitude | null = isOn && options.showApproaching ? incidentPoint : null;
-  // The chosen bus is followed while its camera is open, also with no incident selected.
-  const isWatching: boolean = Boolean(sessionKey) && isOn && (showAll || approachPoint !== null || options.hasChosenBusCamera);
+  const { openCameraIdentifiers } = options;
+  // The buses with an open camera are followed also with no incident selected.
+  const isWatching: boolean = Boolean(sessionKey) && isOn && (showAll || approachPoint !== null || openCameraIdentifiers.length > 0);
   const isKeptUpToDate: boolean = isWatching || (isOn && options.watchesForNotices);
   useEffect(() => {
     if (!sessionKey || !isKeptUpToDate) return;
@@ -402,15 +415,14 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     };
   }, [routesPoint]);
 
-  // The route of the chosen bus, asked for below.
-  const [busRoute, setBusRoute] = useState<{ tripKey: string; path: LatitudeLongitude[] | null; hasFailed: boolean } | null>(null);
+  // The routes of the buses with an open camera, by bus, asked for below.
+  const [busRoutes, setBusRoutes] = useState<Map<string, BusRoute>>(new Map());
   const [positionEstimator] = useState<PositionEstimator>(() => new PositionEstimator());
 
-  // The connected buses in the shape the map draws, with their direction. The chosen one stays while its camera is open,
-  // even if it loses its signal for a while.
-  const followedBusIdentifier: string | null = options.hasChosenBusCamera ? options.chosenBusIdentifier : null;
+  // The connected buses in the shape the map draws, with their direction. The ones with an open camera stay,
+  // even if they lose their signal for a while.
   const busPositions: BusPosition[] = useMemo(() => {
-    const positions: BusPosition[] = buses.flatMap((bus: CameraBusStatus) => ((bus.isConnected || bus.identifier === followedBusIdentifier) && bus.coordinates ? [toBusPosition(bus, bus.coordinates)] : []));
+    const positions: BusPosition[] = buses.flatMap((bus: CameraBusStatus) => ((bus.isConnected || openCameraIdentifiers.includes(bus.identifier)) && bus.coordinates ? [toBusPosition(bus, bus.coordinates)] : []));
     // The direction worked out from the movement is the fallback: a moving bus reports its own.
     headingTracker.apply(positions);
     const busesByIdentifier: Map<string, CameraBusStatus> = new Map(buses.map((bus: CameraBusStatus) => [bus.identifier, bus]));
@@ -422,14 +434,15 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     });
     // The buses whose route is known are drawn where they should be by the next refresh, and get there by then.
     positions.forEach((position: BusPosition) => {
-      const path: LatitudeLongitude[] | null = busRoute?.path && busRoute.tripKey === tripKeyOf(position)
+      const busRoute: BusRoute | undefined = busRoutes.get(position.identifier);
+      const path: LatitudeLongitude[] | null = busRoute?.path && busRoute.isOfThisTrip && busRoute.tripKey === tripKeyOf(position)
         ? busRoute.path
         : (pointRoutes?.routes.find((route: TransportRoutePath) => route.variantCode !== "" && route.variantCode === position.variantCode && route.lineName === position.line && route.path.length > 1)?.path ?? null);
       const estimate: EstimatedPosition | null = path && positionEstimator.estimate(position, path, Date.now() + REFRESH_MILLISECONDS);
       if (estimate) Object.assign(position, estimate, { glideMilliseconds: REFRESH_MILLISECONDS });
     });
     return positions;
-  }, [buses, followedBusIdentifier, headingTracker, positionEstimator, pointRoutes, busRoute]);
+  }, [buses, openCameraIdentifiers, headingTracker, positionEstimator, pointRoutes, busRoutes]);
 
   // An answer for an incident selected before is not used for the new one.
   const currentRoutes = pointRoutes && pointRoutes.point === routesPoint ? pointRoutes : null;
@@ -438,20 +451,23 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     [busPositions, cityBusesByKey, currentRoutes],
   );
 
-  // Without its camera in the drawer, the chosen bus is marked only while it goes to the incident.
-  const chosenBusIdentifier: string | null =
-    options.chosenBusIdentifier && (options.hasChosenBusCamera || approachingBuses.has(options.chosenBusIdentifier)) ? options.chosenBusIdentifier : null;
+  // Every bus with an open camera is marked. The chosen one without a camera, only while it goes to the incident.
+  const { chosenBusIdentifier } = options;
+  const markedBuses: Set<string> = useMemo(
+    () => new Set([...openCameraIdentifiers, ...(chosenBusIdentifier && approachingBuses.has(chosenBusIdentifier) ? [chosenBusIdentifier] : [])]),
+    [openCameraIdentifiers, chosenBusIdentifier, approachingBuses],
+  );
 
   // Draws the buses the options ask for whenever anything changes; an empty list (signed out) clears the map.
   useEffect(() => {
     const layer: BusLayer | null = layerReference.current;
     if (!layer) return;
     approachingReference.current = approachingBuses;
-    chosenBusReference.current = chosenBusIdentifier;
-    // The chosen bus stays on the map after it passes the incident.
-    layer.update(isWatching ? busPositions.filter((bus: BusPosition) => showAll || approachingBuses.has(bus.identifier) || bus.identifier === chosenBusIdentifier) : []);
+    markedBusesReference.current = markedBuses;
+    // A bus with an open camera stays on the map after it passes the incident.
+    layer.update(isWatching ? busPositions.filter((bus: BusPosition) => showAll || approachingBuses.has(bus.identifier) || markedBuses.has(bus.identifier)) : []);
     layer.setVisibility(isWatching);
-  }, [busPositions, approachingBuses, chosenBusIdentifier, showAll, isWatching, map]);
+  }, [busPositions, approachingBuses, markedBuses, showAll, isWatching, map]);
 
   // What each of those buses still has to travel, as dotted lines that end at the incident.
   useEffect(() => {
@@ -483,52 +499,62 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     [busPositions, approachingBuses],
   );
 
-  // The route of the chosen bus. It is asked for again when the bus starts another trip and, while none was found (a
-  // bus parked at the end of its line, for example), every time the bus moves.
-  const routeBusIdentifier: string | null = options.showRoute ? chosenBusIdentifier : null;
-  const routeBus: BusPosition | null = busPositions.find((bus: BusPosition) => bus.identifier === routeBusIdentifier) ?? null;
-  const tripKey: string = routeBus ? tripKeyOf(routeBus) : "";
-  const currentRoute = busRoute && busRoute.tripKey === tripKey ? busRoute : null;
-  const routeRequestKey: string = !tripKey || currentRoute?.path ? "" : `${tripKey}|${routeBus?.coordinates.join()}`;
-  const routeBusReference = useRef<BusPosition | null>(routeBus);
-  routeBusReference.current = routeBus;
+  // The route of each bus with an open camera. It is asked for again when the bus starts another trip and, while none was
+  // found (a bus parked at the end of its line, for example), every time the bus moves.
+  const { showRoute } = options;
+  const askedRoutesReference = useRef<Map<string, string>>(new Map());
   useEffect(() => {
-    const bus: BusPosition | null = routeBusReference.current;
-    if (!routeRequestKey || !bus) return;
-    let isCancelled: boolean = false;
-    fetchTransportRoutePaths(bus.coordinates, ROUTE_REACH_METERS)
-      .then((routes: TransportRoutePath[]) => {
-        if (!isCancelled) setBusRoute({ tripKey, path: findPathOfBus(bus, routes), hasFailed: false });
-      })
-      .catch((error: unknown) => {
-        recordDiagnostic(`recorrido del bus: ${String(error)}`);
-        if (!isCancelled) setBusRoute({ tripKey, path: null, hasFailed: true });
-      });
-    return () => {
-      isCancelled = true;
-    };
-  }, [routeRequestKey, tripKey]);
+    const askedRoutes: Map<string, string> = askedRoutesReference.current;
+    [...askedRoutes.keys()].filter((identifier: string) => !openCameraIdentifiers.includes(identifier)).forEach((identifier: string) => askedRoutes.delete(identifier));
+    if (!showRoute) return;
+    busPositions.filter((bus: BusPosition) => openCameraIdentifiers.includes(bus.identifier)).forEach((bus: BusPosition) => {
+      const tripKey: string = tripKeyOf(bus);
+      const known: BusRoute | undefined = busRoutes.get(bus.identifier);
+      if (!tripKey || (known?.tripKey === tripKey && known.isOfThisTrip)) return;
+      const requestKey: string = `${tripKey}|${bus.coordinates.join()}`;
+      if (askedRoutes.get(bus.identifier) === requestKey) return;
+      askedRoutes.set(bus.identifier, requestKey);
+      const keep = (path: LatitudeLongitude[] | null, hasFailed: boolean): void => {
+        // A newer request is on its way, or the camera was closed.
+        if (askedRoutes.get(bus.identifier) !== requestKey) return;
+        // The line on the map stays until there is a better one.
+        setBusRoutes((previous: Map<string, BusRoute>) => new Map(previous).set(bus.identifier, { tripKey, path: path ?? previous.get(bus.identifier)?.path ?? null, isOfThisTrip: path !== null, hasFailed }));
+      };
+      fetchTransportRoutePaths(bus.coordinates, ROUTE_REACH_METERS)
+        .then((routes: TransportRoutePath[]) => keep(findPathOfBus(bus, routes), false))
+        .catch((error: unknown) => {
+          recordDiagnostic(`recorrido del bus: ${String(error)}`);
+          keep(null, true);
+        });
+    });
+  }, [busPositions, openCameraIdentifiers, showRoute, busRoutes]);
 
-  // While the line of the bus is unknown for a moment, or the route of its next trip loads, the last one stays.
-  const lastRoute = busRoute && routeBusIdentifier && busRoute.tripKey.startsWith(`${routeBusIdentifier}|`) ? busRoute : null;
-  const drawnPath: LatitudeLongitude[] | null = (currentRoute ?? lastRoute)?.path ?? null;
   useEffect(() => {
-    if (!map || !drawnPath) return;
-    const routeLine: L.Polyline = L.polyline(drawnPath, ROUTE_LINE_STYLE).addTo(map);
+    if (!map || !showRoute) return;
+    const paths: LatitudeLongitude[][] = openCameraIdentifiers.flatMap((identifier: string) => {
+      const path: LatitudeLongitude[] | null = busRoutes.get(identifier)?.path ?? null;
+      return path ? [path] : [];
+    });
+    // Two buses of the same line share the drawing.
+    const uniquePaths: Map<string, LatitudeLongitude[]> = new Map(paths.map((path: LatitudeLongitude[]) => [`${path.length}|${path[0]}|${path[path.length - 1]}`, path]));
+    const lineGroup: L.LayerGroup = L.layerGroup([...uniquePaths.values()].map((path: LatitudeLongitude[]) => L.polyline(path, ROUTE_LINE_STYLE))).addTo(map);
     return () => {
-      routeLine.remove();
+      lineGroup.remove();
     };
-  }, [map, drawnPath]);
+  }, [map, showRoute, openCameraIdentifiers, busRoutes]);
 
-  const routeProblem: string = !routeBusIdentifier || !routeBus || drawnPath
-    ? ""
-    : !routeBus.line
-      ? `La Intendencia no informa qué línea hace ahora ${routeBus.busNumber}.`
-      : currentRoute?.hasFailed
-        ? "No se pudieron leer los recorridos de la Intendencia."
-        : currentRoute
-          ? `No se encontró el recorrido de ${routeBus.busNumber} (línea ${routeBus.line}) donde está ahora.`
-          : "";
+  // Said about the first open camera without a line, and only while the drawing is asked for.
+  const routeProblem: string = useMemo(() => {
+    if (!showRoute) return "";
+    for (const bus of busPositions) {
+      const route: BusRoute | undefined = busRoutes.get(bus.identifier);
+      if (!openCameraIdentifiers.includes(bus.identifier) || route?.path) continue;
+      if (!bus.line) return `La Intendencia no informa qué línea hace ahora ${bus.busNumber}.`;
+      if (route?.hasFailed) return "No se pudieron leer los recorridos de la Intendencia.";
+      if (route) return `No se encontró el recorrido de ${bus.busNumber} (línea ${bus.line}) donde está ahora.`;
+    }
+    return "";
+  }, [showRoute, busPositions, busRoutes, openCameraIdentifiers]);
 
   // How fresh the positions are, once a minute in the dev site's log.
   useEffect(() => {
