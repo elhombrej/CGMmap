@@ -671,8 +671,7 @@ export function App(): ReactElement {
   // "Buses OTTO" (src/busCameras/useBusCameras.ts): a click on a camera bus of the map opens its live video in the
   // drawer. The newest camera goes first, where it is seen without scrolling.
   const openBusCameras: CameraBus[] = settings.openBusCameras;
-  // How many times each camera was asked to play since the drawer opened. The ones kept from before stay stopped
-  // until "Abrir video", unless "Mantener los videos abiertos" is on.
+  // How many times each camera was clicked on the map since the drawer opened; every click tries a cut video again.
   const [playRequests, setPlayRequests] = useState<Record<string, number>>({});
   // The bus last clicked on the map or located from the drawer: its camera is the marked one of the drawer, and without
   // a camera it is marked on the map while it goes to the incident. It is kept through a reload.
@@ -1508,7 +1507,6 @@ export function App(): ReactElement {
         chosenIdentifier={chosenBusIdentifier}
         showsApproachingBuses={!isDetailDrawerStyle}
         playRequests={playRequests}
-        keepsVideosOpen={settings.keepBusVideosOpen}
         onCloseCamera={closeBusCamera}
         onLocate={locateCameraBus}
         camerasPerRow={settings.busCamerasPerRow}

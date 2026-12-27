@@ -1084,4 +1084,3 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-video-near { position: absolute; z-index: 1; left: 8px; top: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; color: #fff; background: #c2410c; pointer-events: none; }
 .bus-video-notice { position: absolute; z-index: 1; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 4px 10px; font-size: 12px; white-space: nowrap; color: #fafafa; background: rgba(0, 0, 0, .8); }
 .bus-video-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; font-size: 12px; text-align: center; background: rgba(0, 0, 0, .7); }
-.bus-video-message .button, .bus-video-paused .button { padding: 6px 10px; letter-spacing: .1em; }

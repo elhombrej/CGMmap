@@ -9,7 +9,6 @@ import { BusCameraRefusedError, requestLiveVideoUrl } from "./busCameraApi";
 import type { CameraRecorder, RecordedConnection } from "./cameraRecorder";
 import { createVideoStreamLoader } from "./videoStreamLoader";
 
-const PLAY_SECONDS: number = 180;
 // How long to wait for the first picture before saying the bus sends no video.
 const FIRST_PICTURE_TIMEOUT_MILLISECONDS: number = 25000;
 const FIRST_PICTURE_NEAR_POINT_MILLISECONDS: number = 10000;
@@ -31,8 +30,8 @@ const RENEWAL_RETRY_MILLISECONDS: number = 15000;
 const LONGEST_PICTURE_WAIT_MILLISECONDS: number = 400;
 const CLOSING_DELAY_MILLISECONDS: number = 200;
 
-// "stopped": in the drawer from before, and not opened yet.
-export type VideoState = "stopped" | "loading" | "playing" | "finished" | "failed";
+// "stopped": not opened yet.
+export type VideoState = "stopped" | "loading" | "playing" | "failed";
 export type VideoSlot = 0 | 1;
 
 export interface VideoView {
@@ -56,7 +55,6 @@ interface PlayerOptions {
   // Keeps a copy of everything that arrives.
   recorder: CameraRecorder;
   // Read while playing, so a change does not restart the video.
-  keepsOpen: () => boolean;
   isNearPoint: () => boolean;
   onChange: (view: VideoView) => void;
 }
@@ -77,15 +75,13 @@ export class BusVideoPlayer {
   // The one that opens behind the shown one.
   private next: Connection | null = null;
   private lastRenewalAt: number = 0;
-  private finishTimer: number = 0;
 
   constructor(private readonly options: PlayerOptions) {}
 
-  // Opens the video, or opens it again after it finished or failed.
+  // Opens the video, or opens it again after it failed.
   open(): void {
     if (this.view.state === "loading" || this.view.state === "playing") return;
     this.change({ state: "loading" });
-    this.finishWhenDue();
     this.shown = this.connect(this.view.shownSlot);
   }
 
@@ -110,26 +106,11 @@ export class BusVideoPlayer {
   }
 
   private closeAll(): void {
-    window.clearTimeout(this.finishTimer);
     this.next?.close();
     this.shown?.close();
     this.next = null;
     this.shown = null;
     this.options.recorder.flush();
-  }
-
-  // The time limit. A video that is kept open passes it, also with the page out of view, because it is being recorded.
-  private finishWhenDue(): void {
-    window.clearTimeout(this.finishTimer);
-    this.finishTimer = window.setTimeout(() => {
-      if (this.options.keepsOpen()) {
-        this.finishWhenDue();
-        return;
-      }
-      this.keepPicture();
-      this.closeAll();
-      this.change({ state: "finished" });
-    }, PLAY_SECONDS * 1000);
   }
 
   private renew(reason: string): void {
@@ -185,14 +166,13 @@ export class BusVideoPlayer {
         return;
       }
     }
-    window.clearTimeout(this.finishTimer);
     this.failuresInARow++;
     this.change({ state: "failed", failureMessage: message });
   }
 
   // Opens the video in one of the elements.
   private connect(slot: VideoSlot): Connection {
-    const { sessionKey, busIdentifier, channel, isNearPoint, keepsOpen, recorder } = this.options;
+    const { sessionKey, busIdentifier, channel, isNearPoint, recorder } = this.options;
     const videoElement: HTMLVideoElement = this.options.videoElements[slot];
     let isClosed: boolean = false;
     let player: Mpegts.Player | null = null;
@@ -247,7 +227,7 @@ export class BusVideoPlayer {
         return;
       }
       // A hidden page may pause the video by itself, which is not a cut while more of it arrives.
-      if (document.hidden) lastAdvancedAt = keepsOpen() ? Math.max(lastAdvancedAt, recording.lastFrameAt()) : Date.now();
+      if (document.hidden) lastAdvancedAt = Math.max(lastAdvancedAt, recording.lastFrameAt());
       const stillFor: number = Date.now() - lastAdvancedAt;
       if (!document.hidden && videoElement.currentTime !== lastPlayedPosition) {
         lastPlayedPosition = videoElement.currentTime;
