@@ -453,6 +453,7 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell .detail-panel.side-panel.right { right: calc(var(--right-panel-open) + var(--omnia-open) + var(--via-open)); }
 .detail-header { display: flex; align-items: center; gap: 12px; padding: 2px 6px 2px 14px; border-bottom: 1px solid var(--adg-border); }
 .detail-header .grow { flex: 1; }
+.detail-locate { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; }
 .app-shell.has-detail .map-canvas { right: calc(var(--detail-width) + var(--omnia-extra)); }
 .app-shell.has-detail.has-drawer .map-canvas { right: calc(var(--drawer-width) + var(--detail-width) + var(--omnia-extra)); }
 .app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--detail-width) + var(--omnia-extra)); }

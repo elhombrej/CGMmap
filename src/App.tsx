@@ -785,6 +785,15 @@ export function App(): ReactElement {
     setChosenBusIdentifier(identifier);
     setFocusRequest({ coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
   }, []);
+  // "Ubicar" in the detail drawer: whatever it shows, back in the middle of the map. A street or a work is framed whole.
+  const locateSelection = (): void => {
+    if (!selection || !selectionCoordinates) return;
+    const bounds: LatitudeLongitude[] | undefined = selection.kind === "place" ? pickedPlace?.streetLines.flat()
+      : selection.kind === "work" ? worksByIdentifier.get(selection.identifier)?.lines.flat()
+      : selection.kind === "line" ? linesByIdentifier.get(selection.identifier)?.coordinates
+      : undefined;
+    setFocusRequest({ coordinates: selectionCoordinates, requestNumber: Date.now(), shouldKeepZoom: false, bounds });
+  };
   // Two cameras side by side need a wider drawer; one that is already wide keeps its width.
   const changeBusCamerasPerRow = useCallback((camerasPerRow: 1 | 2): void => {
     const width: number = settingsReference.current.busDrawerWidth;
@@ -1379,6 +1388,10 @@ export function App(): ReactElement {
       <aside className={`side-panel right detail-panel ${isDetailOpen ? "" : "is-hidden"}`} aria-label="Detalle" aria-hidden={!isDetailOpen}>
         <header className="detail-header">
           <span className="eyebrow grow">Detalle</span>
+          <button className="text-link detail-locate" onClick={locateSelection} title="Ver en el mapa">
+            <Icon name="locate-fixed" size={15} />
+            Ubicar
+          </button>
           <button className="icon-button" onClick={() => setSelection(null)} title="Cerrar detalle" aria-label="Cerrar detalle">
             <Icon name="x" size={18} />
           </button>
