@@ -12,13 +12,13 @@ import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-import type { LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
+import type { ControllerMark, LatitudeLongitude, TrackedEvent, WazeAlertFeature, WazeLineFeature, WazeSnapshot } from "../../shared/types";
 import { iconSvgMarkup } from "../icons";
 import type { CameraFeature } from "./parseKml";
 import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
 import { OverlapFan, type FanPin } from "./overlapFan";
-import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState} from "./mapLayers";
-import { describeEvent, formatTimeAgo } from "../format";
+import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, controllerRingState, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState} from "./mapLayers";
+import { firstNameOf, describeEvent, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
@@ -73,6 +73,8 @@ interface MapViewProps {
   // Omnia controllers (useControllerStatus). The ones out of "On" are always drawn; the ones in "On" only with
   // `showAllControllers` (the "Controladores Omnia" switch).
   controllers: OmniaController[];
+  // Their shared "Encendido" / "Apagado" marks by controller id (useSharedState); null until loaded.
+  controllerMarks: Record<string, ControllerMark> | null;
   showAllControllers: boolean;
   // "Reubicar": a draggable point where the operator drags an incident to its true place; `onRelocationMove` reports the drop.
   relocation: { identifier: string; coordinates: LatitudeLongitude } | null;
@@ -386,18 +388,21 @@ export function MapView(props: MapViewProps): ReactElement {
     layerGroup.clearLayers();
     const fanPins: FanPin[] = [];
     props.controllers.forEach((controller: OmniaController) => {
-      if (!props.showAllControllers && !(controller.isAlarm && props.keepDownControllers)) return;
+      const mark: ControllerMark | undefined = props.controllerMarks?.[controller.identifier];
+      // A controller marked by an operator stays on the map even when Omnia says "On", so the mark is not lost.
+      if (!props.showAllControllers && !((controller.isAlarm || mark?.status) && props.keepDownControllers)) return;
       // In "On" (only with the switch on): the small steady green octagon, which never joins a bubble (too many
       // of them; they just overlap like the camera dots). Out of "On": the big blinking octagon, which does.
-      const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status, controller.isAlarm);
-      const subtext: string = [controller.status, controller.alarmSince ? `desde ${formatTimeAgo(controller.alarmSince)}` : ""].filter(Boolean).join(" · ");
+      const marker: L.Marker = createControllerMarker(controller.coordinates, controller.status, controller.isAlarm, controllerRingState(mark));
+      const markText: string = mark?.status ? `marcado ${mark.status === "on" ? "encendido" : "apagado"} por ${firstNameOf(mark.userName)}` : "";
+      const subtext: string = [controller.status, controller.alarmSince ? `desde ${formatTimeAgo(controller.alarmSince)}` : "", markText].filter(Boolean).join(" · ");
       marker.bindTooltip(tooltipMarkup(`Controlador ${controller.shortNumber} · ${controller.intersection}`, subtext), { direction: "top", offset: [0, -18], className: "rich-tooltip" });
       marker.on("click", () => onSelectReference.current({ kind: "controller", identifier: controller.identifier }));
       layerGroup.addLayer(marker);
       if (controller.isAlarm) fanPins.push({ marker, color: controllerStatusColor(controller.status) });
     });
     overlapFanReference.current?.registerPins("controllers", fanPins);
-  }, [props.controllers, props.showAllControllers, props.keepDownControllers]);
+  }, [props.controllers, props.controllerMarks, props.showAllControllers, props.keepDownControllers]);
 
   // Traffic-light reports (createTrafficLightMarker in mapLayers.ts): one pin per corner, coloured by the state
   // of its newest report. Hovering shows what was reported; clicking opens TrafficLightPopup (kind "trafficLight").

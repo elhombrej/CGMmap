@@ -111,10 +111,41 @@ export interface TrackedEvent {
   incidentIdentifiers?: string[];
 }
 
+// What an operator says about an Omnia controller: "Encendido" (green ring) or "Apagado" (red ring).
+export type ControllerMarkStatus = "on" | "off";
+
+// The shared mark of one controller. It never expires: it stays until someone changes or removes it.
+// `status` is null while the controller was only opened (light blue ring); then `userName` is "" and `markedAt` 0.
+export interface ControllerMark {
+  status: ControllerMarkStatus | null;
+  userName: string;
+  markedAt: number;
+  viewers: EventViewer[];
+}
+
+// "view" records who opened the controller's popup; "clear" removes the whole mark.
+export type ControllerMarkChange = ControllerMarkStatus | "view" | "clear";
+
+// Body of the controller mark POST, and its answer (every mark by Omnia controller id, or an error message).
+export interface ControllerMarkRequest {
+  action: "controllerMark";
+  controllerIdentifier: string;
+  change: ControllerMarkChange;
+  userName: string;
+}
+
+export interface ControllerMarkResponse {
+  controllerMarks?: Record<string, ControllerMark>;
+  serverTime?: number;
+  error?: string;
+}
+
 // Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.
 export interface SharedStateResponse {
   events?: TrackedEvent[];
   onlineUserNames?: string[];
+  // By Omnia controller id. Missing when the backend is older than the marks.
+  controllerMarks?: Record<string, ControllerMark>;
   serverTime?: number;
   error?: string;
 }

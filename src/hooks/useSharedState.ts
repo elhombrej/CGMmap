@@ -13,11 +13,14 @@
 // ring on the map, "Abierto por" in the popup). It is optimistic in the same way ("pending views"), and a
 // failure is silent because it is only informative.
 //
+// The same poll brings the controllers' "Encendido" / "Apagado" marks (`controllerMarks`), which never expire;
+// `sendControllerMark` changes one, also shown at once.
+//
 // src/App.tsx calls this hook once; the map, the alerts drawer and the popups read from it, the
 // "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { ControllerMark, ControllerMarkChange, ControllerMarkRequest, ControllerMarkResponse, LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 import { readCached, writeCached } from "../browserCache";
@@ -41,6 +44,9 @@ export interface SharedState {
   // Saves the corrected point of an incident (null goes back to Waze's point). Resolves to false when not saved.
   sendRelocation: (eventIdentifier: string, coordinates: LatitudeLongitude | null) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
+  // Marks of the Omnia controllers by controller id; null until the backend sent them once.
+  controllerMarks: Record<string, ControllerMark> | null;
+  sendControllerMark: (controllerIdentifier: string, change: ControllerMarkChange) => void;
   // Asks for the Waze feed now (confirmations change quickly); skipped when one was asked for in the last 20 s.
   refreshWaze: () => void;
 }
@@ -71,6 +77,15 @@ interface PendingView {
 function isSameReview(serverReview: EventReview | null | undefined, localReview: EventReview | null): boolean {
   if (!serverReview || !localReview) return !serverReview && !localReview;
   return serverReview.status === localReview.status && serverReview.reviewerName === localReview.reviewerName;
+}
+
+// The mark a controller has after a change made here, before the backend answers; null when it is removed.
+// Same rules as saveControllerMark in apps-script/ControllerMarks.gs.
+function applyMarkChange(previous: ControllerMark | undefined, change: ControllerMarkChange, userName: string): ControllerMark | null {
+  if (change === "clear") return null;
+  const mark: ControllerMark = previous ?? { status: null, userName: "", markedAt: 0, viewers: [] };
+  if (change === "view") return { ...mark, viewers: [...mark.viewers, { userName, viewedAt: Date.now() }] };
+  return { ...mark, status: change, userName, markedAt: Date.now() };
 }
 
 // `onNewEvents` receives the events that appeared since the previous poll, so App can show toasts and play a sound,
@@ -162,13 +177,30 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
   const isWazePollRunningReference = useRef<boolean>(false);
   const lastWazePollStartedAtReference = useRef<number>(0);
 
+  const [controllerMarks, setControllerMarks] = useState<Record<string, ControllerMark> | null>(null);
+  const controllerMarksReference = useRef<Record<string, ControllerMark> | null>(null);
+  // Mark changes still travelling, and when the last one was answered. A poll that overlapped a change may carry
+  // the marks from before it, so pollState ignores those marks and the next poll brings the right ones.
+  const markRequestsInFlightReference = useRef<number>(0);
+  const lastMarkAnsweredAtReference = useRef<number>(0);
+
+  // Keeps the same object when nothing changed, so the map does not redraw every controller on each poll.
+  const applyControllerMarks = useCallback((marks: Record<string, ControllerMark>): void => {
+    if (JSON.stringify(controllerMarksReference.current) === JSON.stringify(marks)) return;
+    controllerMarksReference.current = marks;
+    setControllerMarks(marks);
+  }, []);
+
   const pollState = useCallback(async (): Promise<void> => {
     if (isStatePollRunningReference.current) return;
     isStatePollRunningReference.current = true;
+    const pollStartedAt: number = Date.now();
     try {
       const response: SharedStateResponse = JSON.parse(await fetchApiText("state", { user: userNameReference.current }, POLL_TIMEOUT_MILLISECONDS));
       if (response.error) throw new Error(response.error);
       applyEvents(response.events ?? [], response.serverTime);
+      const isOlderThanMarkChange: boolean = markRequestsInFlightReference.current > 0 || pollStartedAt <= lastMarkAnsweredAtReference.current;
+      if (response.controllerMarks && !isOlderThanMarkChange) applyControllerMarks(response.controllerMarks);
       const nextUserNames: string[] = response.onlineUserNames ?? [];
       setOnlineUserNames((previous: string[]) => (previous.join("\u0001") === nextUserNames.join("\u0001") ? previous : nextUserNames));
       setConnectionState("online");
@@ -178,7 +210,7 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     } finally {
       isStatePollRunningReference.current = false;
     }
-  }, [applyEvents]);
+  }, [applyEvents, applyControllerMarks]);
 
   const pollWaze = useCallback(async (): Promise<void> => {
     if (isWazePollRunningReference.current) return;
@@ -318,7 +350,39 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     }
   }, [applyEvents, reportError]);
 
+  // Changes a controller's mark: on this screen at once, then on the backend, whose answer (every mark) replaces it.
+  // "view" is skipped when this user is already listed, and its failures are silent because it is only informative.
+  // Like `sendReview` the local update waits one tick, so the clicked button is not replaced mid-click.
+  const sendControllerMark = useCallback((controllerIdentifier: string, change: ControllerMarkChange): void => {
+    const operatorName: string = userNameReference.current;
+    const previous: ControllerMark | undefined = controllerMarksReference.current?.[controllerIdentifier];
+    if (!operatorName) return;
+    if (change === "view" && previous?.viewers.some((viewer: EventViewer) => viewer.userName === operatorName)) return;
+    markRequestsInFlightReference.current += 1;
+    window.setTimeout(() => {
+      const { [controllerIdentifier]: current, ...otherMarks } = controllerMarksReference.current ?? {};
+      const mark: ControllerMark | null = applyMarkChange(current, change, operatorName);
+      applyControllerMarks(mark ? { ...otherMarks, [controllerIdentifier]: mark } : otherMarks);
+    }, 0);
+    const request: ControllerMarkRequest = { action: "controllerMark", controllerIdentifier, change, userName: operatorName };
+    const finish = (marks: Record<string, ControllerMark> | undefined, errorMessage: string): void => {
+      markRequestsInFlightReference.current -= 1;
+      lastMarkAnsweredAtReference.current = Date.now();
+      // With another change still travelling, its own answer will carry both.
+      if (marks && markRequestsInFlightReference.current === 0) applyControllerMarks(marks);
+      if (!errorMessage) return;
+      if (change === "view") console.warn("[shared state] controller view not saved:", errorMessage);
+      else reportError("No se pudo guardar la marca: " + errorMessage);
+      // The next regular poll puts the true marks back.
+    };
+    postApiJson<ControllerMarkResponse>(request)
+      .then((response: ControllerMarkResponse) => finish(response.controllerMarks, response.error ?? ""))
+      .catch((error: unknown) => finish(undefined, error instanceof Error ? error.message : String(error)));
+  }, [applyControllerMarks, reportError]);
+
   return {
+    controllerMarks,
+    sendControllerMark,
     sendComment,
     sendRelocation,
     connectionState,

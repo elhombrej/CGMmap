@@ -7,7 +7,7 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import type { EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { ControllerMark, ControllerMarkChange, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -227,7 +227,8 @@ function DetailTable({ rows }: { rows: Array<[string, ReactNode]> }): ReactEleme
 }
 
 // Who opened this event, in the order they first opened it. Shared through the backend like the reviews.
-function ViewersLine({ viewers }: { viewers: EventViewer[] }): ReactElement | null {
+// `formatTime` is the clock time by default; ControllerMarkSection passes the date too, because its marks last for days.
+function ViewersLine({ viewers, formatTime = formatClockTime }: { viewers: EventViewer[]; formatTime?: (time: number) => string }): ReactElement | null {
   if (viewers.length === 0) return null;
   return (
     <div className="viewers-line">
@@ -237,7 +238,7 @@ function ViewersLine({ viewers }: { viewers: EventViewer[] }): ReactElement | nu
         {viewers.map((viewer: EventViewer, viewerIndex: number) => (
           <span key={viewer.userName}>
             {viewerIndex > 0 && ", "}
-            <strong title={viewer.userName}>{firstNameOf(viewer.userName)}</strong> <span className="muted">{formatClockTime(viewer.viewedAt)}</span>
+            <strong title={viewer.userName}>{firstNameOf(viewer.userName)}</strong> <span className="muted">{formatTime(viewer.viewedAt)}</span>
           </span>
         ))}
       </span>
@@ -685,11 +686,61 @@ interface ControllerPopupProps {
   onCopied: (message: string, isSuccess: boolean) => void;
   // Antel / UTE service numbers (serviceNumbers.ts); null while loading or when unavailable.
   serviceDirectory?: ServiceDirectory | "error" | null;
+  // Every controller's shared mark (useSharedState), null until loaded, and what the mark buttons call.
+  controllerMarks: Record<string, ControllerMark> | null;
+  isOnline: boolean;
+  onMark: (controllerIdentifier: string, change: ControllerMarkChange) => void;
+}
+
+interface ControllerMarkSectionProps {
+  mark: ControllerMark | undefined;
+  isLoaded: boolean;
+  isOnline: boolean;
+  onMark: (change: ControllerMarkChange) => void;
+}
+
+// The shared "Encendido / Apagado" block of a controller, in the look of ReviewSection. ControllerPopup renders it.
+// The mark stays, day after day, until someone changes it here or removes it with "Quitar marca".
+function ControllerMarkSection({ mark, isLoaded, isOnline, onMark }: ControllerMarkSectionProps): ReactElement {
+  if (!isLoaded) return <div className="popup-actions review-placeholder small muted">Cargando estado compartido…</div>;
+  const isMarkedOn: boolean = mark?.status === "on";
+  return (
+    <>
+      <ViewersLine viewers={mark?.viewers ?? []} formatTime={formatDateAndTime} />
+      {mark?.status && (
+        <div className={`review-banner ${isMarkedOn ? "is-confirmed" : "is-not-found"}`}>
+          <Icon name={isMarkedOn ? "power" : "power-off"} size={18} />
+          <div>
+            <div>
+              <strong>{isMarkedOn ? "Encendido" : "Apagado"}</strong> por <span title={mark.userName}>{firstNameOf(mark.userName)}</span>
+            </div>
+            <div className="small muted">
+              {formatDateAndTime(mark.markedAt)} · {formatTimeAgo(mark.markedAt)}
+            </div>
+          </div>
+        </div>
+      )}
+      <div className="popup-actions">
+        <button className={`button review-button is-confirm ${isMarkedOn ? "is-selected" : ""}`} aria-pressed={isMarkedOn} disabled={!isOnline || isMarkedOn} onClick={() => onMark("on")}>
+          <Icon name="power" size={16} /> Encendido
+        </button>
+        <button className={`button review-button is-not-found ${mark?.status === "off" ? "is-selected" : ""}`} aria-pressed={mark?.status === "off"} disabled={!isOnline || mark?.status === "off"} onClick={() => onMark("off")}>
+          <Icon name="power-off" size={16} /> Apagado
+        </button>
+        {mark && (
+          <button className="text-link" disabled={!isOnline} onClick={() => onMark("clear")} title="Quita la marca y los nombres de quienes lo abrieron, para todos">
+            Quitar marca
+          </button>
+        )}
+      </div>
+      {!isOnline && <p className="small" style={{ color: "var(--adg-danger)", margin: "8px 0 0" }}>Sin conexión con el servidor.</p>}
+    </>
+  );
 }
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null, controllerMarks, isOnline, onMark }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
   // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
@@ -707,6 +758,12 @@ export function ControllerPopup({ controller, now, onCopied, trafficLightSources
           ["Alarmas", controller.activeAlarmCount ? String(controller.activeAlarmCount) : ""],
           ["Equipo", [controller.identifier, controller.controllerType].filter(Boolean).join(" · ")],
         ]}
+      />
+      <ControllerMarkSection
+        mark={controllerMarks?.[controller.identifier]}
+        isLoaded={controllerMarks !== null}
+        isOnline={isOnline}
+        onMark={(change: ControllerMarkChange) => onMark(controller.identifier, change)}
       />
       <ServiceNumbersBlock controller={controller} directory={serviceDirectory} onCopied={onCopied} />
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />

@@ -16,7 +16,7 @@ import { knownLocation, lookUpLocation } from "./geocoding/streetLookup";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
 
-import type { LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
+import type { ControllerMarkChange, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
 import { persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
@@ -670,6 +670,24 @@ export function App(): ReactElement {
       .forEach((identifier: string) => sendReview(identifier, status));
   }, [sendReview, eventsByIdentifier, sharedTrackedEvents]);
 
+  // "Encendido" / "Apagado" / "Quitar marca" in a controller's popup, shared with everyone and kept until changed.
+  const sendControllerMark = sharedState.sendControllerMark;
+  const handleControllerMark = useCallback((controllerIdentifier: string, change: ControllerMarkChange): void => {
+    if (!settingsReference.current.userName) {
+      setIsNameDialogOpen(true);
+      return;
+    }
+    sendControllerMark(controllerIdentifier, change);
+  }, [sendControllerMark]);
+  // Opening a controller out of "On" gives it the light blue ring for everyone, like an incident. It runs once per
+  // opening (not when the marks change), so "Quitar marca" is not undone while the popup is still open.
+  const openedDownControllerIdentifier: string | null =
+    selection?.kind === "controller" && controllersByIdentifier.get(selection.identifier)?.isAlarm ? selection.identifier : null;
+  const areControllerMarksLoaded: boolean = sharedState.controllerMarks !== null;
+  useEffect(() => {
+    if (openedDownControllerIdentifier && areControllerMarksLoaded && settings.userName) sendControllerMark(openedDownControllerIdentifier, "view");
+  }, [openedDownControllerIdentifier, areControllerMarksLoaded, settings.userName, sendControllerMark]);
+
   // "Reubicar": the operator drags the point of an accident or stopped vehicle to where it really is. The point is
   // saved for everyone (validatedCoordinates), and later reports near it join the same incident (eventGroups.ts).
   const sendRelocation = sharedState.sendRelocation;
@@ -901,14 +919,14 @@ export function App(): ReactElement {
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
-      return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
+      return <ControllerPopup controller={controller} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} controllerMarks={sharedState.controllerMarks} isOnline={isOnline} onMark={handleControllerMark} />;
     }
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, serviceDirectory, sharedState.controllerMarks, handleControllerMark]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1160,6 +1178,7 @@ export function App(): ReactElement {
         showSensors={settings.showSensors}
         keepDownSensors={settings.keepDownSensors}
         controllers={controllerStatus.controllers}
+        controllerMarks={sharedState.controllerMarks}
         showAllControllers={settings.watchControllers}
         relocation={relocation}
         onRelocationMove={(coordinates: LatitudeLongitude) => setRelocation((previous) => (previous ? { ...previous, coordinates } : previous))}
@@ -1252,6 +1271,7 @@ export function App(): ReactElement {
         onOpenSensor={openSensor}
         // Under the same condition as their notices (handleControllerChanges).
         downControllers={settings.watchControllers || settings.keepDownControllers ? alarmedControllers : NO_CONTROLLERS}
+        controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
         lastOpened={lastOpenedSelection}
@@ -1261,6 +1281,7 @@ export function App(): ReactElement {
       <OmniaDrawer
         isOpen={isOmniaDrawerOpen && controllerStatus.loadedAt !== null}
         controllers={alarmedControllers}
+        controllerMarks={sharedState.controllerMarks}
         now={now}
         lastOpened={lastOpenedSelection}
         trafficLightSourcesAt={trafficLightSourcesAt}

@@ -5,6 +5,9 @@ travel times. Operators share one live view: when someone marks an accident or s
 **Visto** or **No ubicable**, everyone sees who did it, the pin stops blinking and gets a green or red ring.
 Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
 ring until someone decides, and the popup lists who opened it ("Abierto por").
+Omnia controllers take the same shared rings from their popup: green **Encendido**, red **Apagado**, light blue
+when someone only opened one that is out of "On". These marks never expire: they stay until someone changes them or
+clicks "Quitar marca".
 The search box in the top bar finds streets, street numbers, corners ("Rivera y Artigas") and places in
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
@@ -42,7 +45,7 @@ Browser (React, src/, hosted on GitHub Pages)  --polling-->  Apps Script (apps-s
 
 GitHub Pages only serves static files and Apps Script cannot hold a WebSocket open, so the app polls:
 
-- `?src=state` every 5 seconds: tracked accidents and stopped vehicles with their reviews, and who is online.
+- `?src=state` every 5 seconds: tracked accidents and stopped vehicles with their reviews, controller marks, and who is online.
 - `?src=waze` every 60 seconds: the raw Waze feed, parsed in the browser (`shared/wazeParser.ts`).
 - `POST` with `{"action":"view", ...}` the first time each person opens an event's popup.
 - `POST` with `{"action":"review", ...}` when someone clicks Visto or No ubicable. It is sent as
@@ -58,6 +61,7 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 
 - one Script Property per event (`ev:<id>`), kept a little over 3 hours after the event was last seen, so a
   report that Waze sends again still finds its incident (`src/waze/eventGroups.ts`).
+- one Script Property per marked controller (`cm:<id>`, `apps-script/ControllerMarks.gs`), kept until removed.
 - a CacheService copy of the whole list, so the frequent polls do not hit the Properties quota.
 - Waze is refreshed at most once every 55 seconds, whichever operator polls first. Optionally add a
   time-driven trigger every minute on `refreshSharedEventsTrigger` so the history fills in when nobody is online.

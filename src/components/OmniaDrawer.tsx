@@ -5,13 +5,13 @@
 // the controller on the map and opens its popup.
 
 import type { ReactElement } from "react";
-import type { LatitudeLongitude } from "../../shared/types";
+import type { ControllerMark, LatitudeLongitude } from "../../shared/types";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import type { MapSelection } from "../map/MapView";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import { Icon } from "../icons";
 import { controllerStatusColor } from "../map/mapLayers";
-import { formatClockTime, formatTimeAgo } from "../format";
+import { firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import { SourceTags } from "./AlertsDrawer";
 
 
@@ -19,6 +19,8 @@ interface OmniaDrawerProps {
   isOpen: boolean;
   // Controllers not "On" right now, already sorted (App.tsx).
   controllers: OmniaController[];
+  // Shared "Encendido" / "Apagado" marks by controller id (useSharedState).
+  controllerMarks: Record<string, ControllerMark> | null;
   now: number;
   // What was opened last anywhere in the app; its row is highlighted.
   lastOpened: MapSelection | null;
@@ -47,6 +49,7 @@ export function OmniaDrawer(props: OmniaDrawerProps): ReactElement {
             <ControllerRow
               key={controller.identifier}
               controller={controller}
+              mark={props.controllerMarks?.[controller.identifier]}
               isNew={false}
               sources={props.trafficLightSourcesAt(controller.coordinates)}
               isLastOpened={props.lastOpened?.kind === "controller" && props.lastOpened.identifier === controller.identifier}
@@ -60,9 +63,11 @@ export function OmniaDrawer(props: OmniaDrawerProps): ReactElement {
   );
 }
 
-// One controller: badge in the status colour, intersection, since when, status tag and the tags of the other sources.
+// One controller: badge in the status colour, intersection, since when, status tag, the operators' mark
+// (or "Abierto" when someone only opened it) and the tags of the other sources.
 interface ControllerRowProps {
   controller: OmniaController;
+  mark: ControllerMark | undefined;
   isNew: boolean;
   sources: TrafficLightSources | null;
   isLastOpened: boolean;
@@ -70,7 +75,7 @@ interface ControllerRowProps {
   onOpen: () => void;
 }
 
-export function ControllerRow({ controller, isNew, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
+export function ControllerRow({ controller, mark, isNew, sources, isLastOpened, now, onOpen }: ControllerRowProps): ReactElement {
   return (
     <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
       <span className="event-badge is-controller" style={{ ["--pin-color" as string]: controllerStatusColor(controller.status) }}>
@@ -88,6 +93,19 @@ export function ControllerRow({ controller, isNew, sources, isLastOpened, now, o
         </div>
         <div className="event-tags">
           <span className="tag is-not-found">{controller.status}</span>
+          {mark?.status ? (
+            <span className={`tag ${mark.status === "on" ? "is-confirmed" : "is-not-found"}`}>
+              <Icon name={mark.status === "on" ? "power" : "power-off"} size={12} />
+              {mark.status === "on" ? "Encendido" : "Apagado"} · {firstNameOf(mark.userName)} · {formatTimeAgo(mark.markedAt, now)}
+            </span>
+          ) : (
+            mark && mark.viewers.length > 0 && (
+              <span className="tag is-viewed">
+                <Icon name="eye" size={12} />
+                Abierto · {mark.viewers.map((viewer) => firstNameOf(viewer.userName)).join(", ")}
+              </span>
+            )
+          )}
           <SourceTags sources={sources} current="controller" />
         </div>
       </div>

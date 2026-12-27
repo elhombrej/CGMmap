@@ -515,6 +515,7 @@ button, input, select { font: inherit; color: inherit; }
 .review-button.is-confirm:hover, .review-button.is-confirm.is-selected { background: var(--review-confirmed); color: #fff; }
 .review-button.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }
 .review-button.is-not-found:hover, .review-button.is-not-found.is-selected { background: var(--review-not-found); color: #fff; }
+.review-button.is-selected:disabled { opacity: 1; }
 .viewers-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--review-viewed); background: var(--adg-muted); font-size: 13px; line-height: 1.5; }
 .viewers-line > .icon, .viewers-line > svg { flex: none; margin-top: 3px; color: var(--review-viewed); }
 .viewers-label { text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 500; color: var(--adg-muted-fg); }
@@ -882,6 +883,13 @@ button.source-line:hover { border-color: var(--adg-fg); }
 
 /* A controller in "On" (shown with the "Controladores Omnia" switch): small, green, no blinking ring. */
 .controller-pin.is-on::after { display: none; }
+/* A marked controller (controllerRingState in mapLayers.ts): no blinking, a steady octagonal ring behind the pin in
+   the incidents' colours: green "Encendido", red "Apagado", light blue when it was only opened. */
+.controller-pin.is-confirmed::after, .controller-pin.is-not-found::after, .controller-pin.is-viewed::after {
+  display: block; animation: none; opacity: 1; transform: scale(1.4); background: var(--review-confirmed);
+}
+.controller-pin.is-not-found::after { background: var(--review-not-found); }
+.controller-pin.is-viewed::after { background: var(--review-viewed); }
 
 /* "Recientes" inbox (AlertsDrawer): a note with "Limpiar todo", and a "Listo" button beside every row. */
 .recent-tools { display: flex; align-items: flex-start; gap: 12px; padding: 0 20px 10px; }

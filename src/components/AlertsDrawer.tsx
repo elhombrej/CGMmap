@@ -20,7 +20,7 @@
 // Acyclica sensors that are down right now (useSensorStatus). They are the same things that raise notices.
 
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { TrackedEvent, EventViewer } from "../../shared/types";
+import type { ControllerMark, TrackedEvent, EventViewer } from "../../shared/types";
 import type { ConnectionState } from "../hooks/useSharedState";
 import type { UpdateSettings, UserSettings } from "../settings";
 import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports";
@@ -65,6 +65,7 @@ interface AlertsDrawerProps {
   onOpenSensor: (sensor: AcyclicaSensor) => void;
   // Omnia controllers not "On" right now, listed only in "Recientes".
   downControllers: OmniaController[];
+  controllerMarks: Record<string, ControllerMark> | null;
   onOpenController: (controller: OmniaController) => void;
   // The other sources of a traffic-light problem at a point (src/trafficLights/incidentSources.ts), for the row tags.
   trafficLightSourcesAt: (coordinates: LatitudeLongitude) => TrafficLightSources;
@@ -176,6 +177,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     <ControllerRow
       key={`controller:${controller.identifier}`}
       controller={controller}
+      mark={props.controllerMarks?.[controller.identifier]}
       isNew={isNewKey(recentKeys.controller(controller.identifier, controller.status))}
       sources={props.trafficLightSourcesAt(controller.coordinates)}
       isLastOpened={lastOpened?.kind === "controller" && lastOpened.identifier === controller.identifier}

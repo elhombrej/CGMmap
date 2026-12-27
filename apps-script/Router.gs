@@ -6,6 +6,7 @@
 //   Cache.gs         - chunked CacheService helpers used by every feature
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
+//   ControllerMarks.gs - permanent "Encendido" / "Apagado" marks of the Omnia controllers
 //   ServiceNumbers.gs - Antel / UTE service numbers per controller, read from a private sheet
 //   TrafficLights.gs - traffic-light reports from the public intake sheet (the browser places them on the map)
 //
@@ -30,6 +31,7 @@
 //                     <web app url>?src=storage   Script Properties usage (sizes only, limit 500 KB)
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
 //                     POST <web app url> {"action":"view","eventIdentifier":"…","userName":"…"}   someone opened the event
+//                     POST <web app url> {"action":"controllerMark","controllerIdentifier":"14003","change":"on"|"off"|"view"|"clear","userName":"…"}
 // Each feed is cached for a few seconds so any number of viewers causes few upstream calls.
 
 function doGet(event) {

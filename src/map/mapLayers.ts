@@ -4,7 +4,7 @@
 
 import { findCameraLink } from "./cameraLink";
 import L from "leaflet";
-import type { ReviewStatus } from "../../shared/types";
+import type { ControllerMark, ReviewStatus } from "../../shared/types";
 import { iconSvgMarkup } from "../icons";
 
 // One base map choice. None of these need an API key, so the app stays free to run.
@@ -161,10 +161,20 @@ export function controllerStatusColor(status: string): string {
   return "#c026d3";
 }
 
+// The ring of a controller from its shared mark, in the same colours as the incidents: green "Encendido", red
+// "Apagado", light blue when someone only opened it, none (blinking while out of "On") when nobody did.
+export function controllerRingState(mark: ControllerMark | undefined): PinRingState {
+  if (mark?.status) return mark.status === "on" ? "confirmed" : "not_found";
+  return mark?.viewers.length ? "viewed" : null;
+}
+
+const CONTROLLER_RING_CLASSES: Record<Exclude<PinRingState, null>, string> = { confirmed: "is-confirmed", not_found: "is-not-found", viewed: "is-viewed" };
+
 // Builds a controller pin: an octagon (the only one on the map) with the traffic-light icon. A controller out of
 // "On" is big, coloured by its failure and blinks, above everything but the search pin; one in "On" (drawn only
-// with the "Controladores Omnia" switch on) is a small steady green octagon under the reports.
-export function createControllerMarker(coordinates: L.LatLngExpression, status: string, isAlarm: boolean = true): L.Marker {
+// with the "Controladores Omnia" switch on, or when it is marked) is a small steady green octagon under the reports.
+// `ringState` (controllerRingState) replaces the blinking with a steady coloured ring.
+export function createControllerMarker(coordinates: L.LatLngExpression, status: string, isAlarm: boolean = true, ringState: PinRingState = null): L.Marker {
   const size: number = isAlarm ? 28 : 18;
   const boxSize: number = size + 18;
   return L.marker(coordinates, {
@@ -175,7 +185,7 @@ export function createControllerMarker(coordinates: L.LatLngExpression, status: 
       iconSize: [boxSize, boxSize],
       iconAnchor: [boxSize / 2, boxSize / 2],
       html:
-        `<div class="controller-pin${isAlarm ? "" : " is-on"}" style="--pin-color:${isAlarm ? controllerStatusColor(status) : "#16a34a"};--controller-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
+        `<div class="controller-pin${isAlarm ? "" : " is-on"}${ringState ? ` ${CONTROLLER_RING_CLASSES[ringState]}` : ""}" style="--pin-color:${isAlarm ? controllerStatusColor(status) : "#16a34a"};--controller-size:${size}px;width:${boxSize}px;height:${boxSize}px">` +
         `<span class="controller-octagon"></span><span class="controller-icon">${iconSvgMarkup("traffic-light", Math.round(size * 0.55), 2.2)}</span></div>`,
     }),
   });
