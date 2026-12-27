@@ -59,8 +59,9 @@ function findSpot(path: LatitudeLongitude[], distance: number): EstimatedPositio
 }
 
 // How far along the path a reported position is, or null when it is not on it. Where the path passes twice, the pass
-// that goes the way of the bus and continues from `previousDistance` is the right one.
-function measureDistance(path: LatitudeLongitude[], bus: BusPosition, previousDistance: number | null): number | null {
+// that goes the way of the bus and continues from `previousDistance` is the right one. Also used by
+// src/busCameras/videoTrack.ts.
+export function measureDistance(path: LatitudeLongitude[], bus: Pick<BusPosition, "coordinates" | "heading">, previousDistance: number | null): number | null {
   const heading: number | null = bus.heading;
   const passes = findPasses(path, bus.coordinates).filter((pass) => heading === null || angleBetween(pass.bearing, heading) <= 90);
   if (!passes.length) return null;

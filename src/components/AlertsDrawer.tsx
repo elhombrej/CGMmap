@@ -27,6 +27,7 @@ import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
+import { isOwnPoint } from "../busCameras/ownPointIdentifier";
 import type { BusNotice } from "../busCameras/useBusNotices";
 import { BusNoticeBadges } from "./BusNoticeBadges";
 import { ControllerRow } from "./OmniaDrawer";
@@ -438,7 +439,7 @@ function SensorRow({ sensor, isNew, isLastOpened, now, onOpen }: { sensor: Acycl
   );
 }
 
-// A camera bus that will pass by an incident nobody marked.
+// A camera bus that will pass by an incident nobody marked, or by a point of the operator.
 function BusNoticeRow({ notice, isNew, now, onOpen }: { notice: BusNotice; isNew: boolean; now: number; onOpen: () => void }): ReactElement {
   return (
     <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title="Abrir el incidente y la cámara del bus">
@@ -447,7 +448,7 @@ function BusNoticeRow({ notice, isNew, now, onOpen }: { notice: BusNotice; isNew
         <div className="event-title">Bus a {notice.distance} · {describeEvent(notice.incident)}</div>
         <div className="event-meta">{notice.busLabel} · {notice.route} · avisado {formatTimeAgo(notice.createdAt, now)}</div>
         <div className="event-tags">
-          <span className="tag is-pending">Pendiente</span>
+          <span className="tag is-pending">{isOwnPoint(notice.incident.identifier) ? "Mi punto" : "Pendiente"}</span>
           <span className="tag is-source">Ver cámara</span>
         </div>
       </div>

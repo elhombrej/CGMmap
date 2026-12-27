@@ -7,6 +7,7 @@
 //   POST /api/gas  {"action":"review",…} -> stores a "Visto" / "No ubicable" review
 //   POST /api/gas  {"action":"relocate",…} -> stores the corrected point of an event
 //   POST /api/gas  {"action":"view",…}   -> records who opened an event (light blue ring)
+//   POST /api/gas  {"action":"recording…",…} -> passes the recordings of incidents between browsers (server/recordings.ts)
 //   POST /api/gas  {"action":"controllerMark",…} -> stores an On / Off / opened mark of a controller, with no expiry
 //   GET  /api/gas?src=waze|kml|bus|tt…  -> forwarded to the real Apps Script with short shared caches
 //
@@ -20,6 +21,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import { handleRecordingRequest } from "./recordings.js";
 import { SharedCache } from "./sharedCache.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
 
@@ -288,6 +290,8 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
     if (parsedBody.action === "controllerMark") return sendJson(response, saveControllerMark(parsedBody as ControllerMarkRequest));
+    const recordingAnswer: unknown = handleRecordingRequest(parsedBody);
+    if (recordingAnswer !== undefined) return sendJson(response, recordingAnswer);
     reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);

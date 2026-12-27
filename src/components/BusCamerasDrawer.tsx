@@ -4,6 +4,7 @@
 // src/busCameras/useBusCameras.ts and src/App.tsx owns which cameras are open, because the map opens them.
 
 import { memo, type ReactElement } from "react";
+import type L from "leaflet";
 import type { CameraBus } from "../busCameras/busCameraApi";
 import type { ApproachingBus, BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
 import { Icon } from "../icons";
@@ -29,6 +30,12 @@ interface BusCamerasDrawerProps {
   width: number;
   onChangeWidth: (width: number) => void;
   onClose: () => void;
+  // The buses about to reach an accident or stopped vehicle, whether or not it is the selected one, and the ones a little
+  // before that.
+  nearIncidentIdentifiers: string[];
+  arrivingIdentifiers: string[];
+  // Where a recording shows its bus.
+  map: L.Map | null;
 }
 
 // Memoized: the map page renders often and the videos should not, so App.tsx passes stable callbacks.
@@ -80,8 +87,9 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
                   sessionKey={sessionKey}
                   busIdentifier={bus.identifier}
                   title={bus.label}
-                  isNearPoint={approach?.isNear ?? false}
-                  isArriving={approach?.isArriving ?? false}
+                  map={props.map}
+                  isNearPoint={approach?.isNear || props.nearIncidentIdentifiers.includes(bus.identifier)}
+                  isArriving={approach?.isArriving || props.arrivingIdentifiers.includes(bus.identifier)}
                   isChosen={bus.identifier === props.chosenIdentifier}
                   channelCount={bus.channelCount}
                   playRequest={props.playRequests[bus.identifier] ?? 0}

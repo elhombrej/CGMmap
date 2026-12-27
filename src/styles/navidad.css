@@ -72,7 +72,7 @@
 
 /* ---------- Panel headers, buttons, switches, tags ---------- */
 :root[data-festive="on"] .panel-header { background: var(--adg-muted); color: var(--adg-fg); box-shadow: inset 4px 0 0 var(--adg-teal); }
-:root[data-festive="on"] .panel-header .eyebrow { color: var(--adg-teal-ink); }
+:root[data-festive="on"] .panel-header .eyebrow, :root[data-festive="on"] .panel-header .detail-locate { color: var(--adg-teal-ink); }
 :root[data-festive="on"] .button.primary,
 :root[data-festive="on"] .search-chip.is-selected { color: var(--festive-ink-on-accent, #3a1119); }
 :root[data-festive="on"] .button.solid { background: var(--festive-pine); border-color: var(--festive-pine); color: #ffffff; }

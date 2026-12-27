@@ -20,6 +20,7 @@ import { controllerStatusColor, controllerStatusTextColor } from "../map/mapLaye
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
+import { OWN_POINT_COLOR, OWN_POINT_ICON, type OwnPoint } from "../busCameras/ownPoints";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
@@ -1151,6 +1152,36 @@ export function PlacePopup({ place, nearbyCameras, onPickCamera, onClear }: Plac
       <div className="popup-actions">
         <button className="text-link" onClick={onClear}>
           Quitar del mapa
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface OwnPointPopupProps {
+  point: OwnPoint | undefined;
+  // Why nothing is followed now, or "".
+  notice: string;
+  busList: ReactNode;
+  onRemove: (identifier: string) => void;
+}
+
+// A point the operator added with a right click (src/busCameras/ownPoints.ts): the buses going there and what they
+// recorded, which App passes as `busList`, as for an accident.
+export function OwnPointPopup({ point, notice, busList, onRemove }: OwnPointPopupProps): ReactElement | null {
+  const streetLookup: StreetLocationState = useStreetLocation(point?.coordinates, point?.street ?? "");
+  if (!point) return null;
+  return (
+    <div className="popup">
+      <PopupHeader iconName={OWN_POINT_ICON} color={OWN_POINT_COLOR} title={point.street || "Punto en el mapa"} eyebrow="Mi punto · solo en esta PC" />
+      <PopupSection title="Ubicación">
+        <DetailTable rows={[["Calle", streetLookup.location.streetName || point.street], ["Entre", crossStreetsRow(streetLookup)]]} />
+      </PopupSection>
+      {notice && <p className="small muted">{notice}</p>}
+      {busList}
+      <div className="popup-actions is-pinned">
+        <button type="button" className="button" onClick={() => onRemove(point.identifier)} title="También borra sus grabaciones">
+          <Icon name="x" size={16} /> Quitar punto
         </button>
       </div>
     </div>

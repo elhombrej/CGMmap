@@ -1,5 +1,5 @@
 // The recordings of the open bus cameras, in the browser's database (IndexedDB), which is on disk: hours of video would
-// not fit in memory. A recording is a row of short pieces. src/busCameras/cameraRecorder.ts writes them,
+// not fit in memory. A recording is a row of short pieces. src/busCameras/cameraRecorder.ts makes them,
 // src/busCameras/recordingFile.ts turns them into a video file, and src/App.tsx has the ones of closed cameras deleted.
 
 import type { VideoFrame } from "./flvVideoFrames";
@@ -23,8 +23,6 @@ export interface RecordingPiece {
   startedAt: number;
   codec: VideoFrame["codec"];
   description: Uint8Array;
-  width: number;
-  height: number;
   frames: RecordedFrame[];
   // The frames, one after another.
   data: Uint8Array;
