@@ -5,7 +5,8 @@
 //   - which computer is recording each incident, so that two do not record the same bus,
 //   - for a few minutes, the pieces of a video on its way from one computer to another.
 //
-// To get a video, a computer asks for it (recordingAsk). The next time one that has it calls recordingSync, it is told
+// Every computer gets by itself the videos it does not have, so all of them can be watched everywhere. To get one, it
+// asks for it (recordingAsk). The next time one that has it calls recordingSync, it is told
 // to send it, and it uploads the pieces (recordingUpload). The first one then downloads them (recordingDownload).
 // doPost (SharedEvents.gs) calls these after checking the sign-in token. The page's side is src/busCameras/recordingShare.ts.
 
@@ -15,12 +16,15 @@ const RECORDING_LIFETIME_MS = 12 * 60 * 60 * 1000;
 const RECORDING_CLAIM_MS = 8 * 60 * 1000;
 // A computer that has not called for this long is taken for closed. Browsers slow a hidden page down to a call a minute.
 const RECORDING_HOLDER_MS = 150 * 1000;
-const RECORDING_TRANSFER_SECONDS = 600;
-// CacheService drops entries over 1000, and the other features need theirs.
-const RECORDING_MAXIMUM_TRANSFERS = 2;
+const RECORDING_TRANSFER_SECONDS = 300;
+// CacheService drops entries over 1000, and the other features need theirs. This is how many pieces, of all the videos
+// on their way, are there at once.
+const RECORDING_MAXIMUM_STORED_PARTS = 600;
 const RECORDING_MAXIMUM_PARTS = 300;
 const RECORDING_PART_CHARACTERS = 95000;
 const RECORDING_PARTS_PER_REQUEST = 20;
+// What each piece carries of the video (PART_BYTES in recordingShare.ts).
+const RECORDING_PART_BYTES = 71250;
 const RECORDING_SEND_RETRY_MS = 60 * 1000;
 
 function readRecordingList() {
@@ -68,6 +72,7 @@ function cleanRecording(recording) {
     startedAt: Number(recording.startedAt) || 0,
     durationMilliseconds: Number(recording.durationMilliseconds) || 0,
     byteLength: Number(recording.byteLength) || 0,
+    fingerprint: text(recording.fingerprint, 64),
   };
 }
 
@@ -87,13 +92,15 @@ function syncRecordings(request) {
       list.recordings[recording.identifier] = Object.assign(recording, { holders: holders });
     });
     const isSending = function (transfer) { return transfer.parts > 0 || now - (transfer.sentAt || 0) < RECORDING_SEND_RETRY_MS; };
-    let transferCount = Object.keys(list.wanted).filter(function (id) { return isSending(list.wanted[id]); }).length;
+    const countParts = function (id) { return Math.ceil(list.recordings[id].byteLength / RECORDING_PART_BYTES) + 1; };
+    let storedParts = 0;
+    for (const id in list.wanted) if (isSending(list.wanted[id])) storedParts += countParts(id);
     const toSend = [];
     for (const id in list.wanted) {
       // One at a time for each computer, and a few in all.
-      if (toSend.length || !heldIds[id] || isSending(list.wanted[id]) || transferCount >= RECORDING_MAXIMUM_TRANSFERS) continue;
+      if (toSend.length || !heldIds[id] || isSending(list.wanted[id]) || storedParts + countParts(id) > RECORDING_MAXIMUM_STORED_PARTS) continue;
       list.wanted[id].sentAt = now;
-      transferCount++;
+      storedParts += countParts(id);
       toSend.push(id);
     }
     const recordings = Object.keys(list.recordings).map(function (id) {

@@ -1,10 +1,10 @@
 // Passes the recordings of incidents from one computer to another through the Apps Script web app
 // (apps-script/Recordings.gs), which only carries them for a few minutes. src/busCameras/useIncidentRecordings.ts calls
-// everything here. A recording can be had while some computer that keeps it has the map open.
+// everything here, so every computer gets every recording in the background.
 
 import { postApiJson } from "../api";
 import { waitInBackground } from "../backgroundTimer";
-import type { IncidentRecording, RecordingContents } from "./incidentRecordingStore";
+import { findFingerprint, type IncidentRecording, type RecordingContents } from "./incidentRecordingStore";
 import type { TrackPoint } from "./videoTrack";
 
 // A piece of the video becomes 95 000 characters, which fit in one entry of the server's cache. A multiple of three, so
@@ -69,17 +69,24 @@ export async function sendRecording(identifier: string, { video, track }: Record
   }
 }
 
-// Asks for a recording of another computer and waits for it.
-export async function fetchSharedRecording(identifier: string): Promise<RecordingContents> {
+// Asks for a recording of another computer. Resolves to how many pieces there are to download, 0 while they are not there.
+export async function askForRecording(identifier: string): Promise<number> {
+  return (await callServer<{ parts: number }>({ action: "recordingAsk", identifier })).parts;
+}
+
+// Asks for a recording of another computer and waits for it. One that does not arrive whole is refused.
+export async function fetchSharedRecording({ identifier, fingerprint }: SharedRecording): Promise<RecordingContents> {
   const askedAt: number = Date.now();
   let total: number = 0;
   while (!total) {
     if (Date.now() - askedAt > LONGEST_WAIT_MILLISECONDS) throw new Error("La otra computadora no respondió");
-    total = (await callServer<{ parts: number }>({ action: "recordingAsk", identifier })).parts;
+    total = await askForRecording(identifier);
     if (!total) await waitInBackground(ASK_GAP_MILLISECONDS);
   }
   const parts: string[] = [];
   while (parts.length < total) parts.push(...(await callServer<{ parts: string[] }>({ action: "recordingDownload", identifier, first: parts.length, total })).parts);
   const [track, ...video] = parts;
-  return { track: JSON.parse(track) as TrackPoint[], video: new Blob(video.map(fromBase64), { type: "video/mp4" }) };
+  const contents: RecordingContents = { track: JSON.parse(track) as TrackPoint[], video: new Blob(video.map(fromBase64), { type: "video/mp4" }) };
+  if (fingerprint && (await findFingerprint(contents.video)) !== fingerprint) throw new Error("La grabación llegó dañada");
+  return contents;
 }
