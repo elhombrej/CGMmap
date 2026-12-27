@@ -1045,16 +1045,20 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-camera-layout .mode-switch-option { padding: 5px 6px; }
 .bus-video { container-type: inline-size; margin: 0; min-width: 0; background: #121212; color: #fafafa; }
 .bus-video.is-chosen .bus-video-bar { box-shadow: inset 0 3px 0 #facc15; }
-.bus-video-bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; font-size: 12px; font-weight: 500; }
+.bus-video-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 6px 4px 12px; font-size: 14px; font-weight: 500; }
 .bus-video-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bus-video-button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; flex: none; padding: 0; border: 0; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
-.bus-video-channel { flex: none; padding: 2px; border: 1px solid #555; background: #121212; color: inherit; font-size: 12px; }
-/* Two cameras in a narrow drawer: the name goes above the buttons. */
+/* The buttons take their own line, icon above name; a wide camera has room for everything in one line. */
+.bus-video-actions { display: flex; flex: 1 0 100%; margin-left: -6px; }
+.bus-video-button { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 46px; padding: 4px 2px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 11.5px; line-height: 1.2; cursor: pointer; }
+.bus-video-channel { flex: none; padding: 5px 4px; border: 1px solid #555; background: #121212; color: inherit; font-size: 13px; }
+@container (min-width: 620px) {
+  .bus-video-bar { flex-wrap: nowrap; padding: 4px 6px 4px 12px; }
+  .bus-video-actions { flex: none; margin-left: 0; }
+  .bus-video-button { flex: none; flex-direction: row; gap: 6px; min-height: 40px; padding: 4px 9px; font-size: 13px; }
+}
 @container (max-width: 270px) {
-  .bus-video-bar { flex-wrap: wrap; justify-content: flex-end; }
-  .bus-video-bar .grow { flex: 1 0 100%; }
-  .bus-video-bar { gap: 0; padding: 4px 2px 4px 6px; }
-  .bus-video-button { min-width: 21px; }
+  .bus-video-button { min-height: 34px; }
+  .bus-video-button span:last-child { display: none; }
 }
 .bus-video-button:disabled { opacity: .35; cursor: default; }
 .bus-video-button:hover:not(:disabled) { color: var(--adg-teal); }

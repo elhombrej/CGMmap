@@ -234,23 +234,31 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
             ))}
           </select>
         )}
-        <button className="bus-video-button" onClick={() => void takePicture(false)} disabled={videoState !== "playing"} title="Copiar imagen" aria-label={`Copiar la imagen de ${props.title}`}>
-          <Icon name="copy" size={15} />
-        </button>
-        <button className="bus-video-button" onClick={() => void takePicture(true)} disabled={videoState !== "playing"} title="Descargar y copiar imagen" aria-label={`Descargar la imagen de ${props.title}`}>
-          <Icon name="download" size={15} />
-        </button>
-        {props.onLocate && (
-          <button className="bus-video-button" onClick={props.onLocate} title="Ver en el mapa" aria-label={`Ver ${props.title} en el mapa`}>
-            <Icon name="locate-fixed" size={15} />
+        {/* A narrow camera shows only the icons (theme.css), so each button keeps its title. */}
+        <div className="bus-video-actions">
+          <button className="bus-video-button" onClick={() => void takePicture(false)} disabled={videoState !== "playing"} title="Copiar imagen" aria-label={`Copiar la imagen de ${props.title}`}>
+            <Icon name="copy" size={18} />
+            <span>Copiar</span>
           </button>
-        )}
-        <button className="bus-video-button" onClick={() => void videoReference.current?.requestFullscreen()} title="Pantalla completa" aria-label={`${props.title} en pantalla completa`}>
-          <Icon name="maximize" size={15} />
-        </button>
-        <button className="bus-video-button" onClick={props.onClose} title="Cerrar cámara" aria-label={`Cerrar la cámara de ${props.title}`}>
-          <Icon name="x" size={16} />
-        </button>
+          <button className="bus-video-button" onClick={() => void takePicture(true)} disabled={videoState !== "playing"} title="Descargar y copiar imagen" aria-label={`Descargar la imagen de ${props.title}`}>
+            <Icon name="download" size={18} />
+            <span>Descargar</span>
+          </button>
+          {props.onLocate && (
+            <button className="bus-video-button" onClick={props.onLocate} title="Ver en el mapa" aria-label={`Ver ${props.title} en el mapa`}>
+              <Icon name="locate-fixed" size={18} />
+              <span>Ubicar</span>
+            </button>
+          )}
+          <button className="bus-video-button" onClick={() => void videoReference.current?.requestFullscreen()} title="Pantalla completa" aria-label={`${props.title} en pantalla completa`}>
+            <Icon name="maximize" size={18} />
+            <span>Agrandar</span>
+          </button>
+          <button className="bus-video-button" onClick={props.onClose} title="Cerrar cámara" aria-label={`Cerrar la cámara de ${props.title}`}>
+            <Icon name="x" size={18} />
+            <span>Cerrar</span>
+          </button>
+        </div>
       </figcaption>
       <div className="bus-video-screen">
         <video ref={videoReference} muted playsInline />
