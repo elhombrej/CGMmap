@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, t
 import type L from "leaflet";
 
 import type { ControllerMarkState, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
-import { persistMapView, usePersistentSettings } from "./settings";
+import { MAXIMUM_OPEN_BUS_CAMERAS, persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
 import type { BusPosition } from "./buses/busLayer";
@@ -38,12 +38,15 @@ import { BUS_NOTICE_COLOR, BusNoticeBadges } from "./components/BusNoticeBadges"
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
 import { ApproachingBusList } from "./components/ApproachingBusList";
+import { IncidentRecordings } from "./components/IncidentRecordings";
 import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
 import type { CameraBus } from "./busCameras/busCameraApi";
 import { deleteOldRecordings } from "./busCameras/recordingStore";
 import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
 import { recordDiagnostic } from "./diagnosticLog";
 import { useBusNotices, type BusNotice } from "./busCameras/useBusNotices";
+import { useIncidentApproaches, type IncidentApproaches } from "./busCameras/useIncidentApproaches";
+import { useIncidentRecordings, type IncidentRecordings as IncidentRecordingsData } from "./busCameras/useIncidentRecordings";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
@@ -134,9 +137,6 @@ type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
 // How often what is older than an hour is deleted from the recordings of the bus cameras.
 const RECORDINGS_CLEANUP_MILLISECONDS: number = 5 * 60000;
 
-// How many bus cameras can be open at once; opening another closes the oldest. Browsers keep at most six connections
-// to one server, and each video takes one.
-const MAXIMUM_OPEN_BUS_CAMERAS: number = 6;
 // The selections "Mostrar los que van al punto elegido" works for.
 const BUS_DESTINATION_KINDS: Set<MapSelection["kind"]> = new Set(["alert", "event", "controller", "trafficLight"]);
 // Width the bus cameras drawer gets, at least, when the operator asks for two cameras per row.
@@ -201,8 +201,10 @@ export function App(): ReactElement {
   const [pickedPlace, setPickedPlace] = useState<ResolvedPlace | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   // With a bus camera open the page does not reload by itself: it would cut the video in the middle of an incident.
+  // Neither while a bus is recording one, which is still in memory.
   const isWatchingBusCameras: boolean = isBusCamerasAllowed && settings.openBusCameras.length > 0;
-  const appUpdate: AppUpdate = useAppUpdate(isWatchingBusCameras);
+  const [isRecordingIncident, setIsRecordingIncident] = useState<boolean>(false);
+  const appUpdate: AppUpdate = useAppUpdate(isWatchingBusCameras || isRecordingIncident);
   // Re-renders "hace X min" texts twice a minute.
   const [now, setNow] = useState<number>(Date.now());
   const toastCounterReference = useRef<number>(0);
@@ -454,7 +456,9 @@ export function App(): ReactElement {
   // Always polled: the "Semáforos" switch only hides the map layer, notices and the alerts drawer keep working.
   const trafficLights = useTrafficLightReports(true, settings.userName, handleNewTrafficLightReports);
 
-  const sharedState = useSharedState(settings.userName, handleNewEvents);
+  // Whether the incidents are recorded by themselves, which goes on with the page out of view. Known further down.
+  const [recordsIncidents, setRecordsIncidents] = useState<boolean>(false);
+  const sharedState = useSharedState(settings.userName, handleNewEvents, recordsIncidents);
 
   // Ends the startup calm 20 s after the first Waze data (see STARTUP_SETTLE_MILLISECONDS), then shows one
   // summary of what was held back.
@@ -705,6 +709,8 @@ export function App(): ReactElement {
   );
   // Outside the CGM network the switch is hidden and nothing about these buses runs.
   const hasBusCameraAccess: boolean = useBusCameraAccess(canUseTransportLines);
+  // The accidents and stopped vehicles going on, marked or not: their recordings are for everyone.
+  const activeIncidents: TrackedEvent[] = useMemo(() => trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive), [trackedEvents]);
   // The incidents of the kinds this operator follows that nobody marked "Visto" or "No ubicable".
   const pendingIncidents: TrackedEvent[] = useMemo(
     () => trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !trackedEvent.review && (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped)),
@@ -718,7 +724,8 @@ export function App(): ReactElement {
     incidentPoint,
     chosenBusIdentifier,
     openCameraIdentifiers,
-    watchesForNotices: watchesForBusNotices,
+    watchesForNotices: watchesForBusNotices || (settings.recordIncidents && activeIncidents.length > 0),
+    worksOutOfView: recordsIncidents,
     showRoute: settings.showCameraBusRoute,
     cityBusesByKey,
     refreshCityBuses: busSession.refreshNow,
@@ -743,10 +750,27 @@ export function App(): ReactElement {
       }
     }
   }, [showToast]);
-  const busNotices: BusNotice[] = useBusNotices({
-    isOn: hasBusCameraAccess && settings.showCameraBuses && Boolean(busCameras.sessionKey) && watchesForBusNotices,
+  const areCameraBusesKnown: boolean = hasBusCameraAccess && settings.showCameraBuses && Boolean(busCameras.sessionKey);
+  const incidentApproaches: IncidentApproaches = useIncidentApproaches({
+    isOn: areCameraBusesKnown && (watchesForBusNotices || settings.recordIncidents),
     busPositions: busCameras.busPositions,
     cityBuses: busSession.latestBuses,
+    incidents: settings.recordIncidents ? activeIncidents : pendingIncidents,
+  });
+  const isIncidentSelected: boolean = selection?.kind === "alert" || selection?.kind === "event";
+  const incidentRecordings: IncidentRecordingsData = useIncidentRecordings({
+    isOn: areCameraBusesKnown && settings.recordIncidents,
+    sessionKey: busCameras.sessionKey,
+    incidents: activeIncidents,
+    approaches: incidentApproaches,
+    openCameraCount: isBusCamerasAllowed ? openBusCameras.length : 0,
+    isListInView: isIncidentSelected,
+  });
+  useEffect(() => setIsRecordingIncident(incidentRecordings.isRecording), [incidentRecordings.isRecording]);
+  useEffect(() => setRecordsIncidents(areCameraBusesKnown && settings.recordIncidents), [areCameraBusesKnown, settings.recordIncidents]);
+  const busNotices: BusNotice[] = useBusNotices({
+    isOn: areCameraBusesKnown && watchesForBusNotices,
+    approaches: incidentApproaches,
     pendingIncidents,
     onAnnounce: announceBusNotices,
   });
@@ -1062,10 +1086,18 @@ export function App(): ReactElement {
     if (selection) setLastOpenedSelection(selection);
   }, [selection]);
 
-  // The list of buses in the detail drawer. A popup of the map would jump with every update of the buses.
+  // The list of buses in the detail drawer, and for an accident or stopped vehicle what the buses recorded of it. A
+  // popup of the map would jump with every update of the buses.
+  const selectedIncident: TrackedEvent | undefined = isIncidentSelected && selection ? eventsByIdentifier.get(selection.identifier) : undefined;
+  const changeRecordingListOpen = useCallback((isOpen: boolean): void => updateSettings({ isRecordingListOpen: isOpen }), [updateSettings]);
   const detailBusList: ReactNode = useMemo(
-    () => (isDetailDrawerStyle ? <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} /> : null),
-    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus],
+    () => (isDetailDrawerStyle ? (
+      <>
+        <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
+        {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={settings.isRecordingListOpen} onChangeOpen={changeRecordingListOpen} />}
+      </>
+    ) : null),
+    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, settings.isRecordingListOpen, changeRecordingListOpen],
   );
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
@@ -1399,14 +1431,16 @@ export function App(): ReactElement {
       />
 
       <aside className={`side-panel right detail-panel ${isDetailOpen ? "" : "is-hidden"}`} aria-label="Detalle" aria-hidden={!isDetailOpen}>
-        <header className="detail-header">
-          <span className="eyebrow grow">Detalle</span>
+        <header className="panel-header">
+          <div className="grow">
+            <h2 className="split-title">Detalle</h2>
+          </div>
           <button className="text-link detail-locate" onClick={locateSelection} title="Ver en el mapa">
             <Icon name="locate-fixed" size={15} />
             Ubicar
           </button>
-          <button className="icon-button" onClick={() => setSelection(null)} title="Cerrar detalle" aria-label="Cerrar detalle">
-            <Icon name="x" size={18} />
+          <button className="icon-button" onClick={() => setSelection(null)} title="Cerrar" aria-label="Cerrar detalle" style={{ color: "inherit" }}>
+            <Icon name="x" size={20} />
           </button>
         </header>
         {/* Keyed by the selection, so another item starts scrolled to the top. */}
@@ -1514,6 +1548,7 @@ export function App(): ReactElement {
         width={settings.busDrawerWidth}
         onChangeWidth={changeBusDrawerWidth}
         onClose={closeBusCamerasDrawer}
+        map={map}
       />
 
       <ViaPublicaDrawer

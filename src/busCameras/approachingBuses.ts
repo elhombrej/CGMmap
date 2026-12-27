@@ -76,10 +76,13 @@ export interface BusApproach {
   // From the point back to the bus, so that the lines of several buses match where they share a street. Empty when
   // the route has no drawing.
   pathFromPoint: LatitudeLongitude[];
+  // The whole route in the direction of travel, and how far from its start the point is. Empty when it has no drawing.
+  path: LatitudeLongitude[];
+  pointDistance: number;
 }
 
 // The stretch of a path between two distances from its start.
-function cutPath(path: LatitudeLongitude[], fromDistance: number, toDistance: number): LatitudeLongitude[] {
+export function cutPath(path: LatitudeLongitude[], fromDistance: number, toDistance: number): LatitudeLongitude[] {
   const stretch: LatitudeLongitude[] = [];
   let distanceAlong: number = 0;
   for (let index: number = 1; index < path.length; index++) {
@@ -111,7 +114,8 @@ function approachAlongPath(bus: BusPosition, path: LatitudeLongitude[], pointPas
   const distanceLeft: number = Math.min(...distancesAhead);
   if (distanceLeft > LONGEST_APPROACH_METERS) return null;
   const startDistance: number = busPasses[0].distanceAlong;
-  return { distanceLeft, pathFromPoint: cutPath(path, startDistance, startDistance + distanceLeft).reverse() };
+  const pointDistance: number = startDistance + distanceLeft;
+  return { distanceLeft, pathFromPoint: cutPath(path, startDistance, pointDistance).reverse(), path, pointDistance };
 }
 
 // Whether the paths are drawn against the direction of travel. The layer does not document it, so the buses that
@@ -174,7 +178,7 @@ export function findApproachingBuses(buses: BusPosition[], cityBuses: BusPositio
       // The server gave no drawing: the bus counts when it heads towards the point.
       const isHeadingThere: boolean = bus.heading !== null && angleBetween(bus.heading, bearingDegrees(bus.coordinates, point)) <= DIRECT_HEADING_TOLERANCE_DEGREES;
       const distanceLeft: number = distanceMeters(bus.coordinates, point);
-      return isHeadingThere && distanceLeft <= LONGEST_APPROACH_METERS ? { distanceLeft, pathFromPoint: [] } : [];
+      return isHeadingThere && distanceLeft <= LONGEST_APPROACH_METERS ? { distanceLeft, pathFromPoint: [], path: [], pointDistance: 0 } : [];
     });
     const [nearestApproach]: BusApproach[] = approaches.sort((first: BusApproach, second: BusApproach) => first.distanceLeft - second.distanceLeft);
     if (nearestApproach) approachesByIdentifier.set(bus.identifier, nearestApproach);

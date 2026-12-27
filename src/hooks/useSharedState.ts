@@ -3,7 +3,8 @@
 // so this hook polls instead:
 //   - every 5 s:  ?src=state -> tracked accidents / stopped vehicles with reviews, and who is online,
 //   - every 60 s: ?src=waze  -> the raw Waze feed, parsed here with shared/wazeParser.ts.
-// Polling pauses while the tab is hidden and catches up as soon as it is visible again.
+// Polling pauses while the tab is hidden and catches up as soon as it is visible again. While the incidents are being
+// recorded (src/busCameras/useIncidentRecordings.ts) it goes on, once a minute.
 //
 // Reviews are optimistic: a click shows on this screen at once and is kept on top of every incoming
 // list ("pending reviews") until the backend's list contains it, so a poll that left before the click
@@ -23,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ControllerMark, ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
+import { startBackgroundTimer } from "../backgroundTimer";
 import { readCached, writeCached } from "../browserCache";
 import { overlayPendingControllerMarks, type PendingControllerMark } from "../controllers/controllerMarks";
 
@@ -55,6 +57,7 @@ export interface SharedState {
 
 const STATE_POLL_MILLISECONDS: number = 5000;
 const WAZE_POLL_MILLISECONDS: number = 60000;
+const HIDDEN_POLL_MILLISECONDS: number = 60000;
 // A poll that has not answered by then is dropped; the next one starts on schedule.
 const POLL_TIMEOUT_MILLISECONDS: number = 25000;
 // A saved Waze snapshot or event list older than this is not shown: old incidents must never look current.
@@ -83,7 +86,7 @@ function isSameReview(serverReview: EventReview | null | undefined, localReview:
 
 // `onNewEvents` receives the events that appeared since the previous poll, so App can show toasts and play a sound,
 // and the rest of the list, ended ones included, so App can tell which are one more report of a known incident.
-export function useSharedState(userName: string, onNewEvents: (newEvents: TrackedEvent[], otherEvents: TrackedEvent[]) => void): SharedState {
+export function useSharedState(userName: string, onNewEvents: (newEvents: TrackedEvent[], otherEvents: TrackedEvent[]) => void, pollsWhileHidden: boolean): SharedState {
   const [connectionState, setConnectionState] = useState<ConnectionState>("connecting");
   // Copies from the last minutes (see src/browserCache.ts) fill the map at once; the first polls replace them.
   const [wazeSnapshot, setWazeSnapshot] = useState<WazeSnapshot | null>(() => readCached<WazeSnapshot>("waze", RECENT_COPY_MILLISECONDS)?.value ?? null);
@@ -242,6 +245,20 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [pollState, pollWaze]);
+
+  useEffect(() => {
+    if (!pollsWhileHidden) return;
+    let cancelTimer: () => void = () => undefined;
+    const poll = (): void => {
+      if (document.hidden) {
+        void pollState();
+        void pollWaze();
+      }
+      cancelTimer = startBackgroundTimer(poll, HIDDEN_POLL_MILLISECONDS);
+    };
+    cancelTimer = startBackgroundTimer(poll, HIDDEN_POLL_MILLISECONDS);
+    return () => cancelTimer();
+  }, [pollsWhileHidden, pollState, pollWaze]);
 
   // A name change is announced right away so the online list updates without waiting for the next poll.
   useEffect(() => {
