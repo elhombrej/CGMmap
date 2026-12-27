@@ -17,8 +17,9 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
 (`src/components/BusCamerasDrawer.tsx`). They come from the OTTO platform (`10.210.2.112`, only inside the CGM network),
 which has its own users: the form under the switch sends the password only to that server and keeps the session until the
-tab closes. A click on a bus opens its camera in the drawer, where the picture can be copied or downloaded. A video
-stops after 3 minutes; "Abrir video" or "Abrir todos los videos" opens it again, also after closing the drawer or reloading. The page reads
+tab closes. A click on a bus opens its camera in the drawer, where the picture can be copied or downloaded. With
+"Mantener los videos abiertos" (on by default) the videos of the drawer play while the page is in view and open again by
+themselves when they are cut. Without it a video stops after 3 minutes, and "Abrir video" or "Abrir todos los videos" opens it. The page reads
 the server directly, so Edge or Chrome asks once for access to the local network.
 
 The switch only appears on computers that reach that server. The drawer opens beside the others, and closes the left panel
@@ -31,7 +32,7 @@ Two independent options say which buses are drawn; with neither in use, no bus i
   5 km before it (`src/busCameras/approachingBuses.ts`). It joins the line of each bus in the city's feed with the paths of
   the Intendencia's transport layer, which only answers inside its network.
 
-A third option, on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
+By default only the second one is on. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
 
 While buses are drawn, OTTO is asked every 5 seconds and the city's feed every 10 (through the shared Apps Script copy).
 

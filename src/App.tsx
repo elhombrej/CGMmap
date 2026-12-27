@@ -655,7 +655,7 @@ export function App(): ReactElement {
   // drawer. The newest camera goes first, where it is seen without scrolling.
   const openBusCameras: CameraBus[] = settings.openBusCameras;
   // How many times each camera was asked to play since the drawer opened. The ones kept from before stay stopped
-  // until "Abrir video" or "Abrir todos los videos", so nothing spends the buses' data by itself.
+  // until "Abrir video" or "Abrir todos los videos", unless "Mantener los videos abiertos" is on.
   const [playRequests, setPlayRequests] = useState<Record<string, number>>({});
   // The bus last clicked on the map or located from the drawer; its route is drawn while its camera is in the drawer.
   const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(null);
@@ -1399,6 +1399,7 @@ export function App(): ReactElement {
         openCameras={openBusCameras}
         playRequests={playRequests}
         onPlayAll={playAllBusCameras}
+        keepsVideosOpen={settings.keepBusVideosOpen}
         onCloseCamera={closeBusCamera}
         onLocate={locateCameraBus}
         width={settings.busDrawerWidth}

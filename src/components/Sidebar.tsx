@@ -290,6 +290,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
                   )}
                   <ToggleRow label="Mostrar el recorrido del bus elegido" isChecked={settings.showCameraBusRoute} onChange={(isChecked) => updateSettings({ showCameraBusRoute: isChecked })} />
                   {busCameras.routeProblem && <div className="status-line" role="status">{busCameras.routeProblem}</div>}
+                  <ToggleRow label="Mantener los videos abiertos" isChecked={settings.keepBusVideosOpen} onChange={(isChecked) => updateSettings({ keepBusVideosOpen: isChecked })} />
                   <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente.</p>
                   <div className="bus-camera-links">
                     <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>

@@ -65,6 +65,8 @@ export interface UserSettings {
   showApproachingCameraBuses: boolean;
   // Draw the route of the chosen bus while its camera is in the drawer.
   showCameraBusRoute: boolean;
+  // Bus videos play without a time limit and open again by themselves when they are cut.
+  keepBusVideosOpen: boolean;
   // The cameras in the bus cameras drawer, newest first, kept so they can be opened again after closing it or reloading.
   openBusCameras: CameraBus[];
   // Width of the bus cameras drawer, in pixels (dragged by its edge).
@@ -121,9 +123,10 @@ const DEFAULT_SETTINGS: UserSettings = {
   keepDownSensors: true,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
   showCameraBuses: false,
-  showAllCameraBuses: true,
-  showApproachingCameraBuses: false,
+  showAllCameraBuses: false,
+  showApproachingCameraBuses: true,
   showCameraBusRoute: true,
+  keepBusVideosOpen: true,
   openBusCameras: [],
   busDrawerWidth: 380,
   watchAccidents: true,

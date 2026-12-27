@@ -18,6 +18,8 @@ interface BusCamerasDrawerProps {
   // How many times each one was asked to play; one that was never asked stays stopped.
   playRequests: Record<string, number>;
   onPlayAll: () => void;
+  // "Mantener los videos abiertos", in the sidebar.
+  keepsVideosOpen: boolean;
   onCloseCamera: (identifier: string) => void;
   onLocate: (identifier: string, coordinates: [number, number]) => void;
   width: number;
@@ -64,6 +66,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
                   title={bus.label}
                   channelCount={bus.channelCount}
                   playRequest={props.playRequests[bus.identifier] ?? 0}
+                  keepsOpen={props.keepsVideosOpen}
                   onLocate={coordinates ? () => props.onLocate(bus.identifier, coordinates) : null}
                   onClose={() => props.onCloseCamera(bus.identifier)}
                 />
@@ -72,7 +75,7 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
           </div>
         ) : (
           <div className="small muted drawer-empty">
-            {sessionKey ? "Tocá un bus con cámara en el mapa para verla acá." : "Ingresá con tu usuario en Buses OTTO, en el panel izquierdo."}
+            {sessionKey ? "Elegí un incidente en el mapa para ver los buses que van hacia él, o prendé \"Mostrar todos en el mapa\". Tocá un bus para ver su cámara acá." : "Ingresá con tu usuario en Buses OTTO, en el panel izquierdo."}
           </div>
         )}
       </div>

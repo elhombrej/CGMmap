@@ -2,8 +2,9 @@
 // It asks the server for the video's address (src/busCameras/busCameraApi.ts) and plays it with mpegts.js, because
 // browsers cannot play FLV by themselves. The player library loads with the first video, not with the map.
 //
-// The bus sends the video over its mobile connection, so each video stops by itself after PLAY_SECONDS (the
-// platform's own page does the same) and the operator can continue it.
+// With "Mantener los videos abiertos" (`keepsOpen`) a video plays until the operator closes it, and one that is cut
+// opens again by itself. Without it, each video stops after PLAY_SECONDS, as in the platform's own page, because the
+// bus sends it over its mobile connection. In both cases it stops while nobody looks at the page.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type Mpegts from "mpegts.js";
@@ -16,6 +17,15 @@ const PLAY_SECONDS: number = 180;
 // How long to wait for the first picture before saying the bus sends no video.
 const FIRST_PICTURE_TIMEOUT_MILLISECONDS: number = 25000;
 
+// Playing without a new picture for this long counts as cut: the connection may stay open with nothing coming.
+const FROZEN_MILLISECONDS: number = 20000;
+const WATCH_MILLISECONDS: number = 5000;
+// A picture further behind than this jumps to the present; smaller delays are recovered by playing a little faster.
+const LONGEST_DELAY_SECONDS: number = 15;
+// How long to wait before opening a cut video again: longer after every failure in a row, so a bus without signal is
+// not asked all the time.
+const REOPEN_DELAYS_MILLISECONDS: number[] = [2000, 5000, 15000, 30000, 60000];
+
 // "stopped": in the drawer from before, and not opened yet.
 type VideoState = "stopped" | "loading" | "playing" | "finished" | "failed";
 
@@ -27,6 +37,8 @@ interface BusCameraVideoProps {
   channelCount: number;
   // Every increase asks for the video; it does nothing while the video is already open. 0: not asked for yet.
   playRequest: number;
+  // Whether to play without a time limit and open again by itself.
+  keepsOpen: boolean;
   // Null when the bus has no position: the locate button is hidden.
   onLocate: (() => void) | null;
   onClose: () => void;
@@ -50,6 +62,31 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     if (props.playRequest > handledRequestReference.current) openVideo();
     handledRequestReference.current = props.playRequest;
   });
+
+  // Read by the timers of an open video, so changing the option does not restart it.
+  const keepsOpenReference = useRef<boolean>(props.keepsOpen);
+  keepsOpenReference.current = props.keepsOpen;
+  const failuresInARowReference = useRef<number>(0);
+  const isDown: boolean = videoState === "stopped" || videoState === "finished" || videoState === "failed";
+  useEffect(() => {
+    if (!props.keepsOpen || !isDown) return;
+    const delay: number = videoState === "failed" ? REOPEN_DELAYS_MILLISECONDS[Math.min(failuresInARowReference.current, REOPEN_DELAYS_MILLISECONDS.length) - 1] : 0;
+    let timer: number = 0;
+    // With the page hidden it waits until somebody looks again.
+    const reopen = (): void => {
+      if (!document.hidden) setAttemptNumber((previous: number) => previous + 1);
+    };
+    const handleVisibilityChange = (): void => {
+      window.clearTimeout(timer);
+      reopen();
+    };
+    timer = window.setTimeout(reopen, delay);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [props.keepsOpen, isDown, videoState]);
 
   // What the last picture button did ("Copiada"), shown over the video for a moment.
   const [pictureNotice, setPictureNotice] = useState<string>("");
@@ -78,11 +115,15 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     if (!videoElement || attemptNumber === 0) return;
     let isStopped: boolean = false;
     let player: Mpegts.Player | null = null;
+    let hasPlayed: boolean = false;
+    let lastPlayedPosition: number = 0;
+    let lastAdvancedAt: number = Date.now();
 
     const stop = (): void => {
       isStopped = true;
       window.clearTimeout(firstPictureTimer);
       window.clearTimeout(finishTimer);
+      window.clearInterval(watchTimer);
       videoElement.removeEventListener("playing", handlePlaying);
       player?.destroy();
       player = null;
@@ -91,19 +132,50 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
       if (isStopped) return;
       recordDiagnostic(`video de ${busIdentifier}, cámara ${channel}: ${message}`);
       stop();
+      failuresInARowReference.current++;
       setFailureMessage(message);
       setVideoState("failed");
     };
     const handlePlaying = (): void => {
       window.clearTimeout(firstPictureTimer);
-      recordDiagnostic(`video de ${busIdentifier}, cámara ${channel}: reproduciendo ${videoElement.videoWidth}x${videoElement.videoHeight}`);
+      // The event repeats after every pause of the network; the log only needs the first.
+      if (!hasPlayed) recordDiagnostic(`video de ${busIdentifier}, cámara ${channel}: reproduciendo ${videoElement.videoWidth}x${videoElement.videoHeight}`);
+      hasPlayed = true;
       setVideoState("playing");
     };
     const firstPictureTimer: number = window.setTimeout(() => fail("El bus no está enviando video"), FIRST_PICTURE_TIMEOUT_MILLISECONDS);
-    const finishTimer: number = window.setTimeout(() => {
-      stop();
-      setVideoState("finished");
-    }, PLAY_SECONDS * 1000);
+    let finishTimer: number = 0;
+    // The time limit. A video that is kept open passes it while the page is in view.
+    const finishWhenDue = (): void => {
+      finishTimer = window.setTimeout(() => {
+        if (keepsOpenReference.current && !document.hidden) {
+          finishWhenDue();
+          return;
+        }
+        stop();
+        setVideoState("finished");
+      }, PLAY_SECONDS * 1000);
+    };
+    finishWhenDue();
+    const watchTimer: number = window.setInterval(() => {
+      // A hidden page may pause the video by itself, which is not a cut.
+      if (!hasPlayed || document.hidden) {
+        lastAdvancedAt = Date.now();
+        return;
+      }
+      if (videoElement.currentTime !== lastPlayedPosition) {
+        lastPlayedPosition = videoElement.currentTime;
+        lastAdvancedAt = Date.now();
+        // Only a video that keeps playing clears the failures; one that opens and is cut at once does not.
+        failuresInARowReference.current = 0;
+      } else if (Date.now() - lastAdvancedAt >= FROZEN_MILLISECONDS) {
+        fail("El video se congeló");
+        return;
+      }
+      const { buffered } = videoElement;
+      const newestPosition: number = buffered.length ? buffered.end(buffered.length - 1) : 0;
+      if (newestPosition - videoElement.currentTime > LONGEST_DELAY_SECONDS) videoElement.currentTime = newestPosition - 1;
+    }, WATCH_MILLISECONDS);
 
     const open = async (): Promise<void> => {
       try {
@@ -117,8 +189,8 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
         mpegts.LoggingControl.enableAll = false;
         player = mpegts.createPlayer(
           { type: "flv", isLive: true, hasAudio: false, url: videoUrl },
-          // Skips ahead when the picture falls behind, so the video stays live.
-          { enableStashBuffer: false, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1, autoCleanupSourceBuffer: true },
+          // Plays a little faster when the picture falls behind. Skipping ahead instead made it stutter.
+          { enableStashBuffer: false, liveSync: true, liveSyncMaxLatency: 4, liveSyncTargetLatency: 2, liveSyncPlaybackRate: 1.2, autoCleanupSourceBuffer: true },
         );
         player.on(mpegts.Events.ERROR, (errorType: string, errorDetail: string) => {
           recordDiagnostic(`video de ${busIdentifier}: ${errorType} ${errorDetail}`);
@@ -177,7 +249,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
           <div className="bus-video-message" role="status">
             {videoState === "loading" && "Conectando con el bus…"}
             {videoState === "finished" && "Pausado para no gastar datos del bus"}
-            {videoState === "failed" && failureMessage}
+            {videoState === "failed" && (props.keepsOpen ? `${failureMessage}. Se vuelve a abrir solo.` : failureMessage)}
             {videoState !== "loading" && <button className="button primary" onClick={openVideo}>Abrir video</button>}
           </div>
         )}
