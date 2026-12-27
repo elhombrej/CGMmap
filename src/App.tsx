@@ -33,7 +33,8 @@ import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
 import { friendlyLoadError } from "./api";
 import { TopBar } from "./components/TopBar";
-import { AlertsDrawer, BUS_NOTICE_COLOR } from "./components/AlertsDrawer";
+import { AlertsDrawer } from "./components/AlertsDrawer";
+import { BUS_NOTICE_COLOR, BusNoticeBadges } from "./components/BusNoticeBadges";
 import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
 import { ApproachingBusList } from "./components/ApproachingBusList";
@@ -1537,9 +1538,13 @@ export function App(): ReactElement {
           };
           const content: ReactNode = (
             <>
-              <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
-                <Icon name={toast.iconName} size={15} strokeWidth={2} />
-              </span>
+              {toast.busNotice ? (
+                <BusNoticeBadges notice={toast.busNotice} />
+              ) : (
+                <span className="event-badge" style={{ ["--pin-color" as string]: toast.color }}>
+                  <Icon name={toast.iconName} size={15} strokeWidth={2} />
+                </span>
+              )}
               <div className="grow">
                 <MarqueeText className="event-title" text={toast.text} />
                 {toast.detail && <MarqueeText className="event-meta" text={toast.detail} />}

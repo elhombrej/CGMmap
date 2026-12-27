@@ -636,6 +636,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 }
 .toast.is-tucked { animation: toast-tuck .4s var(--adg-ease) forwards; pointer-events: none; }
 .toast .event-badge { width: 34px; height: 34px; }
+/* The bus and, under it, its incident (src/components/BusNoticeBadges.tsx). */
+.bus-notice-badges { display: grid; gap: 4px; flex: none; }
 .toast .grow { flex: 1; min-width: 0; }
 .toast .event-meta { margin-top: 2px; }
 /* Text longer than the toast box waits 2 s, then slides slowly to its end (src/components/MarqueeText.tsx). */

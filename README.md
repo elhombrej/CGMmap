@@ -38,7 +38,7 @@ Two independent options say which buses are drawn; with neither in use, and no n
 
 "Avisar si un bus va a un incidente sin ver" (on by default) puts a notice in "Recientes" when a camera bus is between 500 and
 1500 m, along its route, from an accident or stopped vehicle that nobody marked (`src/busCameras/useBusNotices.ts`). A click
-opens the incident and the camera of the bus. For it the positions are asked for every 20 seconds with nothing drawn.
+opens the incident and the camera of the bus. Controllers and traffic lights never bring a notice. For it the positions are asked for every 20 seconds with nothing drawn.
 
 Of the two, only the second one is on by default. A third option, also on by default, draws the route of every bus with an open camera as a dotted line. Those buses stay on the map,
 marked, until their camera is closed.
