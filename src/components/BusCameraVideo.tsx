@@ -151,7 +151,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     const shownVideo: HTMLVideoElement | null = view.shownSlot === 0 ? firstVideoReference.current : secondVideoReference.current;
     const source: HTMLVideoElement | HTMLCanvasElement | null = view.keptPictureAt === null ? shownVideo : pictureCanvasReference.current;
     if (!source) return;
-    const cameraPicture: CameraPicture = { source, zoom, takenAt: view.keptPictureAt ?? Date.now() };
+    const cameraPicture: CameraPicture = { source, takenAt: view.keptPictureAt ?? Date.now() };
     setPictureNotice("");
     try {
       const isCopied: boolean = shouldDownload ? await downloadVideoFrame(cameraPicture, props.title, channel) : await copyVideoFrame(cameraPicture);

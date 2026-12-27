@@ -1,24 +1,21 @@
 // Pictures of a live bus camera. src/components/BusCameraVideo.tsx calls these from its "Copiar" and "Descargar"
 // buttons. Both leave the picture in the clipboard; the second also saves it as a file.
 
-import type { PictureZoom } from "./usePictureZoom";
-
 // The picture to take: the video that plays, or the canvas with the last picture of one that was cut.
 export interface CameraPicture {
   source: HTMLVideoElement | HTMLCanvasElement;
-  zoom: PictureZoom;
   takenAt: number;
 }
 
-// What the operator sees, zoom included, at the camera's own size, as PNG (the only picture format every clipboard
-// accepts).
-function captureFrame({ source, zoom }: CameraPicture): Promise<Blob> {
+// The whole picture, whatever the zoom on screen, at the camera's own size, as PNG (the only picture format every
+// clipboard accepts).
+function captureFrame({ source }: CameraPicture): Promise<Blob> {
   const width: number = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
   const height: number = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
   const canvas: HTMLCanvasElement = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  canvas.getContext("2d")!.drawImage(source, zoom.left * width, zoom.top * height, width / zoom.scale, height / zoom.scale, 0, 0, width, height);
+  canvas.getContext("2d")!.drawImage(source, 0, 0, width, height);
   return new Promise((resolve, reject) => canvas.toBlob((picture: Blob | null) => (picture ? resolve(picture) : reject(new Error("imagen vacía"))), "image/png"));
 }
 

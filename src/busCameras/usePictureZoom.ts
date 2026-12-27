@@ -1,6 +1,6 @@
 // Zoom of a camera's picture: the wheel zooms where the mouse is, and dragging draws a rectangle that then fills the
-// camera. The wheel also goes back. src/components/BusCameraVideo.tsx uses it, and src/busCameras/videoSnapshot.ts
-// copies the part of the picture that `zoom` leaves in view.
+// camera. The wheel also goes back. src/components/BusCameraVideo.tsx uses it. Copies and
+// downloads (src/busCameras/videoSnapshot.ts) always take the whole picture.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react";
 
