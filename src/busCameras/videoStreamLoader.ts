@@ -8,7 +8,8 @@ import type Mpegts from "mpegts.js";
 type MpegtsLibrary = typeof Mpegts;
 
 // A function because mpegts.js, which has the base class, only loads with the first video.
-export function createVideoStreamLoader(mpegts: MpegtsLibrary): Mpegts.CustomLoaderConstructor {
+// `onBytes` sees the download too, before the player.
+export function createVideoStreamLoader(mpegts: MpegtsLibrary, onBytes: (bytes: Uint8Array) => void): Mpegts.CustomLoaderConstructor {
   return class VideoStreamLoader extends mpegts.BaseLoader {
     private readonly abortController: AbortController = new AbortController();
 
@@ -49,6 +50,7 @@ export function createVideoStreamLoader(mpegts: MpegtsLibrary): Mpegts.CustomLoa
           if (done) break;
           const byteStart: number = firstByte + receivedLength;
           receivedLength += value.byteLength;
+          onBytes(value);
           this.onDataArrival(value.buffer as ArrayBuffer, byteStart, receivedLength);
         }
         this._status = mpegts.LoaderStatus.kComplete;

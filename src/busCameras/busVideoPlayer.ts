@@ -6,6 +6,7 @@
 import type Mpegts from "mpegts.js";
 import { recordDiagnostic } from "../diagnosticLog";
 import { BusCameraRefusedError, requestLiveVideoUrl } from "./busCameraApi";
+import type { CameraRecorder, RecordedConnection } from "./cameraRecorder";
 import { createVideoStreamLoader } from "./videoStreamLoader";
 
 const PLAY_SECONDS: number = 180;
@@ -52,6 +53,8 @@ interface PlayerOptions {
   videoElements: [HTMLVideoElement, HTMLVideoElement];
   // Where the last picture of a cut video is kept.
   pictureCanvas: HTMLCanvasElement;
+  // Keeps a copy of everything that arrives.
+  recorder: CameraRecorder;
   // Read while playing, so a change does not restart the video.
   keepsOpen: () => boolean;
   isNearPoint: () => boolean;
@@ -62,6 +65,7 @@ interface Connection {
   slot: VideoSlot;
   openedAt: number;
   hasPlayed: boolean;
+  recording: RecordedConnection;
   close: () => void;
 }
 
@@ -93,6 +97,7 @@ export class BusVideoPlayer {
 
   destroy(): void {
     this.closeAll();
+    this.options.recorder.close();
   }
 
   private change(change: Partial<VideoView>): void {
@@ -110,13 +115,14 @@ export class BusVideoPlayer {
     this.shown?.close();
     this.next = null;
     this.shown = null;
+    this.options.recorder.flush();
   }
 
-  // The time limit. A video that is kept open passes it while the page is in view.
+  // The time limit. A video that is kept open passes it, also with the page out of view, because it is being recorded.
   private finishWhenDue(): void {
     window.clearTimeout(this.finishTimer);
     this.finishTimer = window.setTimeout(() => {
-      if (this.options.keepsOpen() && !document.hidden) {
+      if (this.options.keepsOpen()) {
         this.finishWhenDue();
         return;
       }
@@ -155,6 +161,9 @@ export class BusVideoPlayer {
       this.next = null;
       this.record("conexión renovada");
     }
+    const videoElement: HTMLVideoElement = this.options.videoElements[connection.slot];
+    this.options.recorder.setSize(videoElement.videoWidth, videoElement.videoHeight);
+    connection.recording.use();
     this.change({ state: "playing", shownSlot: connection.slot, keptPictureAt: null });
   }
 
@@ -183,18 +192,20 @@ export class BusVideoPlayer {
 
   // Opens the video in one of the elements.
   private connect(slot: VideoSlot): Connection {
-    const { sessionKey, busIdentifier, channel, isNearPoint } = this.options;
+    const { sessionKey, busIdentifier, channel, isNearPoint, keepsOpen, recorder } = this.options;
     const videoElement: HTMLVideoElement = this.options.videoElements[slot];
     let isClosed: boolean = false;
     let player: Mpegts.Player | null = null;
     let pictureTimer: number = 0;
     let lastPlayedPosition: number = 0;
     let lastAdvancedAt: number = Date.now();
+    const recording: RecordedConnection = recorder.openConnection();
 
     const connection: Connection = {
       slot,
       openedAt: Date.now(),
       hasPlayed: false,
+      recording,
       close: () => {
         isClosed = true;
         window.clearTimeout(firstPictureTimer);
@@ -224,15 +235,21 @@ export class BusVideoPlayer {
       pictureTimer = window.setTimeout(show, LONGEST_PICTURE_WAIT_MILLISECONDS);
       videoElement.requestVideoFrameCallback?.(show);
     };
-    const firstPictureTimer: number = window.setTimeout(() => fail("El bus no está enviando video"), isNearPoint() ? FIRST_PICTURE_NEAR_POINT_MILLISECONDS : FIRST_PICTURE_TIMEOUT_MILLISECONDS);
+    const handlePictureTimeout = (): void => {
+      // With the page out of view the browser may not play what arrives, and it is recorded all the same.
+      if (document.hidden && recording.lastFrameAt()) handlePlaying();
+      else fail("El bus no está enviando video");
+    };
+    const firstPictureTimer: number = window.setTimeout(handlePictureTimeout, isNearPoint() ? FIRST_PICTURE_NEAR_POINT_MILLISECONDS : FIRST_PICTURE_TIMEOUT_MILLISECONDS);
     const watchTimer: number = window.setInterval(() => {
-      // A hidden page may pause the video by itself, which is not a cut.
-      if (!connection.hasPlayed || document.hidden) {
+      if (!connection.hasPlayed) {
         lastAdvancedAt = Date.now();
         return;
       }
+      // A hidden page may pause the video by itself, which is not a cut while more of it arrives.
+      if (document.hidden) lastAdvancedAt = keepsOpen() ? Math.max(lastAdvancedAt, recording.lastFrameAt()) : Date.now();
       const stillFor: number = Date.now() - lastAdvancedAt;
-      if (videoElement.currentTime !== lastPlayedPosition) {
+      if (!document.hidden && videoElement.currentTime !== lastPlayedPosition) {
         lastPlayedPosition = videoElement.currentTime;
         lastAdvancedAt = Date.now();
         // Only a video that keeps playing clears the failures; one that opens and is cut at once does not.
@@ -261,7 +278,7 @@ export class BusVideoPlayer {
         player = mpegts.createPlayer(
           { type: "flv", isLive: true, hasAudio: false, url: videoUrl },
           // Plays a little faster when the picture falls behind. Skipping ahead instead made it stutter.
-          { enableStashBuffer: false, liveSync: true, liveSyncMaxLatency: 4, liveSyncTargetLatency: 2, liveSyncPlaybackRate: 1.2, autoCleanupSourceBuffer: true, customLoader: createVideoStreamLoader(mpegts) },
+          { enableStashBuffer: false, liveSync: true, liveSyncMaxLatency: 4, liveSyncTargetLatency: 2, liveSyncPlaybackRate: 1.2, autoCleanupSourceBuffer: true, customLoader: createVideoStreamLoader(mpegts, recording.receive) },
         );
         player.on(mpegts.Events.ERROR, (errorType: string, errorDetail: string) => fail(`Se cortó el video (${errorType} ${errorDetail})`));
         player.on(mpegts.Events.LOADING_COMPLETE, () => fail("El bus dejó de enviar video"));

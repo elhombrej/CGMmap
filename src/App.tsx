@@ -40,7 +40,9 @@ import { OmniaDrawer } from "./components/OmniaDrawer";
 import { ApproachingBusList } from "./components/ApproachingBusList";
 import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
 import type { CameraBus } from "./busCameras/busCameraApi";
+import { deleteOldRecordings } from "./busCameras/recordingStore";
 import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
+import { recordDiagnostic } from "./diagnosticLog";
 import { useBusNotices, type BusNotice } from "./busCameras/useBusNotices";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
@@ -128,6 +130,9 @@ function playBeep(): void {
 
 // The drawers that open on the right. Only one is open at a time, so they never cover each other.
 type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
+
+// How often what is older than an hour is deleted from the recordings of the bus cameras.
+const RECORDINGS_CLEANUP_MILLISECONDS: number = 5 * 60000;
 
 // How many bus cameras can be open at once; opening another closes the oldest. Browsers keep at most six connections
 // to one server, and each video takes one.
@@ -776,6 +781,15 @@ export function App(): ReactElement {
     // Only when the server is first reached; later changes have their own handlers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasBusCameraAccess]);
+  // The recording of a camera lasts while the camera is open, and at most an hour (src/busCameras/recordingStore.ts).
+  useEffect(() => {
+    const deleteRecordings = (): void => {
+      deleteOldRecordings(openBusCameras.map((bus: CameraBus) => bus.identifier)).catch((error: unknown) => recordDiagnostic(`borrar grabaciones: ${String(error)}`));
+    };
+    deleteRecordings();
+    const timer: number = window.setInterval(deleteRecordings, RECORDINGS_CLEANUP_MILLISECONDS);
+    return () => window.clearInterval(timer);
+  }, [openBusCameras]);
   // Stable callbacks for the drawer, which is memoized.
   const closeBusCamera = useCallback(
     (identifier: string): void => updateSettings({ openBusCameras: openBusCameras.filter((bus: CameraBus) => bus.identifier !== identifier) }),
