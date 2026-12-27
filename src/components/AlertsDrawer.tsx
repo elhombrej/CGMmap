@@ -28,6 +28,7 @@ import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import type { BusNotice } from "../busCameras/useBusNotices";
+import { BusNoticeBadges } from "./BusNoticeBadges";
 import { ControllerRow } from "./OmniaDrawer";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
@@ -79,9 +80,6 @@ interface AlertsDrawerProps {
   // This operator's "Recientes" inbox: what they already cleared.
   clearedRecents: ClearedRecentsState;
 }
-
-// The orange of the buses on their way to a point.
-export const BUS_NOTICE_COLOR: string = "#ea580c";
 
 // Which review bucket an event falls in.
 function reviewBucket(trackedEvent: TrackedEvent): Exclude<ReviewFilter, "all"> {
@@ -444,9 +442,7 @@ function SensorRow({ sensor, isNew, isLastOpened, now, onOpen }: { sensor: Acycl
 function BusNoticeRow({ notice, isNew, now, onOpen }: { notice: BusNotice; isNew: boolean; now: number; onOpen: () => void }): ReactElement {
   return (
     <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title="Abrir el incidente y la cámara del bus">
-      <span className="event-badge" style={{ ["--pin-color" as string]: BUS_NOTICE_COLOR }}>
-        <Icon name="bus" size={16} strokeWidth={2} />
-      </span>
+      <BusNoticeBadges notice={notice} />
       <div className="grow">
         <div className="event-title">Bus a {notice.distance} · {describeEvent(notice.incident)}</div>
         <div className="event-meta">{notice.busLabel} · {notice.route} · avisado {formatTimeAgo(notice.createdAt, now)}</div>
