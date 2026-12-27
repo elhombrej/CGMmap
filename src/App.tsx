@@ -1441,6 +1441,7 @@ export function App(): ReactElement {
         ownPoints={ownPoints.points}
         canAddOwnPoint={hasBusCameraAccess}
         onAddOwnPoint={addOwnPoint}
+        onNotify={notify}
         viaPublicaWorks={mapWorks}
         sensors={sensorStatus.sensors}
         showSensors={settings.showSensors}

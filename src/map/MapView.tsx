@@ -18,7 +18,7 @@ import type { CameraFeature } from "./parseKml";
 import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
 import { OverlapFan, type FanPin } from "./overlapFan";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState} from "./mapLayers";
-import { describeEvent, firstNameOf, formatTimeAgo } from "../format";
+import { copyPlainText, describeEvent, firstNameOf, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
@@ -71,6 +71,8 @@ interface MapViewProps {
   ownPoints: OwnPoint[];
   canAddOwnPoint: boolean;
   onAddOwnPoint: (coordinates: LatitudeLongitude, streetName: string) => void;
+  // Shows a short message, such as "Copiado: Avenida Italia".
+  onNotify: (message: string, isOk: boolean) => void;
   // "Actividad en vía pública" works (empty while the layer is off), from useViaPublica.
   viaPublicaWorks: ViaPublicaWork[];
   // Acyclica sensors (useSensorStatus). Down sensors are drawn with `showSensors` off when `keepDownSensors` is on.
@@ -157,6 +159,22 @@ function createStreetPopupContent(onAddPoint: (() => void) | null): HTMLElement 
   return content;
 }
 
+// The copy icon beside the street name, like the one beside the name of a controller (PopupHeader in
+// src/components/FeaturePopup.tsx). `onCopied` shows the usual message.
+function createCopyNameButton(streetName: string, onCopied: (message: string, isOk: boolean) => void): HTMLButtonElement {
+  const button: HTMLButtonElement = document.createElement("button");
+  button.type = "button";
+  button.className = "popup-copy-name";
+  button.title = `Copiar calle: ${streetName}`;
+  button.setAttribute("aria-label", "Copiar calle");
+  button.innerHTML = iconSvgMarkup("copy", 13, 2);
+  button.addEventListener("click", async () => {
+    const isCopied: boolean = await copyPlainText(streetName);
+    onCopied(isCopied ? `Copiado: ${streetName}` : "No se pudo copiar", isCopied);
+  });
+  return button;
+}
+
 export function MapView(props: MapViewProps): ReactElement {
   const containerReference = useRef<HTMLDivElement | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
@@ -167,6 +185,8 @@ export function MapView(props: MapViewProps): ReactElement {
   // Read by the right click, whose handler is set once.
   const onAddOwnPointReference = useRef(props.onAddOwnPoint);
   onAddOwnPointReference.current = props.onAddOwnPoint;
+  const onNotifyReference = useRef(props.onNotify);
+  onNotifyReference.current = props.onNotify;
   const canAddOwnPointReference = useRef<boolean>(props.canAddOwnPoint);
   canAddOwnPointReference.current = props.canAddOwnPoint;
   const viaPublicaGroupReference = useRef<L.LayerGroup>(L.layerGroup());
@@ -248,6 +268,7 @@ export function MapView(props: MapViewProps): ReactElement {
         .then((streetName: string) => {
           foundStreetName = streetName;
           showName(streetName || "Sin calle cercana");
+          if (streetName) content.querySelector(".popup-title")!.append(createCopyNameButton(streetName, (message: string, isOk: boolean) => onNotifyReference.current(message, isOk)));
         })
         .catch(() => showName("No se pudo buscar la calle"));
     });
