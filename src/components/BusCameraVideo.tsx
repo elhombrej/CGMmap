@@ -5,7 +5,7 @@
 // A video plays until the operator closes it, and one that is cut opens again by itself, also with the page out of
 // view, because it is being recorded.
 //
-// Whatever plays is recorded on this computer (src/busCameras/cameraRecorder.ts), the last hour of it. "Grabación" saves it
+// Whatever plays is recorded on this computer (src/busCameras/cameraRecorder.ts), the last hour of it. "Descargar grabación" saves it
 // as a file, and src/App.tsx deletes it when the operator closes the camera.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
@@ -14,7 +14,7 @@ import { CameraRecorder, PIECE_MILLISECONDS } from "../busCameras/cameraRecorder
 import type { RecordingFile } from "../busCameras/recordingFile";
 import { cameraKeyOf, countPieces } from "../busCameras/recordingStore";
 import { usePictureZoom } from "../busCameras/usePictureZoom";
-import { buildFileName, copyVideoFrame, downloadVideoFrame, saveFile, type CameraPicture } from "../busCameras/videoSnapshot";
+import { buildFileName, copyVideoFrame, saveFile } from "../busCameras/videoSnapshot";
 import { recordDiagnostic } from "../diagnosticLog";
 import { Icon } from "../icons";
 
@@ -188,16 +188,14 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     return () => window.clearTimeout(timer);
   }, [pictureNotice]);
 
-  // Copies the picture on screen, and with `shouldDownload` also saves it as a file (src/busCameras/videoSnapshot.ts).
-  const takePicture = async (shouldDownload: boolean): Promise<void> => {
+  // Copies the picture on screen (src/busCameras/videoSnapshot.ts).
+  const copyPicture = async (): Promise<void> => {
     const shownVideo: HTMLVideoElement | null = view.shownSlot === 0 ? firstVideoReference.current : secondVideoReference.current;
     const source: HTMLVideoElement | HTMLCanvasElement | null = view.keptPictureAt === null ? shownVideo : pictureCanvasReference.current;
     if (!source) return;
-    const cameraPicture: CameraPicture = { source, takenAt: view.keptPictureAt ?? Date.now() };
     setPictureNotice("");
     try {
-      const isCopied: boolean = shouldDownload ? await downloadVideoFrame(cameraPicture, props.title, channel) : await copyVideoFrame(cameraPicture);
-      setPictureNotice(shouldDownload ? (isCopied ? "Descargada y copiada" : "Descargada, sin copiar") : isCopied ? "Copiada" : "No se pudo copiar");
+      setPictureNotice((await copyVideoFrame(source)) ? "Copiada" : "No se pudo copiar");
     } catch {
       setPictureNotice("No se pudo tomar la imagen");
     }
@@ -225,17 +223,13 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
         )}
         {/* A narrow camera shows most buttons as icons only (theme.css), so each one keeps its title. */}
         <div className="bus-video-actions">
-          <button className="bus-video-button" onClick={() => void takePicture(false)} disabled={!hasPicture} title="Copiar imagen" aria-label={`Copiar la imagen de ${props.title}`}>
+          <button className="bus-video-button" onClick={() => void copyPicture()} disabled={!hasPicture} title="Copiar imagen" aria-label={`Copiar la imagen de ${props.title}`}>
             <Icon name="copy" size={18} />
             <span>Copiar</span>
           </button>
-          <button className="bus-video-button is-download" onClick={() => void takePicture(true)} disabled={!hasPicture} title="Descargar y copiar la foto" aria-label={`Descargar la foto de ${props.title}`}>
-            <Icon name="download" size={18} />
-            <span>Foto</span>
-          </button>
           <button className="bus-video-button is-download" onClick={() => void saveVideo()} disabled={isSavingVideo || recordedMilliseconds === 0} title="Descargar la grabación (la última hora). Se borra al cerrar la cámara." aria-label={`Descargar la grabación de ${props.title}`}>
             <Icon name="download" size={18} />
-            <span>{isSavingVideo ? "Guardando" : "Grabación"}</span>
+            <span>{isSavingVideo ? "Guardando…" : "Descargar grabación"}</span>
           </button>
           {props.onLocate && (
             <button className="bus-video-button" onClick={props.onLocate} title="Ver en el mapa" aria-label={`Ver ${props.title} en el mapa`}>

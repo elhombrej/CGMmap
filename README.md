@@ -17,7 +17,7 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
 (`src/components/BusCamerasDrawer.tsx`). They come from the OTTO platform (`10.210.2.112`, only inside the CGM network),
 which has its own users: the form under the switch sends the password only to that server and keeps the session until the
-tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied or downloaded.
+tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied.
 The wheel zooms in on the picture, dragging a rectangle fills the camera with it, and the wheel goes back. The videos
 of the drawer play until their camera is closed, also with the page out of view, and open again by
 themselves when they are cut, with the last picture on screen meanwhile. Between 800 and 300 m before the selected point a
@@ -25,7 +25,7 @@ new connection opens behind the picture and replaces the old one (`src/busCamera
 version of the page waits until the cameras are closed. The page reads
 the server directly, so Edge or Chrome asks once for access to the local network.
 
-Every open camera is recorded on the operator's computer, the last hour of it, through cuts and reloads. "Grabación" saves the
+Every open camera is recorded on the operator's computer, the last hour of it, through cuts and reloads. "Descargar grabación" saves the
 recording as an MP4 file, and closing the camera deletes it. The recording is a copy of the bytes that the player downloads
 (`src/busCameras/cameraRecorder.ts`), kept in the browser's IndexedDB; `src/busCameras/recordingFile.ts` writes the file.
 
