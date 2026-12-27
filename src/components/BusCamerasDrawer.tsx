@@ -3,11 +3,12 @@
 // (src/components/BusCameraVideo.tsx) and the list of buses below. The data comes from src/busCameras/useBusCameras.ts
 // and src/App.tsx owns which cameras are open, because the map opens them too.
 
-import { useState, type FormEvent, type ReactElement } from "react";
-import { BUS_CAMERA_WEB_URL } from "../busCameras/busCameraApi";
+import { memo, useState, type ReactElement } from "react";
 import type { BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
 import { Icon } from "../icons";
+import { BusCameraSignIn } from "./BusCameraSignIn";
 import { BusCameraVideo } from "./BusCameraVideo";
+import { DrawerResizeHandle } from "./DrawerResizeHandle";
 
 interface BusCamerasDrawerProps {
   isOpen: boolean;
@@ -19,16 +20,20 @@ interface BusCamerasDrawerProps {
   onLocate: (coordinates: [number, number]) => void;
   // The line and destination of a bus from the city's feed ("125 → Playa del Cerro"), or "" when unknown.
   describeRoute: (label: string) => string;
+  width: number;
+  onChangeWidth: (width: number) => void;
   showOnMap: boolean;
   onChangeShowOnMap: (isOn: boolean) => void;
   onClose: () => void;
 }
 
-export function BusCamerasDrawer(props: BusCamerasDrawerProps): ReactElement {
+// Memoized: the list is long and the map page renders often, so App.tsx passes stable callbacks.
+export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCamerasDrawerProps): ReactElement {
   const { busCameras } = props;
   const connectedCount: number = busCameras.buses.filter((bus: CameraBusStatus) => bus.isConnected).length;
   return (
-    <aside className={`side-panel right ${props.isOpen ? "" : "is-hidden"}`} aria-label="Cámaras de buses" aria-hidden={!props.isOpen}>
+    <aside className={`side-panel right bus-cameras-panel ${props.isOpen ? "" : "is-hidden"}`} aria-label="Cámaras de buses" aria-hidden={!props.isOpen}>
+      <DrawerResizeHandle width={props.width} widthVariable="--bus-drawer-width" onChangeWidth={props.onChangeWidth} />
       <header className="panel-header">
         <div className="grow">
           <h2 className="split-title">Cámaras de buses</h2>
@@ -38,50 +43,10 @@ export function BusCamerasDrawer(props: BusCamerasDrawerProps): ReactElement {
           <Icon name="x" size={20} />
         </button>
       </header>
-      {busCameras.sessionKey ? <CameraBrowser {...props} sessionKey={busCameras.sessionKey} /> : <SignInForm busCameras={busCameras} />}
+      {busCameras.sessionKey ? <CameraBrowser {...props} sessionKey={busCameras.sessionKey} /> : <div className="panel-scroll"><BusCameraSignIn busCameras={busCameras} onSignedIn={() => props.onChangeShowOnMap(true)} /></div>}
     </aside>
   );
-}
-
-// Asks for the platform's own user and password. The password goes straight to the platform and is not kept.
-function SignInForm({ busCameras }: { busCameras: BusCameras }): ReactElement {
-  const [userName, setUserName] = useState<string>("");
-  const [password, setPassword] = useState<string>("");
-  const [isSending, setIsSending] = useState<boolean>(false);
-  const [failureMessage, setFailureMessage] = useState<string>("");
-
-  const submit = async (formEvent: FormEvent): Promise<void> => {
-    formEvent.preventDefault();
-    setIsSending(true);
-    setFailureMessage("");
-    try {
-      await busCameras.signIn(userName.trim(), password);
-    } catch (error) {
-      setFailureMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setPassword("");
-      setIsSending(false);
-    }
-  };
-
-  const message: string = failureMessage || busCameras.errorMessage;
-  return (
-    <form className="panel-scroll bus-camera-sign-in" onSubmit={(formEvent: FormEvent) => void submit(formEvent)}>
-      <p>Ingresá con tu usuario de OTTO. Si el navegador pide acceso a la red local, elegí Permitir.</p>
-      <label>
-        <span className="field-label">Usuario</span>
-        <input className="text-input" name="bus-camera-user" value={userName} onChange={(changeEvent) => setUserName(changeEvent.target.value)} autoComplete="off" required />
-      </label>
-      <label>
-        <span className="field-label">Contraseña</span>
-        <input className="text-input" name="bus-camera-password" type="password" value={password} onChange={(changeEvent) => setPassword(changeEvent.target.value)} autoComplete="off" required />
-      </label>
-      <button className="button primary full" type="submit" disabled={isSending}>{isSending ? "Ingresando…" : "Ingresar"}</button>
-      {message && <div className="status-line is-error" role="alert">{message}</div>}
-      <a className="text-link" href={BUS_CAMERA_WEB_URL} target="_blank" rel="noreferrer">Abrir la página de OTTO</a>
-    </form>
-  );
-}
+});
 
 // The signed-in view: open cameras, search, and the list of buses.
 function CameraBrowser(props: BusCamerasDrawerProps & { sessionKey: string }): ReactElement {
@@ -102,7 +67,7 @@ function CameraBrowser(props: BusCamerasDrawerProps & { sessionKey: string }): R
   return (
     <>
       {openBuses.length > 0 && (
-        <div className={`bus-video-grid ${openBuses.length > 1 ? "is-split" : ""}`}>
+        <div className="bus-video-grid">
           {openBuses.map((bus: CameraBusStatus) => {
             const coordinates: [number, number] | null = bus.coordinates;
             return (
@@ -135,7 +100,7 @@ function CameraBrowser(props: BusCamerasDrawerProps & { sessionKey: string }): R
           </div>
         )}
         {visibleBuses.map(({ bus, route }) => (
-          <button key={bus.identifier} className={`event-row ${openIdentifiers.includes(bus.identifier) ? "is-last-opened" : ""}`} disabled={!bus.isConnected} onClick={() => props.onOpenCamera(bus.identifier)} title={bus.isConnected ? "Ver la cámara" : "Sin conexión"}>
+          <button key={bus.identifier} className={`event-row bus-camera-row ${openIdentifiers.includes(bus.identifier) ? "is-last-opened" : ""}`} disabled={!bus.isConnected} onClick={() => props.onOpenCamera(bus.identifier)} title={bus.isConnected ? "Ver la cámara" : "Sin conexión"}>
             <span className="event-badge" style={{ ["--pin-color" as string]: bus.isConnected ? "#7c3aed" : "#8b98a8" }}>
               <Icon name={bus.isConnected ? "bus" : "video-off"} size={16} strokeWidth={2} />
             </span>

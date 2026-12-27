@@ -172,6 +172,7 @@ interface BusEntry {
 export interface BusLayerOptions {
   markerClassName?: string;
   onBusClick?: (bus: BusPosition) => void;
+  describe?: (bus: BusPosition) => string;
 }
 
 export class BusLayer {
@@ -179,8 +180,10 @@ export class BusLayer {
   private readonly entries: Map<string, BusEntry> = new Map();
   private showAllBuses: boolean = false;
 
-  constructor(map: L.Map, private readonly options: BusLayerOptions = {}) {
+  constructor(private readonly map: L.Map, private readonly options: BusLayerOptions = {}) {
     this.group = L.layerGroup().addTo(map);
+    // Buses that enter the view after moving the map get their marker then.
+    map.on("moveend", () => this.applyVisibility());
   }
 
   setVisibility(showAllBuses: boolean): void {
@@ -214,12 +217,12 @@ export class BusLayer {
         const onBusClick = this.options.onBusClick;
         if (onBusClick) marker.on("click", () => onBusClick(newEntry.bus));
         else marker.bindPopup(this.createPopupHtml(bus), { maxWidth: 300 });
-        marker.bindTooltip(describeBus(bus), { sticky: true });
+        marker.bindTooltip(this.describe(bus), { sticky: true });
         this.entries.set(bus.identifier, newEntry);
       } else {
         entry.bus = bus;
         entry.marker.getPopup()?.setContent(this.createPopupHtml(bus));
-        entry.marker.setTooltipContent(describeBus(bus));
+        entry.marker.setTooltipContent(this.describe(bus));
         this.glide(entry, bus.coordinates);
         this.applyHeading(entry);
       }
@@ -233,9 +236,17 @@ export class BusLayer {
     this.applyVisibility();
   }
 
+  private describe(bus: BusPosition): string {
+    return (this.options.describe ?? describeBus)(bus);
+  }
+
+  // Only the buses in view (and a little around) have a marker on the page: hundreds of them outside it would make
+  // moving the map slow. A bus with its popup open keeps its marker, because removing it closes the popup.
   private applyVisibility(): void {
+    if (!this.entries.size) return;
+    const drawnArea: L.LatLngBounds = this.map.getBounds().pad(0.2);
     this.entries.forEach((entry: BusEntry) => {
-      const isVisible: boolean = this.showAllBuses;
+      const isVisible: boolean = this.showAllBuses && (drawnArea.contains(entry.bus.coordinates) || entry.marker.isPopupOpen());
       if (isVisible && !this.group.hasLayer(entry.marker)) this.group.addLayer(entry.marker);
       if (!isVisible && this.group.hasLayer(entry.marker)) this.group.removeLayer(entry.marker);
     });
@@ -278,11 +289,13 @@ export class BusLayer {
     }
   }
 
-  // Slides a marker to its new position over 1.8 s; big jumps (more than about 1 km) move instantly.
+  // Slides a marker to its new position over 1.8 s; big jumps (more than about 1 km) and buses out of view move
+  // instantly, and a bus that did not move is left alone.
   private glide(entry: BusEntry, target: [number, number]): void {
     const start: L.LatLng = entry.marker.getLatLng();
+    if (start.lat === target[0] && start.lng === target[1]) return;
     const token: number = ++entry.animationToken;
-    if (Math.abs(start.lat - target[0]) > 0.01 || Math.abs(start.lng - target[1]) > 0.01) {
+    if (!this.group.hasLayer(entry.marker) || Math.abs(start.lat - target[0]) > 0.01 || Math.abs(start.lng - target[1]) > 0.01) {
       entry.marker.setLatLng(target);
       return;
     }

@@ -20,7 +20,7 @@ let sendTimer: number | undefined;
 // The fields of the platform's records whose values help to understand it. Every other field is logged by name only,
 // because a record may carry personal data such as a driver's name or a phone number.
 const FIELDS_WITH_VALUES: Set<string> = new Set([
-  "terid", "carlicence", "carlicense", "channelcount", "gpslat", "gpslng", "gpstime", "time", "speed", "recordspeed", "direction", "state", "online",
+  "terid", "carlicence", "carlicense", "channelcount", "gpslat", "gpslng", "gpstime", "time", "speed", "recordspeed", "direction", "state", "online", "en", "cname",
 ]);
 
 // Removes the value of any secret parameter ("password=…", "key=…", "token=…", "username=…") from a text.

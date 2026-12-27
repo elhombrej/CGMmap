@@ -972,18 +972,36 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 
 /* ---------- Bus cameras: drawer (src/components/BusCamerasDrawer.tsx) and purple buses on the map ---------- */
 .bus-marker.has-camera { --bus-color: #7c3aed; }
+/* A shadow per bus is redrawn on every movement of the map; the white outline is enough here. */
+.bus-marker.has-camera .bus-arrow { filter: none; }
+.app-shell.has-bus-cameras { --drawer-width: min(var(--bus-drawer-width), calc(100vw - 380px)); }
+.side-panel.right.bus-cameras-panel { width: min(var(--bus-drawer-width), calc(100vw - 380px)); }
+.drawer-resize-handle { position: absolute; z-index: 2; left: -4px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; touch-action: none; }
+.drawer-resize-handle::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; background: transparent; transition: background .2s; }
+.drawer-resize-handle:hover::after, .drawer-resize-handle:focus-visible::after, .is-resizing .drawer-resize-handle::after { background: var(--adg-teal); }
+.app-shell.is-resizing { user-select: none; }
+.app-shell.is-resizing .side-panel, .app-shell.is-resizing .map-canvas { transition: none; }
+@media (max-width: 760px) {
+  .side-panel.right.bus-cameras-panel { width: 100%; }
+  .drawer-resize-handle { display: none; }
+}
+/* The rows out of view are not laid out or painted. */
+.bus-camera-row { content-visibility: auto; contain-intrinsic-size: auto 67px; }
+.bus-camera-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
 .bus-camera-sign-in { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
 .bus-camera-sign-in p { margin: 0; }
+.switch-options .bus-camera-sign-in { padding: 4px 0 12px; gap: 12px; }
 .bus-camera-filters { padding: 12px 20px; border-bottom: 1px solid var(--adg-border); }
 .bus-camera-footer { padding: 16px 20px; }
 .bus-camera-footer .text-link { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; cursor: pointer; }
-.bus-video-grid { display: grid; gap: 1px; flex: none; background: #2e2e2e; }
-.bus-video-grid.is-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+/* As many columns as fit, so a wider drawer shows the videos side by side; the list always keeps some room. */
+.bus-video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(150px, 25%), 1fr)); gap: 1px; flex: none; max-height: 65%; overflow-y: auto; background: #2e2e2e; }
 .bus-video { margin: 0; min-width: 0; background: #121212; color: #fafafa; }
 .bus-video-bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; font-size: 12px; font-weight: 500; }
 .bus-video-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bus-video-button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; flex: none; padding: 0; border: 0; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
-.bus-video-button:hover, .bus-video-button.is-on { color: var(--adg-teal); }
+.bus-video-channel { flex: none; padding: 2px; border: 1px solid #555; background: #121212; color: inherit; font-size: 12px; }
+.bus-video-button:hover { color: var(--adg-teal); }
 .bus-video-screen { position: relative; aspect-ratio: 16 / 9; background: #000; }
 .bus-video-screen video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .bus-video-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; font-size: 12px; text-align: center; background: rgba(0, 0, 0, .7); }

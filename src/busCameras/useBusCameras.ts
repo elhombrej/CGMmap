@@ -5,9 +5,10 @@
 // The platform has its own users, separate from the map's sign-in, so nothing is asked of its server until the
 // operator signs in. The password is never kept; only the session key is, until the browser tab closes.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type L from "leaflet";
 import { BusHeadingTracker, BusLayer, type BusPosition } from "../buses/busLayer";
+import { formatClockTime } from "../format";
 import {
   BusCameraRefusedError, fetchCameraBuses, fetchCameraBusPositions, fetchConnectedIdentifiers, signInToBusCameras,
   type CameraBus, type CameraBusPosition,
@@ -20,6 +21,9 @@ const SESSION_KEY_STORAGE_NAME: string = "cgm-bus-camera-session";
 export interface CameraBusStatus extends CameraBus {
   isConnected: boolean;
   coordinates: [number, number] | null;
+  measuredAt: number;
+  heading: number | null;
+  speed: number | null;
 }
 
 export interface BusCameras {
@@ -57,6 +61,27 @@ export function splitBusLabel(label: string): { company: string; fleetNumber: st
   return match ? { company: match[1], fleetNumber: match[2] } : { company: "", fleetNumber: label };
 }
 
+// How a camera bus is found among the city's buses: "COETC 22".
+export function cityBusKey(company: string, fleetNumber: string): string {
+  return `${company.toUpperCase()} ${fleetNumber}`;
+}
+
+// The platform hears from each bus about once a minute, and the city's feed at other moments. The newer of the two
+// positions is used, so a bus moves on the map more often than with the platform alone.
+function withNewestPosition(bus: CameraBusStatus, cityBusesByKey: Map<string, BusPosition>): CameraBusStatus {
+  if (!bus.isConnected) return bus;
+  const { company, fleetNumber } = splitBusLabel(bus.label);
+  const cityBus: BusPosition | undefined = cityBusesByKey.get(cityBusKey(company, fleetNumber));
+  // A time in the future is a wrong clock, not a newer position.
+  if (!cityBus || cityBus.reportedAt <= bus.measuredAt || cityBus.reportedAt > Date.now() + 60000) return bus;
+  return { ...bus, coordinates: cityBus.coordinates, measuredAt: cityBus.reportedAt, speed: cityBus.speed, heading: cityBus.heading };
+}
+
+// "COETC-0022 · 25 km/h · posición de las 15:18", the tooltip on the map.
+function describeCameraBus(bus: BusPosition): string {
+  return [String(bus.busNumber), bus.speed === null ? "" : `${Math.round(bus.speed)} km/h`, bus.reportedAt ? `posición de las ${formatClockTime(bus.reportedAt)}` : ""].filter(Boolean).join(" · ");
+}
+
 // Shapes a camera bus like the city's buses, so both are drawn by the same BusLayer.
 function toBusPosition(bus: CameraBusStatus, coordinates: [number, number]): BusPosition {
   return {
@@ -65,17 +90,20 @@ function toBusPosition(bus: CameraBusStatus, coordinates: [number, number]): Bus
     ...splitBusLabel(bus.label),
     coordinates,
     line: "", origin: "", destination: "", subline: "",
-    speed: null,
-    reportedAt: 0,
+    speed: bus.speed,
+    reportedAt: bus.measuredAt,
     heading: null,
   };
 }
 
 // `isDrawerOpen` and `showOnMap` say whether anyone is looking; with both off the server is left alone.
-// `onOpenBus` receives the identifier of a bus clicked on the map.
-export function useBusCameras(map: L.Map | null, isDrawerOpen: boolean, showOnMap: boolean, onOpenBus: (identifier: string) => void): BusCameras {
+// `onOpenBus` receives the identifier of a bus clicked on the map. `cityBusesByKey` are the buses of the city's feed
+// (src/buses/useBusSession.ts) under their cityBusKey.
+export function useBusCameras(
+  map: L.Map | null, isDrawerOpen: boolean, showOnMap: boolean, cityBusesByKey: Map<string, BusPosition>, onOpenBus: (identifier: string) => void,
+): BusCameras {
   const [sessionKey, setSessionKey] = useState<string | null>(readStoredSessionKey);
-  const [buses, setBuses] = useState<CameraBusStatus[]>([]);
+  const [platformBuses, setPlatformBuses] = useState<CameraBusStatus[]>([]);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>("");
   const headingTrackerReference = useRef<BusHeadingTracker>(new BusHeadingTracker());
@@ -87,7 +115,7 @@ export function useBusCameras(map: L.Map | null, isDrawerOpen: boolean, showOnMa
   // One layer per map instance; it is dropped when the map is recreated.
   useEffect(() => {
     if (!map) return;
-    const layer: BusLayer = new BusLayer(map, { markerClassName: "has-camera", onBusClick: (bus: BusPosition) => onOpenBusReference.current(bus.identifier) });
+    const layer: BusLayer = new BusLayer(map, { markerClassName: "has-camera", describe: describeCameraBus, onBusClick: (bus: BusPosition) => onOpenBusReference.current(bus.identifier) });
     layerReference.current = layer;
     return () => {
       layer.clear();
@@ -98,7 +126,7 @@ export function useBusCameras(map: L.Map | null, isDrawerOpen: boolean, showOnMa
   const changeSession = useCallback((nextSessionKey: string | null): void => {
     storeSessionKey(nextSessionKey);
     setSessionKey(nextSessionKey);
-    setBuses([]);
+    setPlatformBuses([]);
     setHasLoaded(false);
     setErrorMessage("");
   }, []);
@@ -131,10 +159,15 @@ export function useBusCameras(map: L.Map | null, isDrawerOpen: boolean, showOnMa
           const connectedBuses: CameraBus[] = knownBuses.filter((bus: CameraBus) => connectedIdentifiers.has(bus.identifier));
           const positions: CameraBusPosition[] = await fetchCameraBusPositions(sessionKey, connectedBuses.map((bus: CameraBus) => bus.identifier));
           if (isCancelled) return;
-          const coordinatesByIdentifier: Map<string, [number, number]> = new Map(positions.map((position: CameraBusPosition) => [position.identifier, position.coordinates]));
-          setBuses(
+          const positionsByIdentifier: Map<string, CameraBusPosition> = new Map(positions.map((position: CameraBusPosition) => [position.identifier, position]));
+          setPlatformBuses(
             knownBuses
-              .map((bus: CameraBus) => ({ ...bus, isConnected: connectedIdentifiers.has(bus.identifier), coordinates: coordinatesByIdentifier.get(bus.identifier) ?? null }))
+              .map((bus: CameraBus) => ({
+                coordinates: null, measuredAt: 0, heading: null, speed: null,
+                ...positionsByIdentifier.get(bus.identifier),
+                ...bus,
+                isConnected: connectedIdentifiers.has(bus.identifier),
+              }))
               .sort((first: CameraBusStatus, second: CameraBusStatus) => Number(second.isConnected) - Number(first.isConnected) || first.label.localeCompare(second.label, "es", { numeric: true })),
           );
           setHasLoaded(true);
@@ -160,15 +193,24 @@ export function useBusCameras(map: L.Map | null, isDrawerOpen: boolean, showOnMa
     };
   }, [sessionKey, isWatching, changeSession]);
 
+  const buses: CameraBusStatus[] = useMemo(() => platformBuses.map((bus: CameraBusStatus) => withNewestPosition(bus, cityBusesByKey)), [platformBuses, cityBusesByKey]);
+
   // Draws the connected buses whenever they change; an empty list (signed out) clears the map.
   useEffect(() => {
     const layer: BusLayer | null = layerReference.current;
     if (!layer) return;
-    const busPositions: BusPosition[] = buses.flatMap((bus: CameraBusStatus) => (bus.coordinates ? [toBusPosition(bus, bus.coordinates)] : []));
+    const busPositions: BusPosition[] = buses.flatMap((bus: CameraBusStatus) => (bus.isConnected && bus.coordinates ? [toBusPosition(bus, bus.coordinates)] : []));
+    // The direction worked out from the movement is the fallback: a moving bus reports its own.
     headingTrackerReference.current.apply(busPositions);
+    const busesByIdentifier: Map<string, CameraBusStatus> = new Map(buses.map((bus: CameraBusStatus) => [bus.identifier, bus]));
+    busPositions.forEach((busPosition: BusPosition) => {
+      const bus: CameraBusStatus | undefined = busesByIdentifier.get(busPosition.identifier);
+      if (bus?.speed && bus.heading !== null) busPosition.heading = bus.heading;
+    });
     layer.update(busPositions);
     layer.setVisibility(showOnMap);
   }, [buses, showOnMap, map]);
 
-  return { sessionKey, buses, hasLoaded, errorMessage, signIn, signOut };
+  // The same object until something changes, so the drawer is not rendered again with every update of the page.
+  return useMemo(() => ({ sessionKey, buses, hasLoaded, errorMessage, signIn, signOut }), [sessionKey, buses, hasLoaded, errorMessage, signIn, signOut]);
 }

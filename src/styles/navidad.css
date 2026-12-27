@@ -92,19 +92,20 @@
 /* Small festive glyph at the left of each layer row (Capas); it takes the space of the row's own gap, nothing moves. */
 .festive-row-icon { display: none; }
 :root[data-festive="on"] .festive-row-icon { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; }
-:root[data-festive="on"] .festive-row-icon .icon { animation: festive-twinkle 3.6s ease-in-out infinite; }
+:root[data-festive="on"] .festive-row-icon .icon { animation: festive-twinkle 3.6s steps(6) infinite; }
 @keyframes festive-twinkle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { :root[data-festive="on"] .festive-row-icon .icon { animation: none; } }
 
 /* ---------- Soft decorations (never clickable, never over a control) ---------- */
-/* A thin pastel dash strip along the very top edge of the window. */
+/* A thin pastel dash strip along the very top edge of the window. It moves as a whole, one pattern (160px) wide and in
+   small steps: moving the background instead made the browser repaint without pause, which slowed the whole map. */
 :root[data-festive="on"] body::before {
-  content: ""; position: fixed; z-index: 3000; left: 0; right: 0; top: 0; height: 4px; pointer-events: none;
+  content: ""; position: fixed; z-index: 3000; left: -160px; right: 0; top: 0; height: 4px; pointer-events: none;
   background: repeating-linear-gradient(90deg, #f2b8c2 0 12px, transparent 12px 20px, #bfe0cf 20px 32px, transparent 32px 40px,
     #d9ccf0 40px 52px, transparent 52px 60px, #f9ddb8 60px 72px, transparent 72px 80px);
-  background-size: 160px 4px; animation: festive-strip 14s linear infinite;
+  background-size: 160px 4px; animation: festive-strip 14s steps(80) infinite;
 }
-@keyframes festive-strip { to { background-position: 160px 0; } }
+@keyframes festive-strip { to { transform: translateX(160px); } }
 
 /* ---------- Small animations ---------- */
 /* Switches pop when they are turned on. */

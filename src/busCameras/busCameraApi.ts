@@ -18,6 +18,8 @@ const SERVICE_ADDRESS: string = `http://${SERVER_HOST}:12056/api/v1/basic`;
 export const BUS_CAMERA_WEB_URL: string = `http://${SERVER_HOST}:12056/`;
 // The port of the server's internal video relay ("gt" in the platform's server list); the link request asks for it.
 const VIDEO_RELAY_PORT: number = 17891;
+// The port that serves the video to browsers ("Live(web)" in the same list).
+const WEB_VIDEO_PORT: number = 12060;
 const REQUEST_TIMEOUT_MILLISECONDS: number = 20000;
 // The code inside an answer that means "correct". A sign-in without a valid user answers 207.
 const SUCCESS_CODE: number = 200;
@@ -41,6 +43,11 @@ export interface CameraBus {
 export interface CameraBusPosition {
   identifier: string;
   coordinates: [number, number];
+  // When the bus measured it. Each bus reports about once a minute, so this is often some seconds old.
+  measuredAt: number;
+  // Compass degrees and km/h.
+  heading: number | null;
+  speed: number | null;
 }
 
 interface ServiceAnswer {
@@ -76,6 +83,15 @@ async function callService(path: string, parameters: Record<string, string>, bod
   record(`código ${String(answer.errorcode)}, ${describeAnswer(answer.data)}`);
   if (Number(answer.errorcode) !== SUCCESS_CODE) throw new BusCameraRefusedError(Number(answer.errorcode));
   return answer.data;
+}
+
+// "2026-12-27 15:18:08", in Montevideo time (UTC-3 all year); 0 when it cannot be read.
+function parseServerTime(text: unknown): number {
+  return Date.parse(`${String(text ?? "").trim().replace(" ", "T")}-03:00`) || 0;
+}
+
+function toNumberOrNull(value: unknown): number | null {
+  return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 }
 
 function toRecords(data: unknown): LooseRecord[] {
@@ -116,6 +132,9 @@ export async function fetchCameraBusPositions(sessionKey: string, identifiers: s
     .map((record: LooseRecord) => ({
       identifier: String(record.terid ?? ""),
       coordinates: [Number(record.gpslat), Number(record.gpslng)] as [number, number],
+      measuredAt: parseServerTime(record.gpstime),
+      heading: toNumberOrNull(record.direction),
+      speed: toNumberOrNull(record.speed),
     }))
     .filter(
       ({ identifier, coordinates: [latitude, longitude] }: CameraBusPosition) =>
@@ -139,6 +158,9 @@ export async function requestLiveVideoUrl(sessionKey: string, busIdentifier: str
   const videoUrl: URL = new URL(String(data.url), SERVICE_ADDRESS);
   // The server may name itself by its internal address, which would point to the operator's own PC.
   if (videoUrl.hostname === "127.0.0.1" || videoUrl.hostname === "localhost") videoUrl.hostname = SERVER_HOST;
-  recordDiagnostic(`buses video ${videoUrl.origin}${videoUrl.pathname}, parámetros: ${[...videoUrl.searchParams.keys()].join(", ")}`);
+  // The link comes with the relay's port, where a browser gets no video; the platform's own page uses this one.
+  videoUrl.port = String(WEB_VIDEO_PORT);
+  const relay: string = `${videoUrl.searchParams.get("svrip")}:${videoUrl.searchParams.get("svrport")}`;
+  recordDiagnostic(`buses video ${videoUrl.origin}${videoUrl.pathname}, parámetros: ${[...videoUrl.searchParams.keys()].join(", ")}; relé ${relay}`);
   return videoUrl.toString();
 }

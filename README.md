@@ -16,7 +16,8 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
 The bus button in the top bar opens the live cameras of the buses (`src/components/BusCamerasDrawer.tsx`). They come from
 the OTTO platform (`10.210.2.112`, only inside the CGM network), which has its own users: the drawer asks for one, sends
-the password only to that server and keeps the session until the tab closes. Connected buses are drawn in purple; a click
+the password only to that server and keeps the session until the tab closes. The "Buses OTTO" switch of the left panel
+draws the connected ones in purple (it asks for the user too); a click
 opens the camera. The page reads the server directly, so Edge or Chrome asks once for access to the local network.
 
 Only the dev site keeps a log of those requests and of page errors, without passwords, keys or user names

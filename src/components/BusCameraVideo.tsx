@@ -78,6 +78,8 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
           fail("Este navegador no puede reproducir el video");
           return;
         }
+        // Its messages go to the dev site's log instead of filling the browser's console.
+        mpegts.LoggingControl.enableAll = false;
         player = mpegts.createPlayer(
           { type: "flv", isLive: true, hasAudio: false, url: videoUrl },
           // Skips ahead when the picture falls behind, so the video stays live.
@@ -106,13 +108,15 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   return (
     <figure className="bus-video">
       <figcaption className="bus-video-bar">
-        <span className="grow">{props.title}</span>
-        {props.channelCount > 1 &&
-          Array.from({ length: props.channelCount }, (_unused: unknown, position: number) => position + 1).map((channelNumber: number) => (
-            <button key={channelNumber} className={`bus-video-button ${channelNumber === channel ? "is-on" : ""}`} onClick={() => setChannel(channelNumber)} aria-pressed={channelNumber === channel} title={`Cámara ${channelNumber}`}>
-              {channelNumber}
-            </button>
-          ))}
+        {/* The number first ("0022 COETC"): in a narrow drawer the end of the text is cut. */}
+        <span className="grow" title={props.title}>{props.title.split("-").reverse().join(" ")}</span>
+        {props.channelCount > 1 && (
+          <select className="bus-video-channel" value={channel} onChange={(changeEvent) => setChannel(Number(changeEvent.target.value))} title="Elegir cámara" aria-label={`Cámara de ${props.title}`}>
+            {Array.from({ length: props.channelCount }, (_unused: unknown, position: number) => position + 1).map((channelNumber: number) => (
+              <option key={channelNumber} value={channelNumber}>{channelNumber}</option>
+            ))}
+          </select>
+        )}
         {props.onLocate && (
           <button className="bus-video-button" onClick={props.onLocate} title="Ver en el mapa" aria-label={`Ver ${props.title} en el mapa`}>
             <Icon name="locate-fixed" size={15} />

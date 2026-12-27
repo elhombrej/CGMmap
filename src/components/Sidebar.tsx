@@ -22,6 +22,8 @@ import { OMNIA_LOGIN_URL } from "../controllers/useControllerStatus";
 import { UTE_LEVEL_COLORS, UTE_LEVEL_LABELS, type UteLevel } from "../ute/useUteOutages";
 import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 import { PostMenuList } from "./PostMenuList";
+import type { BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
+import { BusCameraSignIn } from "./BusCameraSignIn";
 
 // The "Portal de Trabajo" link at the top of the sidebar.
 const PORTAL_DE_TRABAJO_URL: string = "https://filemanagement.sharepoint.com/:u:/r/sites/OperacinCGM/SitePages/Portal-De-Trabajo.aspx?d=wc082e7c571234f2c9097af0a1d5bd191&csf=1&web=2&share=IQDF54LAI3EsT5CXrwodW9GRAe5Co4BSO-VCy0vWz8hYyoU&e=YwklpC";
@@ -57,6 +59,9 @@ interface SidebarProps {
   // Reports whose "Ubicación" could not be placed on the map (shown with a link to fix the cell).
   unplacedTrafficLightReports: TrafficLightReport[];
   busSession: BusSessionState;
+  // "Buses OTTO": the buses with a live camera (src/busCameras/useBusCameras.ts).
+  busCameras: BusCameras;
+  onOpenBusCameras: () => void;
   isTravelTimesOpen: boolean;
   onToggleTravelTimes: () => void;
   isCommunicationOpen: boolean;
@@ -120,6 +125,7 @@ interface SwitchWithOptionsProps {
 
 // Festive glyph and pastel colour drawn left of each layer row in "Modo navidad" (hidden otherwise, see navidad.css).
 const FESTIVE_ROW_DECORATION: Record<string, { iconName: string; color: string }> = {
+  cameraBuses: { iconName: "santa-hat", color: "#d9536a" },
   cameras: { iconName: "star", color: "#e0b24f" },
   waze: { iconName: "santa-hat", color: "#d9707a" },
   trafficLights: { iconName: "tree", color: "#4e8a72" },
@@ -195,6 +201,8 @@ function UnplacedTrafficLights({ reports }: { reports: TrafficLightReport[] }): 
 export function Sidebar(props: SidebarProps): ReactElement {
   const { settings, updateSettings, busSession } = props;
   const sectionProps = { settings, updateSettings };
+  const { busCameras } = props;
+  const connectedCameraBusCount: number = busCameras.buses.filter((bus: CameraBusStatus) => bus.isConnected).length;
   // Read once per render: the extension announces itself when the page loads.
   const hasConnector: boolean = isConnectorInstalled();
   return (
@@ -255,6 +263,33 @@ export function Sidebar(props: SidebarProps): ReactElement {
             {...sectionProps}
           >
             <p className="small muted switch-note">Todos los ómnibus de la ciudad en vivo, tengan o no cámara.</p>
+          </SwitchWithOptions>
+          {/* Turning it on without a session opens its options, where the sign-in form is. */}
+          <SwitchWithOptions
+            switchKey="cameraBuses"
+            label="Buses OTTO"
+            meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : "falta ingresar") : ""}
+            isChecked={settings.showCameraBuses}
+            onChange={(isChecked) =>
+              updateSettings({
+                showCameraBuses: isChecked,
+                ...(isChecked && !busCameras.sessionKey ? { openSwitchOptions: [...settings.openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"] } : {}),
+              })
+            }
+            {...sectionProps}
+          >
+            {busCameras.sessionKey ? (
+              <>
+                <p className="small muted switch-note">Buses con cámara en vivo, en violeta. Tocá uno en el mapa para ver su cámara.</p>
+                <div className="bus-camera-links">
+                  <button type="button" className="text-link" onClick={props.onOpenBusCameras}>Ver cámaras</button>
+                  <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>
+                </div>
+                {busCameras.errorMessage && <div className="status-line is-error">{busCameras.errorMessage}</div>}
+              </>
+            ) : (
+              <BusCameraSignIn busCameras={busCameras} onSignedIn={() => updateSettings({ showCameraBuses: true })} />
+            )}
           </SwitchWithOptions>
           {/* Like Omnia below, Vía pública is read only through the CGM Conector, so without it the switch is hidden. */}
           {hasConnector && (
