@@ -125,13 +125,18 @@ function claimRecording(request) {
   });
 }
 
-// POST {"action":"recordingAsk", identifier}: answers {parts}: how many there are to download, 0 while it is not here yet.
-function askForRecording(request) {
-  const id = recordingId(request.identifier);
+// POST {"action":"recordingAsk", identifiers}: answers {parts: {identifier: how many there are to download}}, 0 while a
+// recording is not here yet. Several at once, because the computer that has one of them may have been closed.
+function askForRecordings(request) {
+  const ids = (Array.isArray(request.identifiers) ? request.identifiers : []).slice(0, 10).map(recordingId);
   return changeRecordingList(function (list, now) {
-    if (!list.recordings[id]) return { error: "Esa grabación ya no está." };
-    if (!list.wanted[id]) list.wanted[id] = { at: now, sentAt: 0, parts: 0 };
-    return { parts: list.wanted[id].parts };
+    const parts = {};
+    ids.forEach(function (id) {
+      if (!list.recordings[id]) return;
+      if (!list.wanted[id]) list.wanted[id] = { at: now, sentAt: 0, parts: 0 };
+      parts[id] = list.wanted[id].parts;
+    });
+    return { parts: parts };
   });
 }
 

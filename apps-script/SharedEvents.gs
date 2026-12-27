@@ -63,7 +63,7 @@ function doPost(event) {
     // Recordings of incidents (Recordings.gs)
     if (request.action === "recordingSync") return jsonOutput(syncRecordings(request));
     if (request.action === "recordingClaim") return jsonOutput(claimRecording(request));
-    if (request.action === "recordingAsk") return jsonOutput(askForRecording(request));
+    if (request.action === "recordingAsk") return jsonOutput(askForRecordings(request));
     if (request.action === "recordingUpload") return jsonOutput(uploadRecording(request));
     if (request.action === "recordingDownload") return jsonOutput(downloadRecording(request));
     if (request.action !== "review" && request.action !== "view" && request.action !== "comment" && request.action !== "relocate") return jsonOutput({ error: "unknown action" });
