@@ -1,4 +1,4 @@
-// Pictures of a live bus camera. src/components/BusCameraVideo.tsx calls these from its "Copiar" and "Descargar"
+// Pictures of a live bus camera, and how it saves files. src/components/BusCameraVideo.tsx calls these from its "Copiar" and "Descargar"
 // buttons. Both leave the picture in the clipboard; the second also saves it as a file.
 
 // The picture to take: the video that plays, or the canvas with the last picture of one that was cut.
@@ -35,21 +35,26 @@ export function copyVideoFrame(cameraPicture: CameraPicture): Promise<boolean> {
 }
 
 // "COETC-0022_camara-1_2026-12-27_16-01-30.png", in Montevideo time.
-function buildFileName(busLabel: string, channel: number, takenAt: number): string {
+export function buildFileName(busLabel: string, channel: number, takenAt: number, extension: string): string {
   const moment: string = new Date(takenAt).toLocaleString("sv-SE", { timeZone: "America/Montevideo" }).replace(" ", "_").replace(/:/g, "-");
-  return `${busLabel}_camara-${channel}_${moment}.png`;
+  return `${busLabel}_camara-${channel}_${moment}.${extension}`;
+}
+
+// Saves something as a file in the operator's downloads.
+export function saveFile(contents: Blob, fileName: string): void {
+  const contentsUrl: string = URL.createObjectURL(contents);
+  const link: HTMLAnchorElement = document.createElement("a");
+  link.href = contentsUrl;
+  link.download = fileName;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(contentsUrl), 60000);
 }
 
 // Saves the frame as a file and copies the same frame. Resolves to whether the clipboard took it.
 export async function downloadVideoFrame(cameraPicture: CameraPicture, busLabel: string, channel: number): Promise<boolean> {
-  const fileName: string = buildFileName(busLabel, channel, cameraPicture.takenAt);
+  const fileName: string = buildFileName(busLabel, channel, cameraPicture.takenAt, "png");
   const picture: Promise<Blob> = captureFrame(cameraPicture);
   const copying: Promise<boolean> = copyPicture(picture);
-  const pictureUrl: string = URL.createObjectURL(await picture);
-  const link: HTMLAnchorElement = document.createElement("a");
-  link.href = pictureUrl;
-  link.download = fileName;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(pictureUrl), 10000);
+  saveFile(await picture, fileName);
   return copying;
 }
