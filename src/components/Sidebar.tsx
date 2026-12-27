@@ -258,16 +258,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
             </a>
             <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />
           </SwitchWithOptions>
-          <SwitchWithOptions
-            switchKey="buses"
-            label="Todos los buses"
-            meta={busSession.secondsLeft && busSession.showAllBuses ? `${busSession.allCount} · ${busSession.secondsLeft} s` : ""}
-            isChecked={busSession.showAllBuses}
-            onChange={busSession.setShowAllBuses}
-            {...sectionProps}
-          >
-            <p className="small muted switch-note">Todos los ómnibus de la ciudad en vivo, tengan o no cámara.</p>
-          </SwitchWithOptions>
           {/* Turning it on without a session opens its options, where the sign-in form is. */}
           {props.hasBusCameraAccess && (
             <SwitchWithOptions
@@ -305,6 +295,16 @@ export function Sidebar(props: SidebarProps): ReactElement {
               )}
             </SwitchWithOptions>
           )}
+          <SwitchWithOptions
+            switchKey="buses"
+            label="Todos los buses"
+            meta={busSession.secondsLeft && busSession.showAllBuses ? `${busSession.allCount} · ${busSession.secondsLeft} s` : ""}
+            isChecked={busSession.showAllBuses}
+            onChange={busSession.setShowAllBuses}
+            {...sectionProps}
+          >
+            <p className="small muted switch-note">Todos los ómnibus de la ciudad en vivo, tengan o no cámara.</p>
+          </SwitchWithOptions>
           {/* Like Omnia below, Vía pública is read only through the CGM Conector, so without it the switch is hidden. */}
           {hasConnector && (
             <SwitchWithOptions
@@ -329,19 +329,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
             <ToggleRow label="Mantener sensores en rojo" isChecked={settings.keepDownSensors} onChange={(isChecked) => updateSettings({ keepDownSensors: isChecked })} />
             <p className="small muted switch-note">Con el switch de Acyclica apagado, siguen mostrándose los sensores caídos (en rojo). Avisa cuando un sensor se cae o vuelve, con el switch prendido o con esta opción.</p>
           </SwitchWithOptions>
-          {props.canUseTransportLines && (
-          <SwitchWithOptions
-            switchKey="transportLines"
-            label="Líneas de transporte"
-            isChecked={settings.showTransportLines}
-            onChange={(isChecked) => updateSettings({ showTransportLines: isChecked })}
-            {...sectionProps}
-          >
-            <p className="small muted switch-note">
-              Principales líneas de transporte (recorridos de ómnibus de la Intendencia). Si ocurren incidentes sobre estas calles, hay que publicarlos en X.
-            </p>
-          </SwitchWithOptions>
-          )}
           <SwitchWithOptions
             switchKey="ute"
             label="UTE"
@@ -372,6 +359,19 @@ export function Sidebar(props: SidebarProps): ReactElement {
                 </p>
               </SwitchWithOptions>
             </>
+          )}
+          {props.canUseTransportLines && (
+          <SwitchWithOptions
+            switchKey="transportLines"
+            label="Líneas de transporte"
+            isChecked={settings.showTransportLines}
+            onChange={(isChecked) => updateSettings({ showTransportLines: isChecked })}
+            {...sectionProps}
+          >
+            <p className="small muted switch-note">
+              Principales líneas de transporte (recorridos de ómnibus de la Intendencia). Si ocurren incidentes sobre estas calles, hay que publicarlos en X.
+            </p>
+          </SwitchWithOptions>
           )}
           {busSession.statusMessage && <div className={`status-line ${busSession.isError ? "is-error" : ""}`}>{busSession.statusMessage}</div>}
           {/* Load details only matter when something fails, so only failures are shown. */}
