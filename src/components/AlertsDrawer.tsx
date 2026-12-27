@@ -2,7 +2,7 @@
 // pick the tab: "Recientes" (a tab of its own), then "Todo" and one per source (Waze / Semáforos / Sensores; Omnia has its own drawer, src/components/OmniaDrawer.tsx,
 // and its controllers out of "On" are also in "Recientes").
 // "Recientes" is this operator's own inbox: every current notification of every source (Waze events, open traffic-light reports, down sensors,
-// controllers out of "On"), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
+// controllers out of "On", camera buses on their way to an incident nobody marked), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
 // is personal, kept in this browser only (src/hooks/useClearedRecents.ts), and changes nothing for others. "Todo"
 // holds one folding section per source (all open at first), with the same filters as each source's own tab. The row
 // of whatever was opened last is highlighted. Traffic-light rows carry tags for the other sources of the same
@@ -27,6 +27,7 @@ import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
+import type { BusNotice } from "../busCameras/useBusNotices";
 import { ControllerRow } from "./OmniaDrawer";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
@@ -65,6 +66,9 @@ interface AlertsDrawerProps {
   onOpenSensor: (sensor: AcyclicaSensor) => void;
   // Omnia controllers not "On" right now, listed only in "Recientes".
   downControllers: OmniaController[];
+  // Camera buses on their way to an incident that nobody marked, listed only in "Recientes".
+  busNotices: BusNotice[];
+  onOpenBusNotice: (notice: BusNotice) => void;
   // Operators' On / Off / opened marks, shown as a tag on the controller rows.
   controllerMarks: ControllerMarks;
   onOpenController: (controller: OmniaController) => void;
@@ -75,6 +79,9 @@ interface AlertsDrawerProps {
   // This operator's "Recientes" inbox: what they already cleared.
   clearedRecents: ClearedRecentsState;
 }
+
+// The orange of the buses on their way to a point.
+export const BUS_NOTICE_COLOR: string = "#ea580c";
 
 // Which review bucket an event falls in.
 function reviewBucket(trackedEvent: TrackedEvent): Exclude<ReviewFilter, "all"> {
@@ -199,6 +206,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     ...props.trafficLightReports.map((report: TrafficLightReport) => ({ key: recentKeys.trafficLight(report.key), time: report.reportedAt, element: renderReport(report, true) })),
     ...props.downSensors.map((sensor: AcyclicaSensor) => ({ key: recentKeys.sensor(sensor.identifier, sensor.lastReport), time: sensor.lastReport ?? 0, element: renderSensor(sensor) })),
     ...props.downControllers.map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? controller.lastReportedAt ?? 0, element: renderController(controller) })),
+    ...props.busNotices.map((notice: BusNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <BusNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenBusNotice(notice)} /> })),
   ];
   const recentItems = currentItems
     .filter((item) => !(item.incidentKeys ?? [item.key]).some(isCleared))
@@ -426,6 +434,25 @@ function SensorRow({ sensor, isNew, isLastOpened, now, onOpen }: { sensor: Acycl
         <div className="event-meta">{sensor.lastReport ? `Último dato ${formatClockTime(sensor.lastReport)} · ${formatTimeAgo(sensor.lastReport, now)}` : "Nunca reportó"}</div>
         <div className="event-tags">
           <span className="tag is-not-found">Caído</span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+// A camera bus that will pass by an incident nobody marked.
+function BusNoticeRow({ notice, isNew, now, onOpen }: { notice: BusNotice; isNew: boolean; now: number; onOpen: () => void }): ReactElement {
+  return (
+    <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title="Abrir el incidente y la cámara del bus">
+      <span className="event-badge" style={{ ["--pin-color" as string]: BUS_NOTICE_COLOR }}>
+        <Icon name="bus" size={16} strokeWidth={2} />
+      </span>
+      <div className="grow">
+        <div className="event-title">Bus a {notice.distance} · {describeEvent(notice.incident)}</div>
+        <div className="event-meta">{notice.busLabel} · {notice.route} · avisado {formatTimeAgo(notice.createdAt, now)}</div>
+        <div className="event-tags">
+          <span className="tag is-pending">Pendiente</span>
+          <span className="tag is-source">Ver cámara</span>
         </div>
       </div>
     </button>

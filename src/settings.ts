@@ -63,6 +63,8 @@ export interface UserSettings {
   showCameraBuses: boolean;
   showAllCameraBuses: boolean;
   showApproachingCameraBuses: boolean;
+  // Whether a camera bus on its way to an incident that nobody marked is announced (src/busCameras/useBusNotices.ts).
+  notifyApproachingCameraBuses: boolean;
   // Draw the route of the chosen bus while its camera is in the drawer.
   showCameraBusRoute: boolean;
   // Bus videos play without a time limit and open again by themselves when they are cut.
@@ -127,6 +129,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showCameraBuses: false,
   showAllCameraBuses: false,
   showApproachingCameraBuses: true,
+  notifyApproachingCameraBuses: true,
   showCameraBusRoute: true,
   keepBusVideosOpen: true,
   openBusCameras: [],

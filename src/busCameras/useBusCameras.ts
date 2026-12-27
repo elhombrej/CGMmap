@@ -21,6 +21,8 @@ import {
 
 // Each bus reports about once a minute, every one at its own second, so asking often shows each report soon.
 const REFRESH_MILLISECONDS: number = 5000;
+// With no bus on the map, only to notice the ones that go to an incident (src/busCameras/useBusNotices.ts).
+const NOTICES_REFRESH_MILLISECONDS: number = 20000;
 // The city's feed comes through Apps Script, whose shared copy lasts 8 seconds.
 const CITY_REFRESH_MILLISECONDS: number = 10000;
 // A bus this close to the incident, along its route, is "Cerca del punto": about 45 seconds at city speed, more than
@@ -71,7 +73,9 @@ export interface BusCameras {
   sessionKey: string | null;
   // Every bus of the platform. They keep their last state while nothing is being shown.
   buses: CameraBusStatus[];
-  // Whether the positions are being refreshed now.
+  // The connected ones as the map draws them, with their line and direction.
+  busPositions: BusPosition[];
+  // Whether the positions are being refreshed for the map now.
   isWatching: boolean;
   approachingSummary: ApproachingBusesSummary;
   // Whether buses are being looked for on their way to a selected incident and none is listed: the summary says why.
@@ -147,8 +151,13 @@ function withNewestPosition(bus: CameraBusStatus, cityBusesByKey: Map<string, Bu
 }
 
 // "850 m" or "2,4 km".
-function formatDistance(meters: number): string {
+export function formatDistance(meters: number): string {
   return meters < 1000 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
+}
+
+// "409 → Hospital"
+export function describeRoute(bus: BusPosition): string {
+  return `${bus.line}${bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}`;
 }
 
 // Tells the trips of a bus apart; "" while its line is unknown.
@@ -209,6 +218,8 @@ export interface BusCamerasOptions {
   // The bus the operator chose, marked on the map; null for none.
   chosenBusIdentifier: string | null;
   hasChosenBusCamera: boolean;
+  // Whether to keep the positions up to date, less often, with nothing to draw.
+  watchesForNotices: boolean;
   // Whether to draw the route of the chosen bus.
   showRoute: boolean;
   // The buses of the city's feed (src/buses/useBusSession.ts) under their cityBusKey, and how to ask for new ones.
@@ -294,8 +305,9 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   const approachPoint: LatitudeLongitude | null = isOn && options.showApproaching ? incidentPoint : null;
   // The chosen bus is followed while its camera is open, also with no incident selected.
   const isWatching: boolean = Boolean(sessionKey) && isOn && (showAll || approachPoint !== null || options.hasChosenBusCamera);
+  const isKeptUpToDate: boolean = isWatching || (isOn && options.watchesForNotices);
   useEffect(() => {
-    if (!sessionKey || !isWatching) return;
+    if (!sessionKey || !isKeptUpToDate) return;
     let isCancelled: boolean = false;
     let timer: number = 0;
     let knownBuses: CameraBus[] | null = null;
@@ -334,7 +346,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
         setErrorMessage(error instanceof Error ? error.message : String(error));
       }
       isRefreshing = false;
-      if (!isCancelled) timer = window.setTimeout(() => void refresh(), REFRESH_MILLISECONDS);
+      if (!isCancelled) timer = window.setTimeout(() => void refresh(), isWatching ? REFRESH_MILLISECONDS : NOTICES_REFRESH_MILLISECONDS);
     };
 
     // Back in the tab: now, instead of when the slowed down timer says.
@@ -350,7 +362,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
-  }, [sessionKey, isWatching, changeSession]);
+  }, [sessionKey, isWatching, isKeptUpToDate, changeSession]);
 
   const buses: CameraBusStatus[] = useMemo(() => platformBuses.map((bus: CameraBusStatus) => withNewestPosition(bus, cityBusesByKey)), [platformBuses, cityBusesByKey]);
 
@@ -462,7 +474,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
         .map(({ bus, distanceLeft }) => ({
           identifier: bus.identifier,
           label: String(bus.busNumber),
-          route: `${bus.line}${bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}`,
+          route: describeRoute(bus),
           distance: formatDistance(distanceLeft),
           isNear: distanceLeft <= NEAR_POINT_METERS,
           isArriving: distanceLeft > NEAR_POINT_METERS && distanceLeft <= ARRIVING_METERS,
@@ -549,7 +561,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
 
   // The same object until something changes, so the drawer is not rendered again with every update of the page.
   return useMemo(
-    () => ({ sessionKey, buses: shownBuses, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
-    [sessionKey, shownBuses, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
+    () => ({ sessionKey, buses: shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
+    [sessionKey, shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
   );
 }
