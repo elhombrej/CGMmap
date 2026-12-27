@@ -128,6 +128,8 @@ type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
 // How many bus cameras can be open at once; opening another closes the oldest. Browsers keep at most six connections
 // to one server, and each video takes one.
 const MAXIMUM_OPEN_BUS_CAMERAS: number = 6;
+// Width the bus cameras drawer gets, at least, when the operator asks for two cameras per row.
+const TWO_CAMERAS_DRAWER_WIDTH: number = 640;
 
 const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").matches;
 
@@ -145,7 +147,8 @@ export function App(): ReactElement {
   const isCommunicationOpen: boolean = rightPanel === "communication";
   const isPlanCheckOpen: boolean = rightPanel === "planCheck";
   // The bus cameras are their own drawer too, so the notifications open beside them without stopping the videos.
-  const [isBusCamerasOpen, setIsBusCamerasOpen] = useState<boolean>(false);
+  // This says whether the operator has it open; `isBusCamerasOpen` below, whether it also has something to show.
+  const [isBusCamerasAllowed, setIsBusCamerasOpen] = useState<boolean>(false);
   // "Vía pública" is its own drawer, independent of the right panel (like Omnia): it opens beside whatever is open.
   const [isViaPublicaOpen, setIsViaPublicaOpen] = useState<boolean>(false);
   // Opens a drawer, or closes it when it is already the open one.
@@ -187,7 +190,7 @@ export function App(): ReactElement {
   const [pickedPlace, setPickedPlace] = useState<ResolvedPlace | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   // With a bus camera open the page does not reload by itself: it would cut the video in the middle of an incident.
-  const isWatchingBusCameras: boolean = isBusCamerasOpen && settings.openBusCameras.length > 0;
+  const isWatchingBusCameras: boolean = isBusCamerasAllowed && settings.openBusCameras.length > 0;
   const appUpdate: AppUpdate = useAppUpdate(isWatchingBusCameras);
   // Re-renders "hace X min" texts twice a minute.
   const [now, setNow] = useState<number>(Date.now());
@@ -664,7 +667,7 @@ export function App(): ReactElement {
   // listed there as going to the incident; its route is drawn only with the camera. It is kept through a reload.
   const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(readStoredChosenBus);
   useEffect(() => storeChosenBus(chosenBusIdentifier), [chosenBusIdentifier]);
-  const hasChosenBusCamera: boolean = isBusCamerasOpen && openBusCameras.some((bus: CameraBus) => bus.identifier === chosenBusIdentifier);
+  const hasChosenBusCamera: boolean = isBusCamerasAllowed && openBusCameras.some((bus: CameraBus) => bus.identifier === chosenBusIdentifier);
   const openBusCamera = useCallback((bus: CameraBus): void => {
     setChosenBusIdentifier(bus.identifier);
     setIsBusCamerasOpen(true);
@@ -722,6 +725,8 @@ export function App(): ReactElement {
     announcedIncidentReference.current = incidentPoint;
     openBusCamerasDrawer();
   }, [isDetailDrawerStyle, hasApproachingBuses, incidentPoint, openBusCamerasDrawer]);
+  // With nothing to show the drawer stays hidden, and comes back with the next camera.
+  const isBusCamerasOpen: boolean = isBusCamerasAllowed && Boolean(busCameras.sessionKey) && (openBusCameras.length > 0 || (!isDetailDrawerStyle && hasApproachingBuses));
   // After a reload with cameras in the drawer, it opens again with them.
   useEffect(() => {
     if (hasBusCameraAccess && settings.showCameraBuses && busCameras.sessionKey && openBusCameras.length) openBusCamerasDrawer();
@@ -737,6 +742,11 @@ export function App(): ReactElement {
     setChosenBusIdentifier(identifier);
     setFocusRequest({ coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
   }, []);
+  // Two cameras side by side need a wider drawer; one that is already wide keeps its width.
+  const changeBusCamerasPerRow = useCallback((camerasPerRow: 1 | 2): void => {
+    const width: number = settingsReference.current.busDrawerWidth;
+    updateSettings({ busCamerasPerRow: camerasPerRow, busDrawerWidth: camerasPerRow === 2 ? Math.max(width, TWO_CAMERAS_DRAWER_WIDTH) : width });
+  }, [updateSettings]);
   const changeBusDrawerWidth = useCallback((width: number): void => updateSettings({ busDrawerWidth: width }), [updateSettings]);
 
   // A click on the bare map with "Líneas de transporte" on: open the drawer at once, then fill in the routes the
@@ -1422,6 +1432,8 @@ export function App(): ReactElement {
         keepsVideosOpen={settings.keepBusVideosOpen}
         onCloseCamera={closeBusCamera}
         onLocate={locateCameraBus}
+        camerasPerRow={settings.busCamerasPerRow}
+        onChangeCamerasPerRow={changeBusCamerasPerRow}
         width={settings.busDrawerWidth}
         onChangeWidth={changeBusDrawerWidth}
         onClose={closeBusCamerasDrawer}

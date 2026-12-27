@@ -1037,14 +1037,23 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .approaching-bus:hover { background: var(--adg-muted); }
 .approaching-bus.is-chosen { border-left-color: #facc15; background: var(--adg-muted); }
 .approaching-bus-distance { flex: none; color: var(--adg-muted-fg); }
-/* Two cameras per row at most, one when the drawer is narrow; the drawer scrolls. */
-.bus-video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(240px, 50% - 1px), 1fr)); gap: 2px; }
-.bus-video { margin: 0; min-width: 0; background: #121212; color: #fafafa; }
+/* One or two cameras per row (src/components/BusCamerasDrawer.tsx sets the columns); the drawer scrolls. */
+.bus-video-grid { display: grid; align-items: start; gap: 2px; }
+.bus-camera-layout { flex: none; margin: 8px 12px; }
+.bus-camera-layout .mode-switch-option { padding: 5px 6px; }
+.bus-video { container-type: inline-size; margin: 0; min-width: 0; background: #121212; color: #fafafa; }
 .bus-video.is-chosen .bus-video-bar { box-shadow: inset 0 3px 0 #facc15; }
 .bus-video-bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; font-size: 12px; font-weight: 500; }
 .bus-video-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bus-video-button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; flex: none; padding: 0; border: 0; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .bus-video-channel { flex: none; padding: 2px; border: 1px solid #555; background: #121212; color: inherit; font-size: 12px; }
+/* Two cameras in a narrow drawer: the name goes above the buttons. */
+@container (max-width: 270px) {
+  .bus-video-bar { flex-wrap: wrap; justify-content: flex-end; }
+  .bus-video-bar .grow { flex: 1 0 100%; }
+  .bus-video-bar { gap: 0; padding: 4px 2px 4px 6px; }
+  .bus-video-button { min-width: 21px; }
+}
 .bus-video-button:disabled { opacity: .35; cursor: default; }
 .bus-video-button:hover:not(:disabled) { color: var(--adg-teal); }
 .bus-video-screen { position: relative; aspect-ratio: 16 / 9; background: #000; }

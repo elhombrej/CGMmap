@@ -71,6 +71,8 @@ export interface UserSettings {
   openBusCameras: CameraBus[];
   // Width of the bus cameras drawer, in pixels (dragged by its edge).
   busDrawerWidth: number;
+  // How many cameras go side by side in that drawer.
+  busCamerasPerRow: 1 | 2;
   watchAccidents: boolean;
   watchStopped: boolean;
   playSound: boolean;
@@ -129,6 +131,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   keepBusVideosOpen: true,
   openBusCameras: [],
   busDrawerWidth: 380,
+  busCamerasPerRow: 1,
   watchAccidents: true,
   watchStopped: true,
   playSound: false,

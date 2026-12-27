@@ -1,6 +1,6 @@
 // The bus cameras drawer. The "Buses OTTO" switch of src/components/Sidebar.tsx opens it, and so does a click on a
 // camera bus of the map. It has
-// the open cameras (src/components/BusCameraVideo.tsx), at most two per row. The data comes from
+// the open cameras (src/components/BusCameraVideo.tsx), one or two per row, as the operator chooses. The data comes from
 // src/busCameras/useBusCameras.ts and src/App.tsx owns which cameras are open, because the map opens them.
 
 import { memo, type ReactElement } from "react";
@@ -26,6 +26,8 @@ interface BusCamerasDrawerProps {
   keepsVideosOpen: boolean;
   onCloseCamera: (identifier: string) => void;
   onLocate: (identifier: string, coordinates: [number, number]) => void;
+  camerasPerRow: 1 | 2;
+  onChangeCamerasPerRow: (camerasPerRow: 1 | 2) => void;
   width: number;
   onChangeWidth: (width: number) => void;
   onClose: () => void;
@@ -48,12 +50,26 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
           <Icon name="x" size={20} />
         </button>
       </header>
+      <div className="mode-switch bus-camera-layout" role="radiogroup" aria-label="Cámaras por fila">
+        {([1, 2] as const).map((camerasPerRow: 1 | 2) => (
+          <button
+            key={camerasPerRow}
+            type="button"
+            role="radio"
+            aria-checked={props.camerasPerRow === camerasPerRow}
+            className={`mode-switch-option ${props.camerasPerRow === camerasPerRow ? "is-selected" : ""}`}
+            onClick={() => props.onChangeCamerasPerRow(camerasPerRow)}
+          >
+            {camerasPerRow === 1 ? "1 por fila" : "2 por fila"}
+          </button>
+        ))}
+      </div>
       <div className="panel-scroll">
         {busCameras.errorMessage && <div className="status-line is-error" role="alert">{busCameras.errorMessage}</div>}
         {busCameras.routeProblem && <div className="status-line approaching-none" role="status">{busCameras.routeProblem}</div>}
         {props.showsApproachingBuses && <ApproachingBusList busCameras={busCameras} chosenIdentifier={props.chosenIdentifier} onLocate={props.onLocate} />}
         {sessionKey && openCameras.length > 0 ? (
-          <div className="bus-video-grid">
+          <div className="bus-video-grid" style={{ gridTemplateColumns: `repeat(${props.camerasPerRow}, minmax(0, 1fr))` }}>
             {openCameras.map((bus: CameraBus) => {
               // Without refreshes the last position may be old, so it is not offered.
               const coordinates: [number, number] | null = busCameras.isWatching
@@ -77,10 +93,9 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
             })}
           </div>
         ) : (
+          // Only seen under the list of buses: with neither that nor a camera, src/App.tsx hides the drawer.
           <div className="small muted drawer-empty">
-            {busCameras.approachingBuses.length > 0
-              ? "Tocá un bus de la lista para ir a él y después tocalo en el mapa para ver su cámara."
-              : busCameras.hasNoApproachingBuses ? "Tocá un bus en el mapa para ver su cámara acá." : sessionKey ? "Elegí un incidente en el mapa para ver los buses que van hacia él, o prendé \"Mostrar todos en el mapa\". Tocá un bus para ver su cámara acá." : "Ingresá con tu usuario en Buses OTTO, en el panel izquierdo."}
+            Tocá un bus de la lista para ir a él y después tocalo en el mapa para ver su cámara.
           </div>
         )}
       </div>

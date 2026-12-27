@@ -17,13 +17,13 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
 (`src/components/BusCamerasDrawer.tsx`). They come from the OTTO platform (`10.210.2.112`, only inside the CGM network),
 which has its own users: the form under the switch sends the password only to that server and keeps the session until the
-tab closes. A click on a bus opens its camera in the drawer, where the picture can be copied or downloaded. With
+tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied or downloaded. With
 "Mantener los videos abiertos" (on by default) the videos of the drawer play while the page is in view and open again by
 themselves when they are cut. The chosen bus stays marked, with its route, through a reload or a loss of signal, and a new
 version of the page waits until the cameras are closed. Without that option a video stops after 3 minutes, and "Abrir video" opens it. The page reads
 the server directly, so Edge or Chrome asks once for access to the local network.
 
-The switch only appears on computers that reach that server. The drawer opens beside the others, and closes the left panel
+The switch only appears on computers that reach that server. The drawer is hidden while it has no camera. It opens beside the others, and closes the left panel
 when the map would run out of room.
 
 Two independent options say which buses are drawn; with neither in use, no bus is requested:
