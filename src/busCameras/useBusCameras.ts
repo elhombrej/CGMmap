@@ -26,6 +26,8 @@ const CITY_REFRESH_MILLISECONDS: number = 10000;
 // A bus this close to the incident, along its route, is "Cerca del punto": about 45 seconds at city speed, more than
 // the usual age of a position.
 const NEAR_POINT_METERS: number = 300;
+// From here to there a bus takes about two minutes, enough to renew its video before it matters.
+const ARRIVING_METERS: number = 800;
 const ACCESS_RETRY_MILLISECONDS: number = 60000;
 const SESSION_KEY_STORAGE_NAME: string = "cgm-bus-camera-session";
 // What survives a reload of the tab: the chosen bus and the direction of every bus.
@@ -59,6 +61,8 @@ export interface ApproachingBus {
   distance: string;
   // About to reach the incident: its camera says so until the bus passes it and leaves this list.
   isNear: boolean;
+  // Whether it is a little before that, when its video gets a new connection.
+  isArriving: boolean;
   coordinates: [number, number];
 }
 
@@ -461,6 +465,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
           route: `${bus.line}${bus.destination ? ` → ${toTitleCase(bus.destination)}` : ""}`,
           distance: formatDistance(distanceLeft),
           isNear: distanceLeft <= NEAR_POINT_METERS,
+          isArriving: distanceLeft > NEAR_POINT_METERS && distanceLeft <= ARRIVING_METERS,
           coordinates: bus.coordinates,
         })),
     [busPositions, approachingBuses],

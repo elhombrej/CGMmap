@@ -1062,9 +1062,18 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 }
 .bus-video-button:disabled { opacity: .35; cursor: default; }
 .bus-video-button:hover:not(:disabled) { color: var(--adg-teal); }
-.bus-video-screen { position: relative; aspect-ratio: 16 / 9; background: #000; }
-.bus-video-screen video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.bus-video-screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: #000; cursor: crosshair; user-select: none; }
+.bus-video:fullscreen { display: flex; flex-direction: column; }
+/* As large as the screen allows, always in the shape of the picture: the zoom counts on it. */
+.bus-video:fullscreen .bus-video-screen { width: min(100%, calc((100vh - 60px) * 16 / 9)); margin: auto; }
+/* Two videos and the last picture of a cut one, one over the other; src/busCameras/busVideoPlayer.ts says which is seen. */
+.bus-video-picture { position: absolute; inset: 0; transform-origin: 0 0; }
+.bus-video-picture > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.bus-video-picture > video:not(.is-shown) { opacity: 0; }
+.bus-video-selection { position: absolute; z-index: 1; border: 2px solid #facc15; outline: 1px solid #121212; background: rgba(250, 204, 21, .15); pointer-events: none; }
+.bus-video-zoom { position: absolute; z-index: 1; right: 8px; bottom: 8px; padding: 2px 7px; font-size: 12px; color: #fafafa; background: rgba(0, 0, 0, .7); }
+.bus-video-paused { position: absolute; z-index: 1; right: 8px; top: 8px; display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-size: 12px; color: #fafafa; background: rgba(0, 0, 0, .8); }
 .bus-video-near { position: absolute; z-index: 1; left: 8px; top: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; color: #fff; background: #c2410c; pointer-events: none; }
 .bus-video-notice { position: absolute; z-index: 1; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 4px 10px; font-size: 12px; white-space: nowrap; color: #fafafa; background: rgba(0, 0, 0, .8); }
 .bus-video-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; font-size: 12px; text-align: center; background: rgba(0, 0, 0, .7); }
-.bus-video-message .button { padding: 6px 10px; letter-spacing: .1em; }
+.bus-video-message .button, .bus-video-paused .button { padding: 6px 10px; letter-spacing: .1em; }

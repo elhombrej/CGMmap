@@ -75,13 +75,15 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
               const coordinates: [number, number] | null = busCameras.isWatching
                 ? (busCameras.buses.find((candidate: CameraBusStatus) => candidate.identifier === bus.identifier)?.coordinates ?? null)
                 : null;
+              const approach: ApproachingBus | undefined = busCameras.approachingBuses.find((approachingBus: ApproachingBus) => approachingBus.identifier === bus.identifier);
               return (
                 <BusCameraVideo
                   key={bus.identifier}
                   sessionKey={sessionKey}
                   busIdentifier={bus.identifier}
                   title={bus.label}
-                  isNearPoint={busCameras.approachingBuses.some((approachingBus: ApproachingBus) => approachingBus.identifier === bus.identifier && approachingBus.isNear)}
+                  isNearPoint={approach?.isNear ?? false}
+                  isArriving={approach?.isArriving ?? false}
                   isChosen={bus.identifier === props.chosenIdentifier}
                   channelCount={bus.channelCount}
                   playRequest={props.playRequests[bus.identifier] ?? 0}

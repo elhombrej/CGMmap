@@ -32,7 +32,6 @@ export interface OmniaController {
   shortNumber: string;
   // The corner, "Garzon y San Quintin".
   intersection: string;
-  controllerType: string;
   coordinates: LatitudeLongitude;
   // Omnia's status text, as sent ("On", "Sin Info", "Oscuro", …).
   status: string;
@@ -67,7 +66,6 @@ interface OmniaFeature {
     controllerid?: string;
     title?: string;
     description?: string;
-    controllertype?: string;
     controllerstatus?: string;
     roadsideunitstatus?: string;
     roadsideunitplan?: string;
@@ -98,7 +96,6 @@ export function parseOmniaControllers(text: string): Array<Omit<OmniaController,
       codeNumber,
       shortNumber: titleNumber ?? properties.controllerid,
       intersection: (properties.description ?? "").trim() || `Controlador ${properties.controllerid}`,
-      controllerType: properties.controllertype ?? "",
       coordinates: mercatorToLatitudeLongitude(point[0], point[1]),
       status,
       isAlarm: status !== NORMAL_CONTROLLER_STATUS,

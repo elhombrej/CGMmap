@@ -1069,7 +1069,7 @@ export function App(): ReactElement {
         color: controller.isAlarm ? controllerStatusTextColor(controller.status) : "#16a34a",
         title: `Controlador ${controller.shortNumber}`,
         subtitle: `${controller.intersection} · ${controller.status}`,
-        searchText: `${controller.identifier} ${controller.shortNumber} ${controller.intersection} ${controller.status} ${controller.controllerType} controlador omnia`,
+        searchText: `${controller.identifier} ${controller.shortNumber} ${controller.intersection} ${controller.status} controlador omnia`,
         selection: { kind: "controller", identifier: controller.identifier },
         coordinates: controller.coordinates,
       }),

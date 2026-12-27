@@ -755,7 +755,7 @@ export function ControllerPopup({ controller, mark, isOnline, onMark, now, onCop
           ["Plan", controller.plan],
           ["Unidad", controller.roadsideUnitStatus],
           ["Alarmas", controller.activeAlarmCount ? String(controller.activeAlarmCount) : ""],
-          ["Equipo", [controller.identifier, controller.controllerType].filter(Boolean).join(" · ")],
+          ["Equipo", controller.identifier],
         ]}
       />
       {busList}
