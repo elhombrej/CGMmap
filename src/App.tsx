@@ -27,7 +27,7 @@ import { canReachTransportServer, fetchTransportRoutes, type TransportHit } from
 import { MapView, type FocusRequest, type MapSelection } from "./map/MapView";
 import { isWorkInForce } from "./viaPublica/workSchedule";
 import { useServiceDirectory } from "./controllers/serviceNumbers";
-import { AlertPopup, CameraPopup, ControllerPopup, LinePopup, PlacePopup, SensorPopup, TrafficLightPopup, TransportPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
+import { AlertPopup, CameraPopup, ControllerPopup, LinePopup, OwnPointPopup, PlacePopup, SensorPopup, TrafficLightPopup, TransportPopup, WorkPopup, type NearbyCamera, type NearbyWork } from "./components/FeaturePopup";
 import type { ResolvedPlace } from "./geocoding/ideUruguay";
 import { distanceMeters } from "./map/geometry";
 import { Sidebar, type LoadStatus } from "./components/Sidebar";
@@ -42,10 +42,12 @@ import { IncidentRecordings } from "./components/IncidentRecordings";
 import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
 import type { CameraBus } from "./busCameras/busCameraApi";
 import { deleteOldRecordings } from "./busCameras/recordingStore";
-import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
+import { ARRIVING_METERS, cityBusKey, NEAR_POINT_METERS, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
 import { recordDiagnostic } from "./diagnosticLog";
+import { isOwnPoint } from "./busCameras/ownPointIdentifier";
+import { useOwnPoints, type OwnPoint, type OwnPoints } from "./busCameras/ownPoints";
 import { useBusNotices, type BusNotice } from "./busCameras/useBusNotices";
-import { useIncidentApproaches, type IncidentApproaches } from "./busCameras/useIncidentApproaches";
+import { useIncidentApproaches, type ApproachingCameraBus, type IncidentApproaches } from "./busCameras/useIncidentApproaches";
 import { useIncidentRecordings, type IncidentRecordings as IncidentRecordingsData } from "./busCameras/useIncidentRecordings";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
@@ -138,7 +140,7 @@ type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
 const RECORDINGS_CLEANUP_MILLISECONDS: number = 5 * 60000;
 
 // The selections "Mostrar los que van al punto elegido" works for.
-const BUS_DESTINATION_KINDS: Set<MapSelection["kind"]> = new Set(["alert", "event", "controller", "trafficLight"]);
+const BUS_DESTINATION_KINDS: Set<MapSelection["kind"]> = new Set(["alert", "event", "controller", "trafficLight", "ownPoint"]);
 // Width the bus cameras drawer gets, at least, when the operator asks for two cameras per row.
 const TWO_CAMERAS_DRAWER_WIDTH: number = 640;
 
@@ -656,6 +658,9 @@ export function App(): ReactElement {
     [sensorStatus.sensors],
   );
 
+  // The points this operator added with a right click, only in this browser.
+  const ownPoints: OwnPoints = useOwnPoints();
+
   // Where the popup should sit for the current selection.
   const selectionCoordinates: LatitudeLongitude | null = useMemo(() => {
     if (!selection) return null;
@@ -663,6 +668,7 @@ export function App(): ReactElement {
     if (selection.kind === "event") return eventsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "camera") return camerasByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "place") return pickedPlace?.coordinates ?? null;
+    if (selection.kind === "ownPoint") return ownPoints.points.find((point: OwnPoint) => point.identifier === selection.identifier)?.coordinates ?? null;
     if (selection.kind === "work") return worksByIdentifier.get(selection.identifier)?.center ?? null;
     if (selection.kind === "sensor") return sensorsByIdentifier.get(selection.identifier)?.coordinates ?? null;
     if (selection.kind === "controller") return controllersByIdentifier.get(selection.identifier)?.coordinates ?? null;
@@ -670,7 +676,7 @@ export function App(): ReactElement {
     if (selection.kind === "transport") return transportHit?.coordinates ?? null;
     const lineCoordinates: LatitudeLongitude[] | undefined = linesByIdentifier.get(selection.identifier)?.coordinates;
     return lineCoordinates ? lineCoordinates[Math.floor(lineCoordinates.length / 2)] : null;
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, trafficLightGroupsByIdentifier]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, camerasByIdentifier, linesByIdentifier, pickedPlace, ownPoints.points, worksByIdentifier, sensorsByIdentifier, controllersByIdentifier, trafficLightGroupsByIdentifier]);
 
   // "Buses OTTO" (src/busCameras/useBusCameras.ts): a click on a camera bus of the map opens its live video in the
   // drawer. The newest camera goes first, where it is seen without scrolling.
@@ -716,7 +722,10 @@ export function App(): ReactElement {
     () => trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.isActive && !trackedEvent.review && (trackedEvent.kind === "accident" ? settings.watchAccidents : settings.watchStopped)),
     [trackedEvents, settings.watchAccidents, settings.watchStopped],
   );
-  const watchesForBusNotices: boolean = settings.notifyApproachingCameraBuses && pendingIncidents.length > 0;
+  // The operator's own points are followed like them, and nobody marks those.
+  const recordedIncidents: TrackedEvent[] = useMemo(() => [...ownPoints.events, ...activeIncidents], [ownPoints.events, activeIncidents]);
+  const announcedIncidents: TrackedEvent[] = useMemo(() => [...ownPoints.events, ...pendingIncidents], [ownPoints.events, pendingIncidents]);
+  const watchesForBusNotices: boolean = settings.notifyApproachingCameraBuses && announcedIncidents.length > 0;
   const busCameras = useBusCameras(map, {
     isOn: hasBusCameraAccess && settings.showCameraBuses,
     showAll: settings.showAllCameraBuses,
@@ -724,7 +733,7 @@ export function App(): ReactElement {
     incidentPoint,
     chosenBusIdentifier,
     openCameraIdentifiers,
-    watchesForNotices: watchesForBusNotices || (settings.recordIncidents && activeIncidents.length > 0),
+    watchesForNotices: watchesForBusNotices || (settings.recordIncidents && recordedIncidents.length > 0),
     worksOutOfView: recordsIncidents,
     showRoute: settings.showCameraBusRoute,
     cityBusesByKey,
@@ -739,12 +748,12 @@ export function App(): ReactElement {
     if (newNotices.length <= 3) {
       newNotices.forEach((notice: BusNotice) => showToast({ text: describe(notice), detail: `${notice.busLabel} · ${notice.route} · tocá para ver la cámara`, iconName: "bus", color: BUS_NOTICE_COLOR, eventIdentifier: notice.incident.identifier, busNotice: notice }, 15000));
     } else {
-      showToast({ text: `${newNotices.length} incidentes sin ver tienen un bus en camino`, iconName: "bus", color: BUS_NOTICE_COLOR, eventIdentifier: null }, 15000);
+      showToast({ text: `${newNotices.length} puntos tienen un bus en camino`, iconName: "bus", color: BUS_NOTICE_COLOR, eventIdentifier: null }, 15000);
     }
     if (currentSettings.playSound) playBeep();
     if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
       try {
-        new Notification(newNotices.length === 1 ? describe(newNotices[0]) : `${newNotices.length} incidentes sin ver tienen un bus en camino`, { body: "Mapa CGM · Buses OTTO" });
+        new Notification(newNotices.length === 1 ? describe(newNotices[0]) : `${newNotices.length} puntos tienen un bus en camino`, { body: "Mapa CGM · Buses OTTO" });
       } catch {
         // Some browsers only allow notifications from a service worker: ignore.
       }
@@ -752,25 +761,38 @@ export function App(): ReactElement {
   }, [showToast]);
   const areCameraBusesKnown: boolean = hasBusCameraAccess && settings.showCameraBuses && Boolean(busCameras.sessionKey);
   const incidentApproaches: IncidentApproaches = useIncidentApproaches({
-    isOn: areCameraBusesKnown && (watchesForBusNotices || settings.recordIncidents),
+    isOn: areCameraBusesKnown && (watchesForBusNotices || settings.recordIncidents || openCameraIdentifiers.length > 0),
     busPositions: busCameras.busPositions,
     cityBuses: busSession.latestBuses,
-    incidents: settings.recordIncidents ? activeIncidents : pendingIncidents,
+    incidents: recordedIncidents,
   });
   const isIncidentSelected: boolean = selection?.kind === "alert" || selection?.kind === "event";
   const incidentRecordings: IncidentRecordingsData = useIncidentRecordings({
     isOn: areCameraBusesKnown && settings.recordIncidents,
     sessionKey: busCameras.sessionKey,
-    incidents: activeIncidents,
+    incidents: recordedIncidents,
     approaches: incidentApproaches,
-    openCameraCount: isBusCamerasAllowed ? openBusCameras.length : 0,
+    openCameraIdentifiers,
+    busPositions: busCameras.busPositions,
   });
+  // "Cerca del punto" on an open camera, for the operator's points and every accident or stopped vehicle that nobody saw
+  // yet, selected or not.
+  const [nearIncidentSignature, arrivingSignature]: string[] = [[0, NEAR_POINT_METERS], [NEAR_POINT_METERS, ARRIVING_METERS]].map(([from, to]: number[], index: number) => {
+    const identifiers: string[] = recordedIncidents
+      .filter((incident: TrackedEvent) => incident.review?.status !== "confirmed")
+      .flatMap((incident: TrackedEvent) => incidentApproaches.busesByIncident.get(incident.identifier) ?? [])
+      .filter(({ distanceLeft }: ApproachingCameraBus) => distanceLeft > from && distanceLeft <= to)
+      .map(({ bus }: ApproachingCameraBus) => bus.identifier);
+    return [...new Set([...identifiers, ...(index === 0 ? incidentRecordings.arrivingBusIdentifiers : [])])].sort().join("|");
+  });
+  const nearIncidentIdentifiers: string[] = useMemo(() => nearIncidentSignature.split("|"), [nearIncidentSignature]);
+  const arrivingIdentifiers: string[] = useMemo(() => arrivingSignature.split("|"), [arrivingSignature]);
   useEffect(() => setIsRecordingIncident(incidentRecordings.isRecording), [incidentRecordings.isRecording]);
   useEffect(() => setRecordsIncidents(areCameraBusesKnown && settings.recordIncidents), [areCameraBusesKnown, settings.recordIncidents]);
   const busNotices: BusNotice[] = useBusNotices({
     isOn: areCameraBusesKnown && watchesForBusNotices,
     approaches: incidentApproaches,
-    pendingIncidents,
+    pendingIncidents: announcedIncidents,
     onAnnounce: announceBusNotices,
   });
   // The switch of the sidebar opens the drawer (once signed in: the form is under the switch) and closes it.
@@ -951,6 +973,14 @@ export function App(): ReactElement {
     if (isNarrowScreen()) setIsSidebarOpen(false);
   }, []);
 
+  // "Avisarme de buses acá" in the right-click popup, and "Quitar punto" in the detail of the point.
+  const { add: addPoint, remove: removePoint } = ownPoints;
+  const addOwnPoint = useCallback((coordinates: LatitudeLongitude, streetName: string): void => setSelection({ kind: "ownPoint", identifier: addPoint(coordinates, streetName) }), [addPoint]);
+  const removeOwnPoint = useCallback((identifier: string): void => {
+    removePoint(identifier);
+    setSelection(null);
+  }, [removePoint]);
+
   const clearPlace = useCallback((): void => {
     setPickedPlace(null);
     setSelection(null);
@@ -1087,16 +1117,17 @@ export function App(): ReactElement {
 
   // The list of buses in the detail drawer, and for an accident or stopped vehicle what the buses recorded of it. A
   // popup of the map would jump with every update of the buses.
-  const selectedIncident: TrackedEvent | undefined = isIncidentSelected && selection ? eventsByIdentifier.get(selection.identifier) : undefined;
-  const changeRecordingListOpen = useCallback((isOpen: boolean): void => updateSettings({ isRecordingListOpen: isOpen }), [updateSettings]);
+  const selectedOwnPointEvent: TrackedEvent | undefined = selection?.kind === "ownPoint" ? ownPoints.events.find((event: TrackedEvent) => event.identifier === selection.identifier) : undefined;
+  const selectedIncident: TrackedEvent | undefined = isIncidentSelected && selection ? eventsByIdentifier.get(selection.identifier) : selectedOwnPointEvent;
+  const changeRecordingListOpen = useCallback((isOpen: boolean): void => updateSettings({ showsRecordingList: isOpen }), [updateSettings]);
   const detailBusList: ReactNode = useMemo(
     () => (isDetailDrawerStyle ? (
       <>
         <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
-        {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={settings.isRecordingListOpen} onChangeOpen={changeRecordingListOpen} />}
+        {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={settings.showsRecordingList} onChangeOpen={changeRecordingListOpen} />}
       </>
     ) : null),
-    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, settings.isRecordingListOpen, changeRecordingListOpen],
+    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, settings.showsRecordingList, changeRecordingListOpen],
   );
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
@@ -1135,10 +1166,14 @@ export function App(): ReactElement {
     }
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
+    if (selection.kind === "ownPoint") {
+      const notice: string = !settings.showCameraBuses ? "Prendé “Buses OTTO” en el panel izquierdo para que este punto avise y grabe." : !busCameras.sessionKey ? "Iniciá sesión en “Buses OTTO” para que este punto avise y grabe." : "";
+      return <OwnPointPopup point={ownPoints.points.find((point: OwnPoint) => point.identifier === selection.identifier)} notice={notice} busList={detailBusList} onRemove={removeOwnPoint} />;
+    }
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1150,12 +1185,16 @@ export function App(): ReactElement {
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [eventsByIdentifier, alertsByIdentifier, closeRightPanel]);
 
-  // A notice opens both the incident and the camera of its bus.
+  // A notice opens both the incident, or the operator's point, and the camera of its bus.
   const openBusNotice = useCallback((notice: BusNotice): void => {
-    openEvent(notice.incident.identifier);
+    if (isOwnPoint(notice.incident.identifier)) {
+      setSelection({ kind: "ownPoint", identifier: notice.incident.identifier });
+      setFocusRequest({ coordinates: notice.incident.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
+      if (isNarrowScreen()) closeRightPanel("alerts");
+    } else openEvent(notice.incident.identifier);
     const bus: CameraBus | undefined = busCameras.buses.find((candidate: CameraBus) => candidate.identifier === notice.busIdentifier);
     if (bus) openBusCamera({ identifier: bus.identifier, label: bus.label, channelCount: bus.channelCount });
-  }, [openEvent, busCameras.buses, openBusCamera]);
+  }, [openEvent, closeRightPanel, busCameras.buses, openBusCamera]);
 
   // What the top-bar search finds under "Servicios" (src/components/GlobalSearch.tsx): every Omnia controller (any
   // status), Omnia camera, Acyclica sensor, traffic-light corner of the sheet, vía pública work and the Waze reports
@@ -1399,6 +1438,9 @@ export function App(): ReactElement {
         trackedEvents={trackedEvents}
         cameras={cameras}
         pickedPlace={pickedPlace}
+        ownPoints={ownPoints.points}
+        canAddOwnPoint={hasBusCameraAccess}
+        onAddOwnPoint={addOwnPoint}
         viaPublicaWorks={mapWorks}
         sensors={sensorStatus.sensors}
         showSensors={settings.showSensors}
@@ -1547,6 +1589,8 @@ export function App(): ReactElement {
         width={settings.busDrawerWidth}
         onChangeWidth={changeBusDrawerWidth}
         onClose={closeBusCamerasDrawer}
+        nearIncidentIdentifiers={nearIncidentIdentifiers}
+        arrivingIdentifiers={arrivingIdentifiers}
         map={map}
       />
 

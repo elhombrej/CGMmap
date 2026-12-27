@@ -7,6 +7,7 @@
 
 import type { LatitudeLongitude, TrackedEvent } from "../../shared/types";
 import { incidentIdentifiersOf, isSamePlace } from "../waze/eventGroups";
+import { isOwnPoint } from "./ownPointIdentifier";
 import type { TrackPoint } from "./videoTrack";
 
 const DATABASE_NAME: string = "incident-recordings";
@@ -89,10 +90,17 @@ export async function findFingerprint(video: Blob): Promise<string> {
   return [...new Uint8Array(digest)].map((byte: number) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// Whether a recording is of a point that this operator added (src/busCameras/ownPoints.ts). It stays in this computer.
+export function isOfOwnPoint(recording: IncidentRecording): boolean {
+  return recording.incidentIdentifiers.some(isOwnPoint);
+}
+
 // Whether a recording is of this incident, also when Waze sent it again as another report.
 export function isRecordingOf(recording: IncidentRecording, incident: TrackedEvent): boolean {
   const identifiers: string[] = incidentIdentifiersOf(incident, incident.identifier);
   if (recording.incidentIdentifiers.some((identifier: string) => identifiers.includes(identifier))) return true;
+  // An operator's point is only itself, whatever happens near it.
+  if (isOfOwnPoint(recording) || isOwnPoint(incident.identifier)) return false;
   const startedAt: number = Math.min(incident.publishedAt || incident.firstSeenAt, incident.firstSeenAt);
   if (recording.kind !== incident.kind || recording.startedAt < startedAt - SAME_INCIDENT_MILLISECONDS || recording.startedAt > incident.lastSeenAt + SAME_INCIDENT_MILLISECONDS) return false;
   const points: LatitudeLongitude[] = [incident.coordinates, ...(incident.validatedCoordinates ? [incident.validatedCoordinates] : [])];
@@ -101,6 +109,7 @@ export function isRecordingOf(recording: IncidentRecording, incident: TrackedEve
 
 function areOfSameIncident(first: IncidentRecording, second: IncidentRecording): boolean {
   if (first.incidentIdentifiers.some((identifier: string) => second.incidentIdentifiers.includes(identifier))) return true;
+  if (isOfOwnPoint(first) || isOfOwnPoint(second)) return false;
   return first.kind === second.kind && Math.abs(first.startedAt - second.startedAt) <= SAME_INCIDENT_MILLISECONDS && isSamePlace(first, second);
 }
 
@@ -134,6 +143,11 @@ export async function readRecordingContents(identifier: string): Promise<Recordi
 
 async function deleteIncidentRecording(identifier: string): Promise<void> {
   await runOnStore("readwrite", (store: IDBObjectStore) => store.delete(identifier));
+}
+
+// Deletes the videos of an operator's point that was removed.
+export async function deleteRecordingsOf(pointIdentifier: string): Promise<void> {
+  for (const recording of await listIncidentRecordings()) if (recording.incidentIdentifiers.includes(pointIdentifier)) await deleteIncidentRecording(recording.identifier);
 }
 
 // The recordings of this computer, newest first. The ones whose time is over are deleted here, and so is anything that

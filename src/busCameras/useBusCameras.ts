@@ -32,9 +32,9 @@ const CITY_REFRESH_MILLISECONDS: number = 10000;
 const HIDDEN_CITY_REFRESH_MILLISECONDS: number = 60000;
 // A bus this close to the incident, along its route, is "Cerca del punto": about 45 seconds at city speed, more than
 // the usual age of a position.
-const NEAR_POINT_METERS: number = 300;
+export const NEAR_POINT_METERS: number = 300;
 // From here to there a bus takes about two minutes, enough to renew its video before it matters.
-const ARRIVING_METERS: number = 800;
+export const ARRIVING_METERS: number = 800;
 const ACCESS_RETRY_MILLISECONDS: number = 60000;
 const SESSION_KEY_STORAGE_NAME: string = "cgm-bus-camera-session";
 // What survives a reload of the tab: the chosen bus and the direction of every bus.
