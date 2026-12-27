@@ -16,7 +16,7 @@ import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import { CONTROLLER_MARK_CLASSES, CONTROLLER_MARK_LABELS } from "../controllers/controllerMarks";
-import { controllerStatusColor } from "../map/mapLayers";
+import { controllerStatusColor, controllerStatusTextColor } from "../map/mapLayers";
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
@@ -1181,7 +1181,7 @@ function SourcesBlock({ sources, current, onOpen }: SourcesBlockProps): ReactEle
         <button type="button" className="source-line" onClick={() => onOpen?.({ kind: "controller", identifier: controller.identifier })}>
           <span className="source-name">Omnia</span>
           <span className="grow">
-            Controlador {controller.shortNumber} · <strong style={{ color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a" }}>{controller.status}</strong>
+            Controlador {controller.shortNumber} · <strong style={{ color: controller.isAlarm ? controllerStatusTextColor(controller.status) : "#16a34a" }}>{controller.status}</strong>
           </span>
           <Icon name="chevron-right" size={14} />
         </button>

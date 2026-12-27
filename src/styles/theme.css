@@ -778,6 +778,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .controller-pin::after {
   content: ""; background: var(--pin-color); opacity: .5; animation: controller-pulse 1.4s ease-out infinite; pointer-events: none; z-index: -1;
 }
+/* Without communication (black, NO_COMMUNICATION_COLOR in mapLayers.ts): a grey blink shows on light and dark maps. */
+.controller-pin[style*="#171717"]::after { background: #8a8a8a; opacity: .7; }
 @keyframes controller-pulse { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .controller-pin::after { animation: none; transform: scale(1.35); opacity: .3; } }
 /* Same regular octagon as the map pin: a white octagon with the coloured one inset, so the white edge is even on all
@@ -791,6 +793,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 
 /* State line of the controller popup (ControllerPopup in FeaturePopup.tsx). */
 .controller-state { margin: 4px 0 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; border-left: 3px solid var(--pin-color); background: color-mix(in srgb, var(--pin-color) 10%, transparent); }
+
+:root[data-theme="dark"] .controller-state[style*="#171717"] { border-left-color: var(--adg-fg); background: var(--adg-muted); }
 
 /* Traffic-light reports (createTrafficLightMarker in mapLayers.ts): an upright dark body with three lights,
    framed in the state colour. New reports of the last hours blink; doubtful places get a dashed frame. */

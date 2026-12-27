@@ -58,7 +58,7 @@ import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOut
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
 import { NORMAL_CONTROLLER_STATUS, OMNIA_LOGIN_MESSAGE, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
-import { controllerStatusColor } from "./map/mapLayers";
+import { controllerStatusColor, controllerStatusTextColor } from "./map/mapLayers";
 import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
 import { trafficLightGroupIdentifier, useTrafficLightReports, type TrafficLightGroup, type TrafficLightReport } from "./trafficLights/useTrafficLightReports";
 import type { TrafficLightMarkState } from "./trafficLights/resolution";
@@ -1035,7 +1035,7 @@ export function App(): ReactElement {
         key: `controller:${controller.identifier}`,
         sourceLabel: "Omnia",
         iconName: "traffic-light",
-        color: controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a",
+        color: controller.isAlarm ? controllerStatusTextColor(controller.status) : "#16a34a",
         title: `Controlador ${controller.shortNumber}`,
         subtitle: `${controller.intersection} · ${controller.status}`,
         searchText: `${controller.identifier} ${controller.shortNumber} ${controller.intersection} ${controller.status} ${controller.controllerType} controlador omnia`,
