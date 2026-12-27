@@ -5,7 +5,7 @@
 // A video plays until the operator closes it, and one that is cut opens again by itself, also with the page out of
 // view, because it is being recorded.
 //
-// Whatever plays is recorded on this computer (src/busCameras/cameraRecorder.ts), the last hour of it. "Video" saves it
+// Whatever plays is recorded on this computer (src/busCameras/cameraRecorder.ts), the last hour of it. "Grabación" saves it
 // as a file, and src/App.tsx deletes it when the operator closes the camera.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
@@ -163,10 +163,10 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
       const { buildRecordingFiles } = await import("../busCameras/recordingFile");
       const files: RecordingFile[] = await buildRecordingFiles(cameraKeyOf(busIdentifier, channel), { width: shownVideo?.videoWidth || 640, height: shownVideo?.videoHeight || 360 });
       files.forEach((file: RecordingFile) => saveFile(file.video, buildFileName(props.title, channel, file.startedAt, "mp4")));
-      setPictureNotice(files.length ? "Video guardado en Descargas" : "Todavía no hay video grabado");
+      setPictureNotice(files.length ? "Grabación guardada en Descargas" : "Todavía no hay grabación");
     } catch (error) {
       recordDiagnostic(`guardar el video de ${busIdentifier}: ${String(error)}`);
-      setPictureNotice("No se pudo guardar el video");
+      setPictureNotice("No se pudo guardar la grabación");
     } finally {
       setIsSavingVideo(false);
     }
@@ -223,19 +223,19 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
             ))}
           </select>
         )}
-        {/* A narrow camera shows only the icons (theme.css), so each button keeps its title. */}
+        {/* A narrow camera shows most buttons as icons only (theme.css), so each one keeps its title. */}
         <div className="bus-video-actions">
           <button className="bus-video-button" onClick={() => void takePicture(false)} disabled={!hasPicture} title="Copiar imagen" aria-label={`Copiar la imagen de ${props.title}`}>
             <Icon name="copy" size={18} />
             <span>Copiar</span>
           </button>
-          <button className="bus-video-button" onClick={() => void takePicture(true)} disabled={!hasPicture} title="Descargar y copiar imagen" aria-label={`Descargar la imagen de ${props.title}`}>
+          <button className="bus-video-button is-download" onClick={() => void takePicture(true)} disabled={!hasPicture} title="Descargar y copiar la foto" aria-label={`Descargar la foto de ${props.title}`}>
             <Icon name="download" size={18} />
-            <span>Descargar</span>
+            <span>Foto</span>
           </button>
-          <button className="bus-video-button" onClick={() => void saveVideo()} disabled={isSavingVideo || recordedMilliseconds === 0} title="Guardar el video grabado (la última hora). Se borra al cerrar la cámara." aria-label={`Guardar el video de ${props.title}`}>
-            <Icon name="video" size={18} />
-            <span>{isSavingVideo ? "Guardando" : "Video"}</span>
+          <button className="bus-video-button is-download" onClick={() => void saveVideo()} disabled={isSavingVideo || recordedMilliseconds === 0} title="Descargar la grabación (la última hora). Se borra al cerrar la cámara." aria-label={`Descargar la grabación de ${props.title}`}>
+            <Icon name="download" size={18} />
+            <span>{isSavingVideo ? "Guardando" : "Grabación"}</span>
           </button>
           {props.onLocate && (
             <button className="bus-video-button" onClick={props.onLocate} title="Ver en el mapa" aria-label={`Ver ${props.title} en el mapa`}>
