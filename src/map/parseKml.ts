@@ -6,6 +6,7 @@
 import JSZip from "jszip";
 import type { LatitudeLongitude } from "../../shared/types";
 import { buildApiUrl } from "../api";
+import { recordDiagnostic } from "../diagnosticLog";
 
 export interface CameraFeature {
   identifier: string;
@@ -91,11 +92,36 @@ function parseKml(kmlText: string): CameraFeature[] {
   return cameras;
 }
 
-// Fetches and parses the camera layer (CCTV, Antel TV, Ministerio…). Called on every page open with refresh=1,
-// so the backend downloads My Maps again instead of serving its cached copy: an edit in My Maps shows on reload.
-// Errors are thrown so App can show them in the sidebar status line.
-export async function loadCameras(): Promise<CameraFeature[]> {
-  const response: Response = await fetch(buildApiUrl("kml", { refresh: "1" }), { cache: "no-store" });
+// How long to wait before asking again for a list that did not arrive.
+const RETRY_DELAY_MILLISECONDS: number = 2000;
+
+async function fetchCameras(parameters: Record<string, string>): Promise<CameraFeature[]> {
+  const startedAt: number = Date.now();
+  const response: Response = await fetch(buildApiUrl("kml", parameters), { cache: "no-store" });
   if (!response.ok) throw new Error((await response.text()).slice(0, 160) || `HTTP ${response.status}`);
-  return parseKml(await convertKmlBytesToText(await response.arrayBuffer()));
+  const bytes: ArrayBuffer = await response.arrayBuffer();
+  const kmlText: string = await convertKmlBytesToText(bytes);
+  // Apps Script reports its failures as text, with a successful status.
+  if (kmlText.startsWith("ERROR:")) throw new Error(kmlText.slice(6, 166).trim());
+  const cameras: CameraFeature[] = parseKml(kmlText);
+  // The size tells whether Google already sends the last change of the map.
+  recordDiagnostic(`mapa de cámaras ${parameters.refresh ? "recién descargado" : "guardado en el servidor"}: ${cameras.length} cámaras, ${bytes.byteLength} bytes, ${Date.now() - startedAt} ms`);
+  return cameras;
+}
+
+// Fetches and parses the camera layer (CCTV, Antel TV, Ministerio…). Called on every page open with refresh=1, so the
+// backend downloads My Maps again instead of serving a cached copy: an edit in My Maps shows on reload. A failed
+// download is tried once more. After that only a browser without a list of its own (`needsAnyCopy`) takes the
+// backend's older copy; the others keep theirs and say so, because App shows the error in the sidebar.
+export async function loadCameras(needsAnyCopy: boolean): Promise<CameraFeature[]> {
+  try {
+    return await fetchCameras({ refresh: "1" });
+  } catch (error) {
+    recordDiagnostic(`mapa de cámaras: ${error instanceof Error ? error.message : String(error)}`);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, RETRY_DELAY_MILLISECONDS));
+    return fetchCameras({ refresh: "1" }).catch((secondError: unknown) => {
+      if (needsAnyCopy) return fetchCameras({});
+      throw secondError;
+    });
+  }
 }

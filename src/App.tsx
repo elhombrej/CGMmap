@@ -484,7 +484,7 @@ export function App(): ReactElement {
 
   // My Maps loads every time the app opens; no manual refresh needed.
   useEffect(() => {
-    loadCameras()
+    loadCameras(!savedCameras)
       .then((loadedCameras: CameraFeature[]) => {
         // The same list keeps the same array, so the map does not redraw its 600+ pins for nothing.
         setCameras((previous: CameraFeature[]) => (JSON.stringify(previous) === JSON.stringify(loadedCameras) ? previous : loadedCameras));

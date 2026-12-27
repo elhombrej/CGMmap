@@ -15,12 +15,14 @@ const DEFAULT_BUS_API_URL = "https://api.montevideo.gub.uy/api/transportepublico
 //   - if a download fails and a last good copy exists, that copy is served instead of an error.
 // `allowStale` false (the shared-events refresh) returns null instead of an old copy, so events are only
 // ever compared against a fresh feed. `skipFreshCopy` (the map's camera load on every page open, ?src=kml&refresh=1)
-// downloads again even when a cached copy exists, so a change made in My Maps shows on the next reload.
+// always downloads, so a change made in My Maps shows on the next reload. It never answers with an older copy, not even
+// when another download is under way or this one fails: the page has its own copy and says that it is not up to date.
 const STALE_COPY_SECONDS = { waze: 1800, kml: 21600, bus: 60, ute: 600 };
 const FETCH_MARKER_SECONDS = 120;
 
 function readFeed(sourceName, allowStale, skipFreshCopy) {
-  const fresh = skipFreshCopy ? null : readCache(sourceName);
+  if (skipFreshCopy) return keepFeed(sourceName, fetchPlainFeed(sourceName));
+  const fresh = readCache(sourceName);
   if (fresh !== null) return fresh;
   const cache = CacheService.getScriptCache();
   const markerKey = sourceName + "_fetching";
@@ -39,10 +41,16 @@ function readFeed(sourceName, allowStale, skipFreshCopy) {
   } finally {
     cache.remove(markerKey);
   }
+  return keepFeed(sourceName, body);
+}
+
+// Saves a download for the requests that come after it, and hands it back.
+function keepFeed(sourceName, body) {
   writeCache(sourceName, body, CACHE_SECONDS[sourceName]);
   writeCache(sourceName + "_last", body, STALE_COPY_SECONDS[sourceName]);
   return body;
 }
+
 // ---- Waze and My Maps ------------------------------------------------------
 // UTE's live outage numbers per urban zone (public, no key). The page cannot read it directly: UTE's service
 // does not allow other sites, so it comes through here like the other feeds (src/ute/useUteOutages.ts).
