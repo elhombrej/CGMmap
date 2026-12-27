@@ -20,10 +20,8 @@ interface BusCamerasDrawerProps {
   chosenIdentifier: string | null;
   // Whether the buses on their way to the incident are listed here, because there is no detail drawer to list them.
   showsApproachingBuses: boolean;
-  // How many times each one was asked to play; one that was never asked stays stopped.
+  // How many times each one was clicked on the map; every click tries a cut video again.
   playRequests: Record<string, number>;
-  // "Mantener los videos abiertos", in the sidebar.
-  keepsVideosOpen: boolean;
   onCloseCamera: (identifier: string) => void;
   onLocate: (identifier: string, coordinates: [number, number]) => void;
   camerasPerRow: 1 | 2;
@@ -87,7 +85,6 @@ export const BusCamerasDrawer = memo(function BusCamerasDrawer(props: BusCameras
                   isChosen={bus.identifier === props.chosenIdentifier}
                   channelCount={bus.channelCount}
                   playRequest={props.playRequests[bus.identifier] ?? 0}
-                  keepsOpen={props.keepsVideosOpen}
                   onLocate={coordinates ? () => props.onLocate(bus.identifier, coordinates) : null}
                   onClose={() => props.onCloseCamera(bus.identifier)}
                 />

@@ -2,9 +2,8 @@
 // src/busCameras/busVideoPlayer.ts plays the video and src/busCameras/usePictureZoom.ts zooms in on it; this component
 // draws both, with the buttons, and decides when to open a video again.
 //
-// With "Mantener los videos abiertos" (`keepsOpen`) a video plays until the operator closes it, and one that is cut
-// opens again by itself, also with the page out of view, because it is being recorded. Without it, each video stops
-// after three minutes, as in the platform's own page, because the bus sends it over its mobile connection.
+// A video plays until the operator closes it, and one that is cut opens again by itself, also with the page out of
+// view, because it is being recorded.
 //
 // Whatever plays is recorded on this computer (src/busCameras/cameraRecorder.ts), the last hour of it. "Video" saves it
 // as a file, and src/App.tsx deletes it when the operator closes the camera.
@@ -46,10 +45,8 @@ interface BusCameraVideoProps {
   // Whether it is the bus marked on the map.
   isChosen: boolean;
   channelCount: number;
-  // Every increase asks for the video; it does nothing while the video is already open. 0: not asked for yet.
+  // Every increase asks for a cut video again without waiting; it does nothing while the video is open.
   playRequest: number;
-  // Whether to play without a time limit and open again by itself.
-  keepsOpen: boolean;
   // Null when the bus has no position: the locate button is hidden.
   onLocate: (() => void) | null;
   onClose: () => void;
@@ -69,9 +66,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   const videoState: VideoView["state"] = view.state;
   const { zoom, pictureStyle, selectionStyle, resetZoom, pointerHandlers } = usePictureZoom(screenReference);
 
-  // Read by an open video, so changing the option or getting near the point does not restart it.
-  const keepsOpenReference = useRef<boolean>(props.keepsOpen);
-  keepsOpenReference.current = props.keepsOpen;
+  // Read by an open video, so getting near the point does not restart it.
   const lastNearPointAtReference = useRef<number>(0);
   const isNearPointReference = useRef<boolean>(props.isNearPoint);
   if (isNearPointReference.current && !props.isNearPoint) lastNearPointAtReference.current = Date.now();
@@ -80,7 +75,6 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   const isAroundPoint = (): boolean => isNearPointReference.current || Date.now() - lastNearPointAtReference.current < NEAR_POINT_LASTS_MILLISECONDS;
 
   // One player per camera; another channel is another player.
-  const wasAskedForReference = useRef<boolean>(false);
   useEffect(() => {
     const [firstVideo, secondVideo, pictureCanvas] = [firstVideoReference.current, secondVideoReference.current, pictureCanvasReference.current];
     if (!firstVideo || !secondVideo || !pictureCanvas) return;
@@ -89,37 +83,32 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     const player: BusVideoPlayer = new BusVideoPlayer({
       sessionKey, busIdentifier, channel, pictureCanvas, recorder,
       videoElements: [firstVideo, secondVideo],
-      keepsOpen: () => keepsOpenReference.current,
       isNearPoint: isAroundPoint,
       onChange: setView,
     });
     playerReference.current = player;
     setView(INITIAL_VIDEO_VIEW);
     resetZoom();
-    if (wasAskedForReference.current) player.open();
+    player.open();
     return () => {
       player.destroy();
       playerReference.current = null;
     };
   }, [sessionKey, busIdentifier, channel, resetZoom]);
 
-  const openVideo = (): void => {
-    wasAskedForReference.current = true;
-    playerReference.current?.open();
-  };
-  // A click on the bus on the map: the first one opens the video and later ones do nothing while it is open.
+  // A click on the bus on the map.
+  const openVideo = (): void => playerReference.current?.open();
   const handledRequestReference = useRef<number>(0);
   useEffect(() => {
     if (props.playRequest > handledRequestReference.current) openVideo();
     handledRequestReference.current = props.playRequest;
   });
 
-  const isDown: boolean = videoState === "stopped" || videoState === "finished" || videoState === "failed";
   useEffect(() => {
-    if (!props.keepsOpen || !isDown) return;
+    if (videoState !== "failed") return;
     const failuresInARow: number = playerReference.current?.failuresInARow ?? 0;
     const usualDelay: number = REOPEN_DELAYS_MILLISECONDS[Math.max(0, Math.min(failuresInARow, REOPEN_DELAYS_MILLISECONDS.length) - 1)];
-    const delay: number = videoState !== "failed" ? 0 : isAroundPoint() ? REOPEN_NEAR_POINT_MILLISECONDS : usualDelay;
+    const delay: number = isAroundPoint() ? REOPEN_NEAR_POINT_MILLISECONDS : usualDelay;
     const timer: number = window.setTimeout(openVideo, delay);
     // Somebody looks at the page again: no need to wait more.
     const handleVisibilityChange = (): void => {
@@ -130,7 +119,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [props.keepsOpen, isDown, videoState, props.isNearPoint]);
+  }, [videoState, props.isNearPoint]);
 
   // On the way to the point an old connection is replaced behind the picture, so a recent one gets there.
   useEffect(() => {
@@ -215,11 +204,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   };
 
   const hasPicture: boolean = videoState === "playing" || view.keptPictureAt !== null;
-  const stateMessage: string =
-    videoState === "loading" || (props.keepsOpen && isDown && videoState !== "failed") ? "Conectando con el bus…"
-    : videoState === "finished" ? "Pausado para no gastar datos del bus"
-    : videoState === "failed" ? (props.keepsOpen ? `${view.failureMessage}. Se vuelve a abrir solo.` : view.failureMessage)
-    : "";
+  const stateMessage: string = videoState === "failed" ? `${view.failureMessage}. Se vuelve a abrir solo.` : "Conectando con el bus…";
 
   return (
     <figure ref={figureReference} className={`bus-video ${props.isChosen ? "is-chosen" : ""}`}>
@@ -281,9 +266,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
         {/* The last picture stays in view while the video comes back, with a note so nobody takes it for live. */}
         {videoState !== "playing" && (
           <div className={hasPicture ? "bus-video-paused" : "bus-video-message"} role="status">
-            {hasPicture && props.keepsOpen ? "Imagen detenida, reconectando…" : stateMessage}
-            {/* With `keepsOpen` the video opens by itself, so there is nothing to press. */}
-            {isDown && !props.keepsOpen && <button className="button primary" onClick={openVideo}>Abrir video</button>}
+            {hasPicture ? "Imagen detenida, reconectando…" : stateMessage}
           </div>
         )}
       </div>
