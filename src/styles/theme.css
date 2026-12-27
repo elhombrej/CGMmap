@@ -1059,7 +1059,7 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-video-recorded { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .bus-video-recorded::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
 .bus-video-channel { flex: none; padding: 5px 4px; border: 1px solid #555; background: #121212; color: inherit; font-size: 13px; }
-@container (min-width: 690px) {
+@container (min-width: 760px) {
   .bus-video-bar { flex-wrap: nowrap; padding: 4px 6px 4px 12px; }
   .bus-video-actions { flex: none; margin-left: 0; }
   .bus-video-button { flex: none; flex-direction: row; gap: 6px; min-height: 40px; padding: 4px 9px; font-size: 13px; }
