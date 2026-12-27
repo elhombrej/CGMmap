@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type Mpegts from "mpegts.js";
 import { BusCameraRefusedError, requestLiveVideoUrl } from "../busCameras/busCameraApi";
+import { recordDiagnostic } from "../diagnosticLog";
 import { Icon } from "../icons";
 
 const PLAY_SECONDS: number = 180;
@@ -53,12 +54,14 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
     };
     const fail = (message: string): void => {
       if (isStopped) return;
+      recordDiagnostic(`video de ${busIdentifier}, cámara ${channel}: ${message}`);
       stop();
       setFailureMessage(message);
       setVideoState("failed");
     };
     const handlePlaying = (): void => {
       window.clearTimeout(firstPictureTimer);
+      recordDiagnostic(`video de ${busIdentifier}, cámara ${channel}: reproduciendo ${videoElement.videoWidth}x${videoElement.videoHeight}`);
       setVideoState("playing");
     };
     const firstPictureTimer: number = window.setTimeout(() => fail("El bus no está enviando video"), FIRST_PICTURE_TIMEOUT_MILLISECONDS);
@@ -80,7 +83,10 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
           // Skips ahead when the picture falls behind, so the video stays live.
           { enableStashBuffer: false, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 4, liveBufferLatencyMinRemain: 1, autoCleanupSourceBuffer: true },
         );
-        player.on(mpegts.Events.ERROR, () => fail("Se cortó el video"));
+        player.on(mpegts.Events.ERROR, (errorType: string, errorDetail: string) => {
+          recordDiagnostic(`video de ${busIdentifier}: ${errorType} ${errorDetail}`);
+          fail("Se cortó el video");
+        });
         player.on(mpegts.Events.LOADING_COMPLETE, () => fail("El bus dejó de enviar video"));
         player.attachMediaElement(videoElement);
         player.load();

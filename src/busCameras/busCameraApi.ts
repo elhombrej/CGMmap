@@ -10,6 +10,8 @@
 // There is no official documentation at hand. The requests follow public programs that use the same service, so
 // every answer is read defensively.
 
+import { describeAnswer, recordDiagnostic } from "../diagnosticLog";
+
 const SERVER_HOST: string = "10.210.2.112";
 const SERVICE_ADDRESS: string = `http://${SERVER_HOST}:12056/api/v1/basic`;
 // The platform's own web page, offered when something does not work here.
@@ -51,6 +53,9 @@ type LooseRecord = Record<string, unknown>;
 // Sends one request and returns the "data" of the answer. Every function below goes through here.
 async function callService(path: string, parameters: Record<string, string>, body?: LooseRecord): Promise<unknown> {
   const query: string = new URLSearchParams(parameters).toString();
+  const startedAt: number = Date.now();
+  // The dev site's log (src/diagnosticLog.ts): the path and the outcome, never the parameters.
+  const record = (outcome: string): void => recordDiagnostic(`buses ${path} (${Date.now() - startedAt} ms): ${outcome}`);
   let response: Response;
   try {
     response = await fetch(`${SERVICE_ADDRESS}${path}${query ? `?${query}` : ""}`, {
@@ -60,12 +65,15 @@ async function callService(path: string, parameters: Record<string, string>, bod
       cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MILLISECONDS),
     });
-  } catch {
+  } catch (error) {
+    record(`sin conexión, ${String(error)}`);
     // The browser gives the same error for "no network" and "permission denied", so the message covers both.
     throw new Error("No se pudo conectar con el servidor de cámaras. Tenés que estar en la red del CGM y permitir el acceso a la red local en el navegador.");
   }
+  if (!response.ok) record(`HTTP ${response.status}`);
   if (!response.ok) throw new Error(`El servidor de cámaras respondió con error ${response.status}`);
   const answer = (await response.json()) as ServiceAnswer;
+  record(`código ${String(answer.errorcode)}, ${describeAnswer(answer.data)}`);
   if (Number(answer.errorcode) !== SUCCESS_CODE) throw new BusCameraRefusedError(Number(answer.errorcode));
   return answer.data;
 }
@@ -131,5 +139,6 @@ export async function requestLiveVideoUrl(sessionKey: string, busIdentifier: str
   const videoUrl: URL = new URL(String(data.url), SERVICE_ADDRESS);
   // The server may name itself by its internal address, which would point to the operator's own PC.
   if (videoUrl.hostname === "127.0.0.1" || videoUrl.hostname === "localhost") videoUrl.hostname = SERVER_HOST;
+  recordDiagnostic(`buses video ${videoUrl.origin}${videoUrl.pathname}, parámetros: ${[...videoUrl.searchParams.keys()].join(", ")}`);
   return videoUrl.toString();
 }

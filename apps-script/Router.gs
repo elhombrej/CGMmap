@@ -7,6 +7,7 @@
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
 //   ControllerMarks.gs - On / Off / opened marks of the Omnia controllers, kept until someone changes them
+//   DiagnosticLog.gs - the dev site's log, kept 6 hours
 //   ServiceNumbers.gs - Antel / UTE service numbers per controller, read from a private sheet
 //   TrafficLights.gs - traffic-light reports from the public intake sheet (the browser places them on the map)
 //
@@ -32,6 +33,8 @@
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
 //                     POST <web app url> {"action":"view","eventIdentifier":"…","userName":"…"}   someone opened the event
 //                     POST <web app url> {"action":"controllerMark","controllerIdentifier":"…","state":"on"|"off"|"viewed"|null,"userName":"…"}
+//                     POST <web app url> {"action":"diagnosticLog","entries":["…"]}   the dev site's log
+//                     POST <web app url> {"action":"readDiagnosticLog","readKey":"…"}   reads it (own key, no token)
 // Each feed is cached for a few seconds so any number of viewers causes few upstream calls.
 
 function doGet(event) {

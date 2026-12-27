@@ -19,6 +19,9 @@ the OTTO platform (`10.210.2.112`, only inside the CGM network), which has its o
 the password only to that server and keeps the session until the tab closes. Connected buses are drawn in purple; a click
 opens the camera. The page reads the server directly, so Edge or Chrome asks once for access to the local network.
 
+Only the dev site keeps a log of those requests and of page errors, without passwords, keys or user names
+(`src/diagnosticLog.ts`, `apps-script/DiagnosticLog.gs`). It lasts 6 hours and is read with a key that is not in this repository.
+
 ## Sign-in
 
 The map opens on a login page (`src/components/LoginGate.tsx`). The user and password are checked by the
