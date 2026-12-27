@@ -1067,9 +1067,10 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 @container (max-width: 340px) {
   .bus-video-button { min-height: 34px; }
   .bus-video-button:not(.is-download) span:last-child { display: none; }
-  /* "Foto" and "Grabación" have the same icon, so they keep their names. */
-  .bus-video-button.is-download { flex: 0 0 auto; font-size: 10px; }
+  .bus-video-button.is-download { font-size: 10px; }
 }
+/* Its name is the longest one, and is always shown. */
+.bus-video-button.is-download { flex: 0 1 auto; }
 .bus-video-button:disabled { opacity: .35; cursor: default; }
 .bus-video-button:hover:not(:disabled) { color: var(--adg-teal); }
 .bus-video-screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: #000; cursor: crosshair; user-select: none; }
