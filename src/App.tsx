@@ -733,9 +733,8 @@ export function App(): ReactElement {
     incidentPoint,
     chosenBusIdentifier,
     openCameraIdentifiers,
-    watchesForNotices: watchesForBusNotices || (settings.recordIncidents && recordedIncidents.length > 0),
+    watchesForNotices: watchesForBusNotices || recordedIncidents.length > 0,
     worksOutOfView: recordsIncidents,
-    showRoute: settings.showCameraBusRoute,
     cityBusesByKey,
     refreshCityBuses: busSession.refreshNow,
     onOpenBus: openBusCamera,
@@ -761,14 +760,14 @@ export function App(): ReactElement {
   }, [showToast]);
   const areCameraBusesKnown: boolean = hasBusCameraAccess && settings.showCameraBuses && Boolean(busCameras.sessionKey);
   const incidentApproaches: IncidentApproaches = useIncidentApproaches({
-    isOn: areCameraBusesKnown && (watchesForBusNotices || settings.recordIncidents || openCameraIdentifiers.length > 0),
+    isOn: areCameraBusesKnown,
     busPositions: busCameras.busPositions,
     cityBuses: busSession.latestBuses,
     incidents: recordedIncidents,
   });
   const isIncidentSelected: boolean = selection?.kind === "alert" || selection?.kind === "event";
   const incidentRecordings: IncidentRecordingsData = useIncidentRecordings({
-    isOn: areCameraBusesKnown && settings.recordIncidents,
+    isOn: areCameraBusesKnown,
     sessionKey: busCameras.sessionKey,
     incidents: recordedIncidents,
     approaches: incidentApproaches,
@@ -788,7 +787,7 @@ export function App(): ReactElement {
   const nearIncidentIdentifiers: string[] = useMemo(() => nearIncidentSignature.split("|"), [nearIncidentSignature]);
   const arrivingIdentifiers: string[] = useMemo(() => arrivingSignature.split("|"), [arrivingSignature]);
   useEffect(() => setIsRecordingIncident(incidentRecordings.isRecording), [incidentRecordings.isRecording]);
-  useEffect(() => setRecordsIncidents(areCameraBusesKnown && settings.recordIncidents), [areCameraBusesKnown, settings.recordIncidents]);
+  useEffect(() => setRecordsIncidents(areCameraBusesKnown), [areCameraBusesKnown]);
   const busNotices: BusNotice[] = useBusNotices({
     isOn: areCameraBusesKnown && watchesForBusNotices,
     approaches: incidentApproaches,
