@@ -38,7 +38,7 @@ import { MarqueeText } from "./components/MarqueeText";
 import { OmniaDrawer } from "./components/OmniaDrawer";
 import { BusCamerasDrawer } from "./components/BusCamerasDrawer";
 import type { CameraBus } from "./busCameras/busCameraApi";
-import { cityBusKey, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
+import { cityBusKey, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
@@ -185,7 +185,9 @@ export function App(): ReactElement {
   // The place picked in the address search; MapView draws it and its popup lists the nearest cameras.
   const [pickedPlace, setPickedPlace] = useState<ResolvedPlace | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const appUpdate: AppUpdate = useAppUpdate();
+  // With a bus camera open the page does not reload by itself: it would cut the video in the middle of an incident.
+  const isWatchingBusCameras: boolean = isBusCamerasOpen && settings.openBusCameras.length > 0;
+  const appUpdate: AppUpdate = useAppUpdate(isWatchingBusCameras);
   // Re-renders "hace X min" texts twice a minute.
   const [now, setNow] = useState<number>(Date.now());
   const toastCounterReference = useRef<number>(0);
@@ -658,8 +660,9 @@ export function App(): ReactElement {
   // until "Abrir video", unless "Mantener los videos abiertos" is on.
   const [playRequests, setPlayRequests] = useState<Record<string, number>>({});
   // The bus last clicked on the map or located from the drawer. It is marked while its camera is in the drawer or it is
-  // listed there as going to the incident; its route is drawn only with the camera.
-  const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(null);
+  // listed there as going to the incident; its route is drawn only with the camera. It is kept through a reload.
+  const [chosenBusIdentifier, setChosenBusIdentifier] = useState<string | null>(readStoredChosenBus);
+  useEffect(() => storeChosenBus(chosenBusIdentifier), [chosenBusIdentifier]);
   const hasChosenBusCamera: boolean = isBusCamerasOpen && openBusCameras.some((bus: CameraBus) => bus.identifier === chosenBusIdentifier);
   const openBusCamera = useCallback((bus: CameraBus): void => {
     setChosenBusIdentifier(bus.identifier);
@@ -1440,7 +1443,7 @@ export function App(): ReactElement {
             <span className="update-toast-action">Ver cómo</span>
           </button>
         )}
-        {/* A newer version was published: the page reloads by itself after 60 seconds, or on click (src/hooks/useAppUpdate.ts). */}
+        {/* A newer version was published: the page reloads by itself after 60 seconds (not with a bus camera open), or on click (src/hooks/useAppUpdate.ts). */}
         {appUpdate.availableVersion && (
           <button className="toast update-toast" onClick={appUpdate.applyUpdate}>
             <span className="event-badge" style={{ ["--pin-color" as string]: "#287c8a" }}>
@@ -1448,7 +1451,7 @@ export function App(): ReactElement {
             </span>
             <div className="grow">
               <div className="event-title">Nueva versión {appUpdate.availableVersion}</div>
-              <div className="event-meta">Se actualiza sola en 1 min</div>
+              <div className="event-meta">{isWatchingBusCameras ? "Se actualiza al cerrar las cámaras de buses" : "Se actualiza sola en 1 min"}</div>
             </div>
             <span className="update-toast-action">Ahora</span>
           </button>

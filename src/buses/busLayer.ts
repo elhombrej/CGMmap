@@ -117,6 +117,21 @@ export function bearingDegrees([latitude1, longitude1]: [number, number], [latit
 export class BusHeadingTracker {
   private readonly lastSeen: Map<string, { anchor: [number, number]; heading: number | null; seenAt: number }> = new Map();
 
+  // Keeps a heading the bus itself reported, for when it stops and no longer reports one.
+  remember(identifier: string, heading: number): void {
+    const seen = this.lastSeen.get(identifier);
+    if (seen) seen.heading = heading;
+  }
+
+  // What the tracker knows as text, and back, so src/busCameras/useBusCameras.ts can keep it through a page reload.
+  toText(): string {
+    return JSON.stringify([...this.lastSeen]);
+  }
+
+  restore(text: string): void {
+    (JSON.parse(text) as Array<[string, { anchor: [number, number]; heading: number | null; seenAt: number }]>).forEach(([identifier, seen]) => this.lastSeen.set(identifier, seen));
+  }
+
   // Sets `heading` on every bus of one refresh (mutates the objects, which are fresh from parseBusFeed).
   apply(buses: BusPosition[], now: number = Date.now()): void {
     buses.forEach((bus: BusPosition) => {

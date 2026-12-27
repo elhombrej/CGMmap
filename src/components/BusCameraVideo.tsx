@@ -25,6 +25,9 @@ const LONGEST_DELAY_SECONDS: number = 15;
 // How long to wait before opening a cut video again: longer after every failure in a row, so a bus without signal is
 // not asked all the time.
 const REOPEN_DELAYS_MILLISECONDS: number[] = [2000, 5000, 15000, 30000, 60000];
+// Near the incident a cut is noticed sooner, and the video is asked for again without the longer waits.
+const FROZEN_NEAR_POINT_MILLISECONDS: number = 8000;
+const REOPEN_NEAR_POINT_MILLISECONDS: number = 1000;
 
 // "stopped": in the drawer from before, and not opened yet.
 type VideoState = "stopped" | "loading" | "playing" | "finished" | "failed";
@@ -70,11 +73,14 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
   // Read by the timers of an open video, so changing the option does not restart it.
   const keepsOpenReference = useRef<boolean>(props.keepsOpen);
   keepsOpenReference.current = props.keepsOpen;
+  const isNearPointReference = useRef<boolean>(props.isNearPoint);
+  isNearPointReference.current = props.isNearPoint;
   const failuresInARowReference = useRef<number>(0);
   const isDown: boolean = videoState === "stopped" || videoState === "finished" || videoState === "failed";
   useEffect(() => {
     if (!props.keepsOpen || !isDown) return;
-    const delay: number = videoState === "failed" ? REOPEN_DELAYS_MILLISECONDS[Math.min(failuresInARowReference.current, REOPEN_DELAYS_MILLISECONDS.length) - 1] : 0;
+    const usualDelay: number = REOPEN_DELAYS_MILLISECONDS[Math.min(failuresInARowReference.current, REOPEN_DELAYS_MILLISECONDS.length) - 1];
+    const delay: number = videoState !== "failed" ? 0 : props.isNearPoint ? REOPEN_NEAR_POINT_MILLISECONDS : usualDelay;
     let timer: number = 0;
     // With the page hidden it waits until somebody looks again.
     const reopen = (): void => {
@@ -90,7 +96,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [props.keepsOpen, isDown, videoState]);
+  }, [props.keepsOpen, isDown, videoState, props.isNearPoint]);
 
   // What the last picture button did ("Copiada"), shown over the video for a moment.
   const [pictureNotice, setPictureNotice] = useState<string>("");
@@ -172,7 +178,7 @@ export function BusCameraVideo(props: BusCameraVideoProps): ReactElement {
         lastAdvancedAt = Date.now();
         // Only a video that keeps playing clears the failures; one that opens and is cut at once does not.
         failuresInARowReference.current = 0;
-      } else if (Date.now() - lastAdvancedAt >= FROZEN_MILLISECONDS) {
+      } else if (Date.now() - lastAdvancedAt >= (isNearPointReference.current ? FROZEN_NEAR_POINT_MILLISECONDS : FROZEN_MILLISECONDS)) {
         fail("El video se congeló");
         return;
       }
