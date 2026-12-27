@@ -953,6 +953,10 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 /* Antel / UTE service numbers in the controller popup. */
 .service-block { margin: 8px 0 4px; display: grid; gap: 8px; }
 .service-company-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--adg-muted-fg); margin-bottom: 4px; }
+/* The folded contact numbers under them (ContactSection). */
+.contact-section { padding: 10px 0; border-top: 1px solid var(--adg-border); border-bottom: 1px solid var(--adg-border); }
+.contact-section .service-company-title { margin-bottom: 0; }
+.contact-section.is-collapsed .section-chevron { transform: rotate(-90deg); }
 .service-values { display: flex; flex-wrap: wrap; gap: 6px; }
 .service-value { padding: 4px 8px; border: 1px solid var(--adg-border); background: var(--adg-muted); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .service-value:hover { border-color: var(--adg-fg); }

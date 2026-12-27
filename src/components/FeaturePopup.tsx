@@ -31,7 +31,7 @@ import { TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import type { MapSelection } from "../map/MapView";
 import { fetchTransportRoutes, transportInfoUrlForPoint, type TransportHit, type TransportRoute } from "../transport/transportLines";
-import type { ServiceDirectory } from "../controllers/serviceNumbers";
+import type { ServiceContacts, ServiceDirectory } from "../controllers/serviceNumbers";
 import { controllerWebAddresses, findWorkingControllerWeb } from "../controllers/controllerWeb";
 import { openControllerWebWindow, type ControllerWebWindow } from "../controllers/controllerWebWindow";
 import { recordControllerWebResult, useControllerWebState, type ControllerWebState } from "../controllers/controllerWebStatus";
@@ -797,12 +797,28 @@ function ServiceNumbersBlock({ controller, directory, onCopied }: { controller: 
     <div className="service-block">
       {renderCompany("Antel", numbers?.antel ?? [], numbers?.antelNotes ?? [])}
       {renderCompany("UTE", numbers?.ute ?? [])}
-      {loadedDirectory && (
+      {loadedDirectory && <ContactSection contacts={loadedDirectory.contacts} />}
+    </div>
+  );
+}
+
+// "Información de contacto": the two phone numbers and the e-mail an operator gives when Antel or UTE ask for a
+// contact. They are the same for every controller, so ServiceNumbersBlock shows them folded and a click opens them.
+function ContactSection({ contacts }: { contacts: ServiceContacts }): ReactElement {
+  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const sectionReference = useRevealOnOpen<HTMLDivElement>(isOpen);
+  return (
+    <div ref={sectionReference} className={`contact-section ${isOpen ? "" : "is-collapsed"}`}>
+      <button type="button" className="section-toggle" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
+        <span className="service-company-title grow">Información de contacto</span>
+        <Icon name="chevron-down" size={16} className="section-chevron" />
+      </button>
+      {isOpen && (
         <DetailTable
           rows={[
-            ["Dar número de Gustavo Fleitas", loadedDirectory.contacts.gustavoFleitasPhone],
-            ["Otro número: cel operadores 1", loadedDirectory.contacts.operatorsPhone],
-            ["Correo de operadores", loadedDirectory.contacts.operatorsEmail],
+            ["Dar número de Gustavo Fleitas", contacts.gustavoFleitasPhone],
+            ["Otro número: cel operadores 1", contacts.operatorsPhone],
+            ["Correo de operadores", contacts.operatorsEmail],
           ]}
         />
       )}
