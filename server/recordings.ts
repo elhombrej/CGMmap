@@ -21,7 +21,7 @@ const context: Context = createContext({
 const FUNCTION_BY_ACTION: Record<string, string> = {
   recordingSync: "syncRecordings",
   recordingClaim: "claimRecording",
-  recordingAsk: "askForRecording",
+  recordingAsk: "askForRecordings",
   recordingUpload: "uploadRecording",
   recordingDownload: "downloadRecording",
 };

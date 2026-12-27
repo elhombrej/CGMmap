@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TrackedEvent } from "../../shared/types";
-import { startBackgroundTimer } from "../backgroundTimer";
+import { startBackgroundTimer, waitInBackground } from "../backgroundTimer";
 import { recordDiagnostic } from "../diagnosticLog";
 import { incidentIdentifiersOf } from "../waze/eventGroups";
 import { MAXIMUM_OPEN_BUS_CAMERAS } from "../settings";
@@ -19,7 +19,7 @@ import {
 import { PassRecording } from "./passRecording";
 import { measureDistance } from "./positionEstimate";
 import type { RecordingFile } from "./recordingFile";
-import { askForRecording, claimIncident, fetchSharedRecording, LARGEST_SHARED_BYTES, sendRecording, syncRecordings, type SharedRecording } from "./recordingShare";
+import { askForRecordings, claimIncident, downloadRecording, LARGEST_SHARED_BYTES, sendRecording, syncRecordings, type SharedRecording } from "./recordingShare";
 import { describeRoute } from "./useBusCameras";
 import { pointOfIncident, type ApproachingCameraBus, type IncidentApproaches } from "./useIncidentApproaches";
 import { buildVideoTrack, reportsOf, type BusReport, type TrackPoint } from "./videoTrack";
@@ -40,7 +40,10 @@ const GAP_BETWEEN_RECORDINGS_MILLISECONDS: number = 5 * 60000;
 const MAXIMUM_AT_ONCE: number = 2;
 // Often enough for a new video to reach the other computers in about a minute.
 const SYNC_MILLISECONDS: number = 20000;
-// A video that could not be brought is tried again after this.
+// While a video is on its way, how often to ask whether it is there, and how many are asked for at once.
+const ASK_GAP_MILLISECONDS: number = 4000;
+const MAXIMUM_ASKED: number = 6;
+// A video that arrived damaged is tried again after this.
 const RECEPTION_RETRY_MILLISECONDS: number = 2 * 60000;
 // Held by the page that records, so two tabs of the same browser do not do it twice.
 const RECORDER_LOCK_NAME: string = "cgm-incident-recorder";
@@ -116,10 +119,8 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
     return recordings;
   }, []);
 
-  // Keeps the lists up to date, sends the videos that other computers wait for and brings the ones that are missing here.
+  // Keeps the lists up to date and sends the videos that other computers wait for.
   const isSendingReference = useRef<boolean>(false);
-  const isReceivingReference = useRef<boolean>(false);
-  const receptionFailuresReference = useRef<Map<string, number>>(new Map());
   const [syncRequest, setSyncRequest] = useState<number>(0);
   useEffect(() => {
     let isCancelled: boolean = false;
@@ -139,30 +140,6 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
       // There may be another one to send.
       setSyncRequest((previous: number) => previous + 1);
     };
-    // One at a time, the oldest first, so every computer ends up with the same three of an incident.
-    const receiveNext = async (recordings: SharedRecording[], held: IncidentRecording[]): Promise<void> => {
-      if (isReceivingReference.current) return;
-      const [next, ...following]: SharedRecording[] = recordings
-        .filter((recording: SharedRecording) => canArrive(recording, held) && Date.now() - (receptionFailuresReference.current.get(recording.identifier) ?? 0) > RECEPTION_RETRY_MILLISECONDS)
-        .sort((first: SharedRecording, second: SharedRecording) => first.startedAt - second.startedAt);
-      if (!next) return;
-      isReceivingReference.current = true;
-      try {
-        // The other two of an incident are asked for too, so they are sent while this one arrives.
-        await Promise.all(following.slice(0, MAXIMUM_RECORDINGS_PER_INCIDENT - 1).map((recording: SharedRecording) => askForRecording(recording.identifier)));
-        const contents: RecordingContents = await fetchSharedRecording(next);
-        const { isAvailable: _isAvailable, ...recording } = next;
-        const isSaved: boolean = await saveIncidentRecording(recording, contents);
-        recordDiagnostic(`grabación recibida de otra computadora: ${Math.round(recording.byteLength / 1024)} KB${isSaved ? "" : ", ya no hacía falta"}`);
-      } catch (error) {
-        receptionFailuresReference.current.set(next.identifier, Date.now());
-        recordDiagnostic(`recibir grabación: ${String(error)}`);
-      } finally {
-        isReceivingReference.current = false;
-      }
-      // There may be another one to bring.
-      setSyncRequest((previous: number) => previous + 1);
-    };
     const sync = async (): Promise<void> => {
       try {
         const held: IncidentRecording[] = await readOwnRecordings();
@@ -170,7 +147,6 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
         if (isCancelled) return;
         setSharedRecordings((previous: SharedRecording[]) => (JSON.stringify(previous) === JSON.stringify(recordings) ? previous : recordings));
         toSend.forEach((identifier: string) => void send(identifier));
-        void receiveNext(recordings, held);
       } catch {
         // Tried again in the next round.
       }
@@ -182,6 +158,54 @@ export function useIncidentRecordings({ isOn, sessionKey, incidents, approaches,
       cancelTimer();
     };
   }, [readOwnRecordings, syncRequest]);
+
+  // Brings the videos that are missing here, whichever is ready first: the computer that has one of them may have been
+  // closed a moment ago. The oldest ones are asked for first, so every computer ends up with the same three.
+  const latestSharedReference = useRef<SharedRecording[]>(sharedRecordings);
+  latestSharedReference.current = sharedRecordings;
+  const receptionFailuresReference = useRef<Map<string, number>>(new Map());
+  const isSomethingMissing: boolean = useMemo(() => sharedRecordings.some((recording: SharedRecording) => canArrive(recording, ownRecordings)), [sharedRecordings, ownRecordings]);
+  useEffect(() => {
+    if (!isSomethingMissing) return;
+    let isCancelled: boolean = false;
+    // Whether one was brought; another may be ready too.
+    const receiveOne = async (): Promise<boolean> => {
+      const held: IncidentRecording[] = await readOwnRecordings();
+      const wanted: SharedRecording[] = latestSharedReference.current
+        .filter((recording: SharedRecording) => canArrive(recording, held) && Date.now() - (receptionFailuresReference.current.get(recording.identifier) ?? 0) > RECEPTION_RETRY_MILLISECONDS)
+        .sort((first: SharedRecording, second: SharedRecording) => first.startedAt - second.startedAt)
+        .slice(0, MAXIMUM_ASKED);
+      if (!wanted.length) return false;
+      const parts: Record<string, number> = await askForRecordings(wanted.map((recording: SharedRecording) => recording.identifier));
+      const ready: SharedRecording | undefined = wanted.find((recording: SharedRecording) => parts[recording.identifier] > 0);
+      if (!ready || isCancelled) return false;
+      const { isAvailable: _isAvailable, ...recording } = ready;
+      try {
+        const isSaved: boolean = await saveIncidentRecording(recording, await downloadRecording(recording, parts[recording.identifier]));
+        recordDiagnostic(`grabación recibida de otra computadora: ${Math.round(recording.byteLength / 1024)} KB${isSaved ? "" : ", ya no hacía falta"}`);
+      } catch (error) {
+        receptionFailuresReference.current.set(recording.identifier, Date.now());
+        throw error;
+      }
+      await readOwnRecordings();
+      return true;
+    };
+    const receiveAll = async (): Promise<void> => {
+      while (!isCancelled) {
+        const hasReceived: boolean = await receiveOne().catch(async (error: unknown) => {
+          recordDiagnostic(`recibir grabación: ${String(error)}`);
+          // Without connection there is no hurry.
+          await waitInBackground(SYNC_MILLISECONDS);
+          return false;
+        });
+        if (!hasReceived) await waitInBackground(ASK_GAP_MILLISECONDS);
+      }
+    };
+    void receiveAll();
+    return () => {
+      isCancelled = true;
+    };
+  }, [isSomethingMissing, readOwnRecordings]);
 
   // Only one page of the browser records.
   const [isRecorder, setIsRecorder] = useState<boolean>(false);

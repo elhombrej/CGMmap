@@ -3,7 +3,6 @@
 // everything here, so every computer gets every recording in the background.
 
 import { postApiJson } from "../api";
-import { waitInBackground } from "../backgroundTimer";
 import { findFingerprint, type IncidentRecording, type RecordingContents } from "./incidentRecordingStore";
 import type { TrackPoint } from "./videoTrack";
 
@@ -13,9 +12,6 @@ const PART_BYTES: number = 71250;
 const PARTS_PER_REQUEST: number = 20;
 // The server takes no more than 300 pieces, and the first one is the track of the bus.
 export const LARGEST_SHARED_BYTES: number = 299 * PART_BYTES;
-// The other computer finds out in at most SYNC_MILLISECONDS (src/busCameras/useIncidentRecordings.ts) and then uploads.
-const ASK_GAP_MILLISECONDS: number = 4000;
-const LONGEST_WAIT_MILLISECONDS: number = 4 * 60000;
 
 // One per open page, so two tabs of the same computer are told apart.
 const computer: string = crypto.randomUUID();
@@ -69,20 +65,14 @@ export async function sendRecording(identifier: string, { video, track }: Record
   }
 }
 
-// Asks for a recording of another computer. Resolves to how many pieces there are to download, 0 while they are not there.
-export async function askForRecording(identifier: string): Promise<number> {
-  return (await callServer<{ parts: number }>({ action: "recordingAsk", identifier })).parts;
+// Asks for recordings of other computers. Resolves to how many pieces there are to download of each one, 0 while they are
+// not there. The other computer finds out in its next round (SYNC_MILLISECONDS in src/busCameras/useIncidentRecordings.ts).
+export async function askForRecordings(identifiers: string[]): Promise<Record<string, number>> {
+  return (await callServer<{ parts: Record<string, number> }>({ action: "recordingAsk", identifiers })).parts;
 }
 
-// Asks for a recording of another computer and waits for it. One that does not arrive whole is refused.
-export async function fetchSharedRecording({ identifier, fingerprint }: SharedRecording): Promise<RecordingContents> {
-  const askedAt: number = Date.now();
-  let total: number = 0;
-  while (!total) {
-    if (Date.now() - askedAt > LONGEST_WAIT_MILLISECONDS) throw new Error("La otra computadora no respondió");
-    total = await askForRecording(identifier);
-    if (!total) await waitInBackground(ASK_GAP_MILLISECONDS);
-  }
+// Downloads a recording that is ready. One that does not arrive whole is refused.
+export async function downloadRecording({ identifier, fingerprint }: IncidentRecording, total: number): Promise<RecordingContents> {
   const parts: string[] = [];
   while (parts.length < total) parts.push(...(await callServer<{ parts: string[] }>({ action: "recordingDownload", identifier, first: parts.length, total })).parts);
   const [track, ...video] = parts;
