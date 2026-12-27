@@ -293,8 +293,6 @@ export function Sidebar(props: SidebarProps): ReactElement {
                   <ToggleRow label="Mostrar todos en el mapa" isChecked={settings.showAllCameraBuses} onChange={(isChecked) => updateSettings({ showAllCameraBuses: isChecked })} />
                   <ToggleRow label="Mostrar los que van al punto elegido" isChecked={settings.showApproachingCameraBuses} onChange={(isChecked) => updateSettings({ showApproachingCameraBuses: isChecked })} />
                   <ToggleRow label="Avisar si un bus va a un incidente sin ver o a un punto mío" isChecked={settings.notifyApproachingCameraBuses} onChange={(isChecked) => updateSettings({ notifyApproachingCameraBuses: isChecked })} />
-                  <ToggleRow label="Grabar los incidentes y mis puntos automáticamente" isChecked={settings.recordIncidents} onChange={(isChecked) => updateSettings({ recordIncidents: isChecked })} />
-                  <ToggleRow label="Mostrar el recorrido de los buses con cámara abierta" isChecked={settings.showCameraBusRoute} onChange={(isChecked) => updateSettings({ showCameraBusRoute: isChecked })} />
                   <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente, controlador, semáforo o punto elegido. Con clic derecho en el mapa agregás un punto tuyo.</p>
                   <div className="bus-camera-links">
                     <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>

@@ -229,8 +229,6 @@ export interface BusCamerasOptions {
   watchesForNotices: boolean;
   // Whether that must also work with the page out of view, to record the incidents.
   worksOutOfView: boolean;
-  // Whether to draw the routes of the buses with an open camera.
-  showRoute: boolean;
   // The buses of the city's feed (src/buses/useBusSession.ts) under their cityBusKey, and how to ask for new ones.
   cityBusesByKey: Map<string, BusPosition>;
   refreshCityBuses: () => void;
@@ -542,12 +540,10 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
 
   // The route of each bus with an open camera. It is asked for again when the bus starts another trip and, while none was
   // found (a bus parked at the end of its line, for example), every time the bus moves.
-  const { showRoute } = options;
   const askedRoutesReference = useRef<Map<string, string>>(new Map());
   useEffect(() => {
     const askedRoutes: Map<string, string> = askedRoutesReference.current;
     [...askedRoutes.keys()].filter((identifier: string) => !openCameraIdentifiers.includes(identifier)).forEach((identifier: string) => askedRoutes.delete(identifier));
-    if (!showRoute) return;
     busPositions.filter((bus: BusPosition) => openCameraIdentifiers.includes(bus.identifier)).forEach((bus: BusPosition) => {
       const tripKey: string = tripKeyOf(bus);
       const known: BusRoute | undefined = busRoutes.get(bus.identifier);
@@ -568,10 +564,10 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
           keep(null, true);
         });
     });
-  }, [busPositions, openCameraIdentifiers, showRoute, busRoutes]);
+  }, [busPositions, openCameraIdentifiers, busRoutes]);
 
   useEffect(() => {
-    if (!map || !showRoute) return;
+    if (!map) return;
     const paths: LatitudeLongitude[][] = openCameraIdentifiers.flatMap((identifier: string) => {
       const path: LatitudeLongitude[] | null = busRoutes.get(identifier)?.path ?? null;
       return path ? [path] : [];
@@ -582,11 +578,10 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     return () => {
       lineGroup.remove();
     };
-  }, [map, showRoute, openCameraIdentifiers, busRoutes]);
+  }, [map, openCameraIdentifiers, busRoutes]);
 
   // Said about the first open camera without a line, and only while the drawing is asked for.
   const routeProblem: string = useMemo(() => {
-    if (!showRoute) return "";
     for (const bus of busPositions) {
       const route: BusRoute | undefined = busRoutes.get(bus.identifier);
       if (!openCameraIdentifiers.includes(bus.identifier) || route?.path) continue;
@@ -595,7 +590,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
       if (route) return `No se encontró el recorrido de ${bus.busNumber} (línea ${bus.line}) donde está ahora.`;
     }
     return "";
-  }, [showRoute, busPositions, busRoutes, openCameraIdentifiers]);
+  }, [busPositions, busRoutes, openCameraIdentifiers]);
 
   // How fresh the positions are, once a minute in the dev site's log.
   useEffect(() => {

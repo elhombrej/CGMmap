@@ -65,12 +65,9 @@ export interface UserSettings {
   showApproachingCameraBuses: boolean;
   // Whether a camera bus on its way to an incident that nobody marked is announced (src/busCameras/useBusNotices.ts).
   notifyApproachingCameraBuses: boolean;
-  // Whether this computer records by itself what those buses see of the accidents and stopped vehicles
-  // (src/busCameras/useIncidentRecordings.ts), and whether that list is unfolded in the detail drawer.
-  recordIncidents: boolean;
+  // Whether the list of what those buses recorded (src/busCameras/useIncidentRecordings.ts) is unfolded in the detail
+  // drawer.
   showsRecordingList: boolean;
-  // Draw the route of the chosen bus while its camera is in the drawer.
-  showCameraBusRoute: boolean;
   // The cameras in the bus cameras drawer, newest first, kept so they can be opened again after closing it or reloading.
   openBusCameras: CameraBus[];
   // Width of the bus cameras drawer, in pixels (dragged by its edge).
@@ -132,9 +129,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showAllCameraBuses: false,
   showApproachingCameraBuses: true,
   notifyApproachingCameraBuses: true,
-  recordIncidents: true,
   showsRecordingList: false,
-  showCameraBusRoute: true,
   openBusCameras: [],
   busDrawerWidth: 380,
   busCamerasPerRow: 1,
