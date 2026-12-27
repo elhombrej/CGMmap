@@ -54,8 +54,10 @@ const MAXIMUM_COMMENTS_PER_EVENT = 15;
 function doPost(event) {
   try {
     const request = JSON.parse((event.postData && event.postData.contents) || "{}");
-    if (request.action === "login") return jsonOutput(handleLogin(request));   // the only call that needs no token (Auth.gs)
+    if (request.action === "login") return jsonOutput(handleLogin(request));   // needs no token (Auth.gs)
+    if (request.action === "readDiagnosticLog") return jsonOutput(handleReadDiagnosticLog(request));   // needs its own key instead (DiagnosticLog.gs)
     if (!isTokenValid(request.token)) return jsonOutput({ error: AUTH_ERROR_TEXT });
+    if (request.action === "diagnosticLog") return jsonOutput(handleDiagnosticLog(request));   // DiagnosticLog.gs
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
     if (request.action === "controllerMark") return jsonOutput(saveControllerMark(request));   // ControllerMarks.gs
     if (request.action !== "review" && request.action !== "view" && request.action !== "comment" && request.action !== "relocate") return jsonOutput({ error: "unknown action" });

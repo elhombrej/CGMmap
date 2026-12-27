@@ -33,6 +33,8 @@
   --omnia-width: 380px;
   --omnia-open: 0px;
   --via-open: 0px;
+  --bus-open: 0px;
+  --right-panel-open: 0px;
   --via-width: var(--drawer-width);
   /* The travel-times table needs room for 14 columns; it still leaves some map visible. */
   --wide-drawer-width: min(1040px, calc(100vw - var(--sidebar-width) - 160px));
@@ -244,6 +246,7 @@ button, input, select { font: inherit; color: inherit; }
 .toggle-row + .toggle-row { border-top: 1px solid var(--adg-border); }
 .toggle-row .grow { flex: 1; min-width: 0; }
 .toggle-row .meta { font-size: 12px; color: var(--adg-muted-fg); font-variant-numeric: tabular-nums; }
+.toggle-row .meta.is-error { color: var(--adg-danger); }
 .switch { position: relative; width: 36px; height: 20px; flex: none; }
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
 .switch span { position: absolute; inset: 0; background: var(--adg-border); transition: background .3s var(--adg-ease); }
@@ -427,7 +430,7 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell.has-sidebar .map-canvas { left: var(--sidebar-width); }
 .app-shell.has-omnia { --omnia-open: var(--omnia-width); }
 .app-shell.has-via { --via-open: var(--via-width); }
-.app-shell { --omnia-extra: calc(var(--omnia-open) + var(--via-open)); }
+.app-shell { --omnia-extra: calc(var(--omnia-open) + var(--via-open) + var(--bus-open)); }
 .app-shell .map-canvas { right: var(--omnia-extra); }
 .app-shell.has-drawer .map-canvas { right: calc(var(--drawer-width) + var(--omnia-extra)); }
 .app-shell.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--omnia-extra)); }
@@ -448,7 +451,7 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell .detail-panel.side-panel.right { right: var(--omnia-extra); }
 .app-shell.has-drawer .detail-panel.side-panel.right { right: calc(var(--drawer-width) + var(--omnia-extra)); }
 .app-shell.has-drawer.drawer-wide .detail-panel.side-panel.right { right: calc(var(--wide-drawer-width) + var(--omnia-extra)); }
-.detail-header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--adg-border); }
+.detail-header { display: flex; align-items: center; gap: 12px; padding: 2px 6px 2px 14px; border-bottom: 1px solid var(--adg-border); }
 .detail-header .grow { flex: 1; }
 .app-shell.has-detail .map-canvas { right: calc(var(--detail-width) + var(--omnia-extra)); }
 .app-shell.has-detail.has-drawer .map-canvas { right: calc(var(--drawer-width) + var(--detail-width) + var(--omnia-extra)); }
@@ -504,9 +507,31 @@ button, input, select { font: inherit; color: inherit; }
 /* Event drawer (detail-panel): the copy and publish buttons stay at the bottom of the drawer, whatever loads
    above them, so they never move under the mouse. "Publicar en X" opens its list upward, inside the view. */
 .detail-panel .panel-scroll { display: flex; flex-direction: column; }
-.detail-panel .popup { flex: 1 0 auto; display: flex; flex-direction: column; }
+.detail-panel .popup { flex: 1 0 auto; display: flex; flex-direction: column; padding: 8px 14px; }
+/* Compact, so an incident leaves room for the list of buses on their way to it. */
+.detail-panel .popup-head { gap: 10px; }
+.detail-panel .popup-head .event-badge { width: 28px; height: 28px; }
+.detail-panel .popup-title { font-size: 14px; }
+.detail-panel .popup-table { margin-top: 6px; font-size: 12.5px; line-height: 1.4; }
+.detail-panel .popup-table td { padding: 2px 0; }
+.detail-panel .popup-table td:first-child { width: 1%; padding-right: 12px; white-space: nowrap; }
+.detail-panel .popup-table .row-select { padding-top: 0; padding-bottom: 0; border-bottom: 0; font-size: 12.5px; }
+.detail-panel .relocation-block, .detail-panel .post-note { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
+.detail-panel .relocation-block > .grow { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.detail-panel .relocation-actions { margin-top: 0; }
+.detail-panel .relocation-actions .text-link { letter-spacing: .05em; }
+.detail-panel .viewers-line, .detail-panel .review-banner { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
+.detail-panel .popup-actions { gap: 6px 8px; margin-top: 8px; }
+.detail-panel .popup-actions .button { padding: 6px 4px; letter-spacing: .08em; }
+.detail-panel .review-placeholder { min-height: 30px; }
+.detail-panel .approaching-buses, .detail-panel .approaching-none { margin: 8px -14px; padding: 6px; border-top: 1px solid var(--adg-border); }
+.detail-panel .approaching-none { padding: 8px 14px; }
+/* The buttons under it already bring a line. */
+.detail-panel .approaching-buses:has(+ .is-pinned), .detail-panel .approaching-none:has(+ .is-pinned) { border-bottom: 0; }
+.detail-panel .approaching-bus { padding: 4px 8px; font-size: 12.5px; }
+.detail-panel .approaching-buses-title { margin-bottom: 2px; }
 .detail-panel .popup-actions.is-pinned {
-  position: sticky; bottom: 0; z-index: 1; margin: auto -18px -14px; padding: 12px 18px 14px;
+  position: sticky; bottom: 0; z-index: 1; margin: auto -14px -8px; padding: 8px 14px;
   background: var(--adg-bg); border-top: 1px solid var(--adg-border);
 }
 .detail-panel .popup-actions.is-pinned .post-menu { flex-direction: column-reverse; }
@@ -776,6 +801,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .controller-pin::after {
   content: ""; background: var(--pin-color); opacity: .5; animation: controller-pulse 1.4s ease-out infinite; pointer-events: none; z-index: -1;
 }
+/* Without communication (black, NO_COMMUNICATION_COLOR in mapLayers.ts): a grey blink shows on light and dark maps. */
+.controller-pin[style*="#171717"]::after { background: #8a8a8a; opacity: .7; }
 @keyframes controller-pulse { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .controller-pin::after { animation: none; transform: scale(1.35); opacity: .3; } }
 /* Same regular octagon as the map pin: a white octagon with the coloured one inset, so the white edge is even on all
@@ -789,6 +816,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 
 /* State line of the controller popup (ControllerPopup in FeaturePopup.tsx). */
 .controller-state { margin: 4px 0 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; border-left: 3px solid var(--pin-color); background: color-mix(in srgb, var(--pin-color) 10%, transparent); }
+
+:root[data-theme="dark"] .controller-state[style*="#171717"] { border-left-color: var(--adg-fg); background: var(--adg-muted); }
 
 /* Traffic-light reports (createTrafficLightMarker in mapLayers.ts): an upright dark body with three lights,
    framed in the state colour. New reports of the last hours blink; doubtful places get a dashed frame. */
@@ -969,3 +998,82 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .relocation-pin { color: #7c3aed; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); cursor: grab; }
 .relocation-pin svg { fill: #fff; }
 .popup-table .row-select { width: 100%; padding-top: 3px; padding-bottom: 3px; font-size: 13px; }
+
+/* ---------- Bus cameras: drawer (src/components/BusCamerasDrawer.tsx) and purple buses on the map ---------- */
+.bus-marker.has-camera { --bus-color: #7c3aed; }
+/* On its way to the selected incident. */
+.bus-marker.has-camera.is-highlighted { --bus-color: #ea580c; transform: scale(1.25); }
+.bus-marker.has-camera.is-highlighted::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: rgba(234, 88, 12, .28); }
+/* The bus whose camera was clicked last: larger, inside a ring; its camera has a bar of the same colour. */
+.bus-marker.has-camera.is-chosen { transform: scale(1.5); }
+.bus-marker.has-camera.is-chosen::before { content: ""; position: absolute; inset: -7px; border: 2.5px solid #facc15; border-radius: 50%; background: rgba(18, 18, 18, .35); box-shadow: 0 0 0 1px #121212; }
+.bus-marker.has-camera.is-chosen .bus-arrow { position: relative; }
+/* A shadow per bus is redrawn on every movement of the map; the white outline is enough here. */
+.bus-marker.has-camera .bus-arrow { filter: none; }
+/* Left of every other right drawer, so the videos keep playing beside them. Its width gives way to theirs. */
+.app-shell.has-drawer { --right-panel-open: var(--drawer-width); }
+.app-shell.has-drawer.drawer-wide { --right-panel-open: var(--wide-drawer-width); }
+.app-shell.has-bus-cameras { --bus-open: var(--bus-width); --wide-drawer-width: min(1040px, calc(100vw - 480px)); }
+.app-shell { --bus-width: max(320px, min(var(--bus-drawer-width), calc(100vw - 380px - var(--right-panel-open) - var(--omnia-open) - var(--via-open)))); }
+.side-panel.right.bus-cameras-panel { width: var(--bus-width); right: calc(var(--right-panel-open) + var(--omnia-open) + var(--via-open)); }
+.drawer-resize-handle { position: absolute; z-index: 2; left: -4px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; touch-action: none; }
+.drawer-resize-handle::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; background: transparent; transition: background .2s; }
+.drawer-resize-handle:hover::after, .drawer-resize-handle:focus-visible::after, .is-resizing .drawer-resize-handle::after { background: var(--adg-teal); }
+.app-shell.is-resizing { user-select: none; }
+.app-shell.is-resizing .side-panel, .app-shell.is-resizing .map-canvas { transition: none; }
+@media (max-width: 760px) {
+  .side-panel.right.bus-cameras-panel { width: 100%; right: 0; z-index: 1002; }
+  .app-shell.has-bus-cameras .map-canvas { right: 0; }
+  .drawer-resize-handle { display: none; }
+}
+.bus-camera-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
+.bus-camera-sign-in { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
+.bus-camera-sign-in p { margin: 0; }
+.switch-options .bus-camera-sign-in { padding: 4px 0 12px; gap: 12px; }
+.approaching-buses { padding: 10px 12px 12px; border-bottom: 1px solid var(--adg-border); }
+.approaching-none { margin: 0; padding: 10px 20px; border-bottom: 1px solid var(--adg-border); }
+.approaching-buses-title { margin: 0 0 6px; padding: 0 8px; font-size: 12px; font-weight: 600; }
+.approaching-bus { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-left: 3px solid transparent; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.approaching-bus .icon { flex: none; color: #ea580c; }
+.approaching-bus .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.approaching-bus:hover { background: var(--adg-muted); }
+.approaching-bus.is-chosen { border-left-color: #facc15; background: var(--adg-muted); }
+.approaching-bus-distance { flex: none; color: var(--adg-muted-fg); }
+/* One or two cameras per row (src/components/BusCamerasDrawer.tsx sets the columns); the drawer scrolls. */
+.bus-video-grid { display: grid; align-items: start; gap: 2px; }
+.bus-camera-layout { flex: none; margin: 8px 12px; }
+.bus-camera-layout .mode-switch-option { padding: 5px 6px; }
+.bus-video { container-type: inline-size; margin: 0; min-width: 0; background: #121212; color: #fafafa; }
+.bus-video.is-chosen .bus-video-bar { box-shadow: inset 0 3px 0 #facc15; }
+.bus-video-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 6px 4px 12px; font-size: 14px; font-weight: 500; }
+.bus-video-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The buttons take their own line, icon above name; a wide camera has room for everything in one line. */
+.bus-video-actions { display: flex; flex: 1 0 100%; margin-left: -6px; }
+.bus-video-button { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 46px; padding: 4px 2px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 11.5px; line-height: 1.2; cursor: pointer; }
+.bus-video-channel { flex: none; padding: 5px 4px; border: 1px solid #555; background: #121212; color: inherit; font-size: 13px; }
+@container (min-width: 620px) {
+  .bus-video-bar { flex-wrap: nowrap; padding: 4px 6px 4px 12px; }
+  .bus-video-actions { flex: none; margin-left: 0; }
+  .bus-video-button { flex: none; flex-direction: row; gap: 6px; min-height: 40px; padding: 4px 9px; font-size: 13px; }
+}
+@container (max-width: 270px) {
+  .bus-video-button { min-height: 34px; }
+  .bus-video-button span:last-child { display: none; }
+}
+.bus-video-button:disabled { opacity: .35; cursor: default; }
+.bus-video-button:hover:not(:disabled) { color: var(--adg-teal); }
+.bus-video-screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: #000; cursor: crosshair; user-select: none; }
+.bus-video:fullscreen { display: flex; flex-direction: column; }
+/* As large as the screen allows, always in the shape of the picture: the zoom counts on it. */
+.bus-video:fullscreen .bus-video-screen { width: min(100%, calc((100vh - 60px) * 16 / 9)); margin: auto; }
+/* Two videos and the last picture of a cut one, one over the other; src/busCameras/busVideoPlayer.ts says which is seen. */
+.bus-video-picture { position: absolute; inset: 0; transform-origin: 0 0; }
+.bus-video-picture > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.bus-video-picture > video:not(.is-shown) { opacity: 0; }
+.bus-video-selection { position: absolute; z-index: 1; border: 2px solid #facc15; outline: 1px solid #121212; background: rgba(250, 204, 21, .15); pointer-events: none; }
+.bus-video-zoom { position: absolute; z-index: 1; right: 8px; bottom: 8px; padding: 2px 7px; font-size: 12px; color: #fafafa; background: rgba(0, 0, 0, .7); }
+.bus-video-paused { position: absolute; z-index: 1; right: 8px; top: 8px; display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-size: 12px; color: #fafafa; background: rgba(0, 0, 0, .8); }
+.bus-video-near { position: absolute; z-index: 1; left: 8px; top: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; color: #fff; background: #c2410c; pointer-events: none; }
+.bus-video-notice { position: absolute; z-index: 1; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 4px 10px; font-size: 12px; white-space: nowrap; color: #fafafa; background: rgba(0, 0, 0, .8); }
+.bus-video-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; font-size: 12px; text-align: center; background: rgba(0, 0, 0, .7); }
+.bus-video-message .button, .bus-video-paused .button { padding: 6px 10px; letter-spacing: .1em; }

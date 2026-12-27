@@ -2,6 +2,7 @@
 // These are personal conveniences only; everything shared between users lives on the server.
 // `usePersistentSettings` is used once in src/App.tsx, which passes values and setters down to the panels.
 
+import type { CameraBus } from "./busCameras/busCameraApi";
 import { useCallback, useState } from "react";
 import type { ViaPublicaState } from "./viaPublica/viaPublica";
 import type { WazeAreaPreset } from "./waze/wazeArea";
@@ -57,6 +58,21 @@ export interface UserSettings {
   keepDownSensors: boolean;
   // Sidebar sections the operator folded (by section key).
   collapsedSections: string[];
+  // "Buses OTTO" in the sidebar: the buses that carry a camera, and their drawer. The two options under it are
+  // independent: draw every connected bus, and draw the ones on their way to the selected incident.
+  showCameraBuses: boolean;
+  showAllCameraBuses: boolean;
+  showApproachingCameraBuses: boolean;
+  // Draw the route of the chosen bus while its camera is in the drawer.
+  showCameraBusRoute: boolean;
+  // Bus videos play without a time limit and open again by themselves when they are cut.
+  keepBusVideosOpen: boolean;
+  // The cameras in the bus cameras drawer, newest first, kept so they can be opened again after closing it or reloading.
+  openBusCameras: CameraBus[];
+  // Width of the bus cameras drawer, in pixels (dragged by its edge).
+  busDrawerWidth: number;
+  // How many cameras go side by side in that drawer.
+  busCamerasPerRow: 1 | 2;
   watchAccidents: boolean;
   watchStopped: boolean;
   playSound: boolean;
@@ -108,6 +124,14 @@ const DEFAULT_SETTINGS: UserSettings = {
   keepUteRedZones: true,
   keepDownSensors: true,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
+  showCameraBuses: false,
+  showAllCameraBuses: false,
+  showApproachingCameraBuses: true,
+  showCameraBusRoute: true,
+  keepBusVideosOpen: true,
+  openBusCameras: [],
+  busDrawerWidth: 380,
+  busCamerasPerRow: 1,
   watchAccidents: true,
   watchStopped: true,
   playSound: false,

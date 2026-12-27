@@ -12,6 +12,41 @@ The search box in the top bar finds streets, street numbers, corners ("Rivera y 
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
+## Bus cameras
+
+The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
+(`src/components/BusCamerasDrawer.tsx`). They come from the OTTO platform (`10.210.2.112`, only inside the CGM network),
+which has its own users: the form under the switch sends the password only to that server and keeps the session until the
+tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied or downloaded.
+The wheel zooms in on the picture, dragging a rectangle fills the camera with it, and the wheel goes back. With
+"Mantener los videos abiertos" (on by default) the videos of the drawer play while the page is in view and open again by
+themselves when they are cut, with the last picture on screen meanwhile. Between 800 and 300 m before the selected point a
+new connection opens behind the picture and replaces the old one (`src/busCameras/busVideoPlayer.ts`). The chosen bus stays marked, with its route, through a reload or a loss of signal, and a new
+version of the page waits until the cameras are closed. Without that option a video stops after 3 minutes, and "Abrir video" opens it. The page reads
+the server directly, so Edge or Chrome asks once for access to the local network.
+
+The switch only appears on computers that reach that server. The drawer is hidden while it has no camera. It opens beside the others, and closes the left panel
+when the map would run out of room.
+
+Two independent options say which buses are drawn; with neither in use, no bus is requested:
+
+- "Mostrar todos en el mapa": every connected bus, in purple.
+- "Mostrar los que van al punto elegido": the buses on their way to the selected Waze report, event, controller or traffic light, in orange, up to
+  5 km before it (`src/busCameras/approachingBuses.ts`). Each has a dotted line to the incident and a row in the
+  detail drawer, which goes to the bus on the map; with none on its way, it says so there. Its camera says "Cerca del punto" in the last 300 m. It joins the line of each bus in the city's feed with the paths of
+  the Intendencia's transport layer, which only answers inside its network.
+
+By default only the second one is on. A third option, also on by default, draws the route of the last clicked bus as a dotted line while its camera is in the drawer.
+
+Each bus reports about once a minute, and the report arrives up to a minute late. So the buses whose route is known (the
+chosen one and those on their way to the point) are drawn where they should be now: moved along the route at the average
+speed of their last reports, for up to 90 seconds (`src/busCameras/positionEstimate.ts`).
+
+While buses are drawn, OTTO is asked every 5 seconds and the city's feed every 10 (through the shared Apps Script copy).
+
+Only the dev site keeps a log of those requests and of page errors, without passwords, keys or user names
+(`src/diagnosticLog.ts`, `apps-script/DiagnosticLog.gs`). It lasts 6 hours and is read with a key that is not in this repository.
+
 ## Sign-in
 
 The map opens on a login page (`src/components/LoginGate.tsx`). The user and password are checked by the
