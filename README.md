@@ -5,7 +5,7 @@ travel times. Operators share one live view: when someone marks an accident or s
 **Visto** or **No ubicable**, everyone sees who did it, the pin stops blinking and gets a green or red ring.
 Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
 ring until someone decides, and the popup lists who opened it ("Abierto por").
-Omnia controllers work the same way: opening one gives it a light blue ring, and **On** / **Off** in its popup a
+Omnia controllers work the same way: opening one gives it a light blue ring, and **Encendido** / **Apagado** in its popup a
 green or red one. These marks do not expire: they stay until someone changes them or clicks "Quitar marca". They do
 not change Omnia, and a controller out of "On" keeps blinking under its ring.
 The search box in the top bar finds streets, street numbers, corners ("Rivera y Artigas") and places in
