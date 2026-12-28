@@ -7,7 +7,7 @@ import { useEffect, useRef, type ReactElement } from "react";
 import { Icon } from "../icons";
 import { startConfetti } from "./confetti";
 
-export const OTTO_UPDATE_TITLE: string = "¡Bienvenido OTTO!";
+export const OTTO_UPDATE_TITLE: string = "¡Bienvenido, OTTO!";
 export const OTTO_UPDATE_SUBTITLE: string = "No te pierdas nunca más un bondi.";
 
 interface OttoImprovement {
@@ -19,14 +19,14 @@ interface OttoImprovement {
 const OTTO_IMPROVEMENTS: OttoImprovement[] = [
   { iconName: "bus", text: <><b>Ver todos los OTTO</b> sin abrir la aplicación de escritorio.</> },
   { iconName: "history", text: <>Grabar transmisiones y <b>regresarlas en el tiempo dentro del mapa</b>.</> },
-  { iconName: "cctv", text: <><b>¡Los OTTO trabajan por vos!</b> Los colectivos automáticamente guardan grabación dentro de incidentes de siniestros y vehículos detenidos.</> },
+  { iconName: "cctv", text: <><b>¡Los OTTO trabajan por vos!</b> Los colectivos guardan automáticamente grabaciones en los incidentes de siniestros y vehículos detenidos.</> },
   { iconName: "route", text: <>Ver las <b>rutas completas asignadas</b> a los colectivos en tiempo real.</> },
-  { iconName: "bell", text: <>Alertas de <b>notificaciones si los colectivos graban incidentes</b> que no hayas visto.</> },
+  { iconName: "bell", text: <>Alertas y <b>notificaciones si los colectivos graban incidentes</b> que no hayas visto.</> },
   { iconName: "map-pin", text: <><b>Poner puntos en el mapa</b> (clic derecho) para que avise si pasan colectivos.</> },
-  { iconName: "zap", text: <>Mejoras en rendimiento y <b>la transmisión nunca se corta</b>, como pasa en el programa de escritorio.</> },
-  { iconName: "search", text: <>Zoom mejorado y mejora de video por Microsoft Edge.</> },
+  { iconName: "zap", text: <>Mejoras de rendimiento: <b>la transmisión nunca se corta</b>, como sí pasa en el programa de escritorio.</> },
+  { iconName: "search", text: <>Zoom mejorado y mejora de video con Microsoft Edge.</> },
   { iconName: "table", text: <>Los <b>incidentes presentan la lista de colectivos</b> que pasarán por el lugar.</> },
-  { iconName: "check", text: <>Entre otras pequeñas mejoras de UI y UX.</> },
+  { iconName: "check", text: <>Y otras pequeñas mejoras de UI y UX.</> },
 ];
 
 interface OttoUpdateDialogProps {
