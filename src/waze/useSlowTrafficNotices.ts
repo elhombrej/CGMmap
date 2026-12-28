@@ -1,5 +1,5 @@
 // "Avisar demoras" (Waze options of the left sidebar): notices of the congestion lines and the drivers' traffic reports
-// of the Waze feed, for the levels chosen there (settings.slowTrafficLevels, 4 and 5 by default). src/App.tsx passes what
+// of the Waze feed, for the levels chosen there (settings.slowTrafficLevels, only 5 by default). src/App.tsx passes what
 // is inside the operator's area, only what runs close to a camera counts, announces the new notices, and hands the list to "Recientes" in
 // src/components/AlertsDrawer.tsx.
 //
@@ -40,7 +40,7 @@ export const SLOW_TRAFFIC_LEVELS: Array<{ level: number; label: string }> = [
   { level: 5, label: "Nivel 5 · Calle bloqueada" },
 ];
 
-export const DEFAULT_SLOW_TRAFFIC_LEVELS: number[] = [DELAY_LEVEL, BLOCKED_LEVEL];
+export const DEFAULT_SLOW_TRAFFIC_LEVELS: number[] = [BLOCKED_LEVEL];
 
 // A demora is announced only if some part of it is this close to a camera, whatever the chosen area: about two blocks,
 // so the operator can look at it.
