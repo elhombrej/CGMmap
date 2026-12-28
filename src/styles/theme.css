@@ -702,10 +702,11 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 :root[data-theme="dark"] .otto-improvements .icon { color: #a78bfa; }
 @keyframes otto-dialog-in { from { opacity: 0; transform: scale(.92); } }
 
-/* The row that SwitchSpotlight.tsx points out: its huge shadow darkens the rest of the screen, and its edge shines. */
-.switch-spotlight { position: fixed; z-index: 1290; border-radius: 8px; pointer-events: none; opacity: 0; transition: opacity .25s; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45); }
-.switch-spotlight.is-shown { opacity: 1; }
-.switch-spotlight::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #a78bfa; box-shadow: 0 0 18px 4px rgba(167, 139, 250, .9), inset 0 0 14px rgba(167, 139, 250, .55); animation: switch-spotlight-shine 1s ease-in-out infinite alternate; }
+/* The row that SwitchSpotlight.tsx points out: its huge shadow darkens the rest of the screen, and its edge shines. It
+   closes in on the row as it fades in, and opens as it fades out (FADE_MILLISECONDS there). */
+.switch-spotlight { position: fixed; z-index: 1290; border-radius: 8px; pointer-events: none; opacity: 0; transform: scale(1.08, 1.5); transition: opacity .6s ease-in-out, transform .6s ease-in-out; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45); }
+.switch-spotlight.is-shown { opacity: 1; transform: none; }
+.switch-spotlight::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #a78bfa; box-shadow: 0 0 18px 4px rgba(167, 139, 250, .9), inset 0 0 14px rgba(167, 139, 250, .55); animation: switch-spotlight-shine 1.2s ease-in-out infinite alternate; }
 @keyframes switch-spotlight-shine { from { opacity: .45; } }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,6 +13,8 @@ interface SwitchSpotlightProps {
 }
 
 const SPOTLIGHT_MILLISECONDS: number = 3000;
+// After that it fades out; as long as the transition of .switch-spotlight in theme.css.
+const FADE_MILLISECONDS: number = 600;
 // The panel may be sliding in or unfolding: the row is looked for during this time, and brought into view again after it.
 const SETTLE_MILLISECONDS: number = 500;
 const MARGIN_PIXELS: number = 6;
@@ -50,10 +52,11 @@ export function SwitchSpotlight({ switchKeys, onEnd }: SwitchSpotlightProps): Re
         hasSettled = true;
         revealInContainer(row);
       }
-      if (shownAt === null ? now - startTime > SETTLE_MILLISECONDS : !row || now - shownAt > SPOTLIGHT_MILLISECONDS) {
+      if (shownAt === null ? now - startTime > SETTLE_MILLISECONDS : !row || now - shownAt > SPOTLIGHT_MILLISECONDS + FADE_MILLISECONDS) {
         onEndReference.current();
         return;
       }
+      if (shownAt !== null && now - shownAt > SPOTLIGHT_MILLISECONDS) setIsShown(false);
       if (row && frameReference.current) {
         const box: DOMRect = row.getBoundingClientRect();
         Object.assign(frameReference.current.style, {
