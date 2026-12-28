@@ -48,6 +48,8 @@ export interface WazeLineFeature {
   details: Array<[string, string]>;
   // When Waze first reported the jam (0 when unknown), used as "Fecha inicio" in the copied row.
   publishedAt: number;
+  // Only on congestions: the numbers behind `details`, for the notices of slow traffic. A null speed is unknown.
+  jam?: { level: number; delaySeconds: number; speedKmh: number | null; lengthMeters: number };
 }
 
 // The latest parsed Waze feed (parsed in the browser by shared/wazeParser.ts).

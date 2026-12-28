@@ -385,10 +385,19 @@ button, input, select { font: inherit; color: inherit; }
 .detail-far .map-pin.is-report { transform: scale(.45); opacity: .75; box-shadow: none; }
 .detail-far .map-pin.is-camera { transform: scale(.55); box-shadow: none; }
 .detail-far .map-pin.is-report svg, .detail-far .map-pin.is-camera svg { visibility: hidden; }
-.leaflet-marker-icon:hover .map-pin.is-report, .leaflet-marker-icon:hover .map-pin.is-camera { transform: none; opacity: 1; }
+/* Under the mouse every pin grows, whatever the zoom. */
+.leaflet-marker-icon:hover .map-pin.is-camera { transform: scale(1.5); opacity: 1; }
+.leaflet-marker-icon:hover .map-pin.is-report { transform: scale(1.35); opacity: 1; }
+.leaflet-marker-icon:hover .map-pin.is-signal, .leaflet-marker-icon:hover .map-pin.is-priority, .leaflet-marker-icon:hover .map-pin.is-own { transform: scale(1.2); }
+.map-pin.is-priority, .map-pin.is-own { transition: transform .25s var(--adg-ease); }
+.is-small-pin::before { content: ""; position: absolute; inset: -5px; }
+/* Crowded cameras and reports moved apart (src/map/hoverSpread.ts): full size, so they can be told apart. */
+.is-spread:not(:hover) .map-pin.is-report, .is-spread:not(:hover) .map-pin.is-camera { transform: none; opacity: 1; }
+.is-spread .map-pin svg { visibility: visible !important; }
 .leaflet-marker-icon:hover .map-pin svg { visibility: visible; }
 .detail-mid .waze-line { stroke-width: 3px; stroke-opacity: .6; }
 .detail-far .waze-line { stroke-width: 2.5px; stroke-opacity: .45; }
+.waze-line, .via-publica-line { transition: stroke-width .15s var(--adg-ease), stroke-opacity .15s; }
 @keyframes pin-pulse { 0% { transform: scale(.6); opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
 
 .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
@@ -405,6 +414,10 @@ button, input, select { font: inherit; color: inherit; }
 .bus-arrow .dot { display: none; fill: var(--bus-color); stroke: #fff; stroke-width: 1.6; }
 .bus-arrow.is-unknown .head { display: none; }
 .bus-arrow.is-unknown .dot { display: block; }
+
+.is-bus-pin::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+.bus-marker { transition: transform .15s var(--adg-ease); }
+.is-bus-pin:hover .bus-marker, .is-bus-pin:hover .bus-marker.has-camera { transform: scale(1.8); }
 
 /* ---------- Leaflet restyle ---------- */
 .leaflet-popup-content-wrapper {
@@ -425,6 +438,8 @@ button, input, select { font: inherit; color: inherit; }
 .rich-tooltip .tooltip-subtext { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--adg-muted-fg); }
 /* "Vía pública" lines thin out when zoomed far, like the Waze lines. */
 .detail-far .via-publica-line { stroke-width: 3; }
+/* The line under the mouse (createHitLine in MapView.tsx), at any zoom. */
+.map-canvas .waze-line.is-hovered, .map-canvas .via-publica-line.is-hovered { stroke-width: 9px; stroke-opacity: 1; }
 .leaflet-bar { border: 1px solid var(--adg-border) !important; box-shadow: var(--adg-shadow-hover) !important; border-radius: 0 !important; }
 .leaflet-bar a { background: var(--adg-card); color: var(--adg-fg); border-radius: 0 !important; border-color: var(--adg-border); width: 36px; height: 36px; line-height: 36px; }
 .leaflet-bar a:hover { color: var(--adg-teal-ink); background: var(--adg-muted); }
@@ -757,7 +772,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
   transition: transform .25s var(--adg-ease);
 }
 .sensor-pin .sensor-icon { position: relative; display: grid; place-items: center; color: #fff; }
-.leaflet-marker-icon:hover .sensor-pin .sensor-diamond { transform: rotate(45deg) scale(1.12); }
+.leaflet-marker-icon:hover .sensor-pin .sensor-diamond { transform: rotate(45deg) scale(1.25); }
 .sensor-pin.is-ignored .sensor-diamond { box-shadow: 0 1px 3px rgba(18, 18, 18, .3); opacity: .85; }
 .sensor-pin.is-down::after {
   content: ""; position: absolute; width: var(--sensor-size); height: var(--sensor-size); transform: rotate(45deg);
@@ -802,7 +817,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .controller-pin .controller-mark-ring.is-confirmed { background: var(--review-confirmed); }
 .controller-pin .controller-mark-ring.is-not-found { background: var(--review-not-found); }
 .controller-pin .controller-icon { position: relative; display: grid; place-items: center; color: #fff; }
-.leaflet-marker-icon:hover .controller-pin .controller-octagon { transform: scale(1.12); }
+.leaflet-marker-icon:hover .controller-pin .controller-octagon { transform: scale(1.3); }
 .controller-pin::after {
   content: ""; background: var(--pin-color); opacity: .5; animation: controller-pulse 1.4s ease-out infinite; pointer-events: none; z-index: -1;
 }
@@ -840,7 +855,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .traffic-light-pin.is-in_progress .traffic-light-body i:nth-child(1) { background: #dc2626; box-shadow: 0 0 6px #dc2626; }
 .traffic-light-pin.is-resolved { opacity: .8; }
 .traffic-light-pin.is-doubtful .traffic-light-body { border-style: dashed; }
-.leaflet-marker-icon:hover .traffic-light-body { transform: scale(1.12); }
+.leaflet-marker-icon:hover .traffic-light-body { transform: scale(1.25); }
 .traffic-light-count {
   position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center;
   background: #fff; color: #1c1917; border: 1.5px solid var(--pin-color); font-size: 10px; font-weight: 700; line-height: 1;

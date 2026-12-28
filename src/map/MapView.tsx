@@ -17,6 +17,7 @@ import { iconSvgMarkup } from "../icons";
 import type { CameraFeature } from "./parseKml";
 import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
 import { OverlapFan, type FanPin } from "./overlapFan";
+import { HoverSpread } from "./hoverSpread";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState} from "./mapLayers";
 import { copyPlainText, describeEvent, firstNameOf, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
@@ -143,6 +144,18 @@ function detailLevelForZoom(zoom: number): DetailLevel {
   return "detail-near";
 }
 
+// The invisible wide line over a thin one, which takes the mouse for it: the thin one is hard to hit. While the mouse is on
+// it the visible line is thicker and solid (`is-hovered` in theme.css).
+const HIT_LINE_WEIGHT: number = 20;
+function createHitLine(coordinates: LatitudeLongitude[], visibleLine: L.Polyline): L.Polyline {
+  const setHovered = (isHovered: boolean): void => {
+    visibleLine.getElement()?.classList.toggle("is-hovered", isHovered);
+  };
+  return L.polyline(coordinates, { weight: HIT_LINE_WEIGHT, opacity: 0, lineCap: "round" })
+    .on("mouseover", () => setHovered(true))
+    .on("mouseout", () => setHovered(false));
+}
+
 // What a right click on the map shows. `onAddPoint` is null where the buses cannot be followed.
 function createStreetPopupContent(onAddPoint: (() => void) | null): HTMLElement {
   const content: HTMLElement = document.createElement("div");
@@ -196,6 +209,8 @@ export function MapView(props: MapViewProps): ReactElement {
   const uteGroupReference = useRef<L.LayerGroup>(L.layerGroup());
   // Bubble effect for important pins on top of each other (src/map/overlapFan.ts); made with the map.
   const overlapFanReference = useRef<OverlapFan | null>(null);
+  // The same for the cameras and the ordinary reports, which spread on hover (src/map/hoverSpread.ts).
+  const hoverSpreadReference = useRef<HoverSpread | null>(null);
   const popupContainer: HTMLDivElement = useMemo(() => document.createElement("div"), []);
   const popupReference = useRef<L.Popup | null>(null);
   // Callbacks change on every App render; refs let the Leaflet handlers always call the latest one.
@@ -232,6 +247,7 @@ export function MapView(props: MapViewProps): ReactElement {
     placeGroupReference.current.addTo(leafletMap);
     ownPointGroupReference.current.addTo(leafletMap);
     overlapFanReference.current = new OverlapFan(leafletMap);
+    hoverSpreadReference.current = new HoverSpread(leafletMap);
     const container: HTMLElement = leafletMap.getContainer();
     const applyDetailLevel = (): void => {
       const level: DetailLevel = detailLevelForZoom(leafletMap.getZoom());
@@ -321,14 +337,20 @@ export function MapView(props: MapViewProps): ReactElement {
   useEffect(() => {
     const cameraGroup: L.LayerGroup = cameraGroupReference.current;
     cameraGroup.clearLayers();
-    if (!props.showCameras) return;
+    const markers: L.Marker[] = [];
+    if (!props.showCameras) {
+      hoverSpreadReference.current?.registerPins("cameras", markers);
+      return;
+    }
     props.cameras.forEach((camera: CameraFeature) => {
         const marker: L.Marker = createPinMarker(camera.coordinates, "cctv", CAMERA_COLOR, "camera");
         // Hovering shows the whole camera card; clicking copies the name for the video system.
-        marker.bindTooltip(cameraTooltipMarkup(camera), { direction: "top", offset: [0, -8], className: "rich-tooltip" });
+        marker.bindTooltip(cameraTooltipMarkup(camera), { direction: "top", offset: [0, -14], className: "rich-tooltip" });
         marker.on("click", () => onCameraClickReference.current(camera));
         cameraGroup.addLayer(marker);
+        markers.push(marker);
       });
+    hoverSpreadReference.current?.registerPins("cameras", markers);
   }, [props.cameras, props.showCameras]);
 
   // "Actividad en vía pública": one coloured line per affected block (colour = kind of closure, see
@@ -348,7 +370,7 @@ export function MapView(props: MapViewProps): ReactElement {
           dashArray: work.stateCode === "PROXIMO" ? "2 8" : undefined,
           interactive: false,
         });
-        const hitLine: L.Polyline = L.polyline(line, { color: work.color, weight: 16, opacity: 0, lineCap: "round" });
+        const hitLine: L.Polyline = createHitLine(line, visibleLine);
         hitLine.bindTooltip(tooltip, { sticky: true, className: "rich-tooltip" });
         hitLine.on("click", () => onSelectReference.current({ kind: "work", identifier: work.identifier }));
         viaPublicaGroup.addLayer(visibleLine);
@@ -537,7 +559,9 @@ export function MapView(props: MapViewProps): ReactElement {
     wazeGroup.clearLayers();
     // Accidents, stopped vehicles and traffic-light faults join the bubbles; ordinary reports do not.
     const fanPins: FanPin[] = [];
+    const reportMarkers: L.Marker[] = [];
     if (!props.showWaze || !props.wazeSnapshot) {
+      hoverSpreadReference.current?.registerPins("waze", reportMarkers);
       overlapFanReference.current?.registerPins("waze", fanPins);
       return;
     }
@@ -551,10 +575,13 @@ export function MapView(props: MapViewProps): ReactElement {
         // theme.css thins and fades these when zoomed out (see DetailLevel).
         className: "waze-line",
         dashArray: line.layer === "irregularities" ? "6 8" : undefined,
+        interactive: false,
       });
-      polyline.bindTooltip(line.name, { sticky: true });
-      polyline.on("click", () => onSelectReference.current({ kind: "line", identifier: line.identifier }));
+      const hitLine: L.Polyline = createHitLine(line.coordinates, polyline);
+      hitLine.bindTooltip(line.name, { sticky: true });
+      hitLine.on("click", () => onSelectReference.current({ kind: "line", identifier: line.identifier }));
       wazeGroup.addLayer(polyline);
+      wazeGroup.addLayer(hitLine);
     });
     props.wazeSnapshot.alerts.forEach((alert: WazeAlertFeature) => {
       const marker: L.Marker = alert.priorityKind
@@ -564,8 +591,10 @@ export function MapView(props: MapViewProps): ReactElement {
       marker.on("click", () => onSelectReference.current({ kind: "alert", identifier: alert.identifier }));
       wazeGroup.addLayer(marker);
       if (alert.priorityKind || isWazeTrafficLightFault(alert)) fanPins.push({ marker, color: alert.color });
+      else reportMarkers.push(marker);
     });
     overlapFanReference.current?.registerPins("waze", fanPins);
+    hoverSpreadReference.current?.registerPins("waze", reportMarkers);
   }, [props.wazeSnapshot, props.showWaze, ringStateByIdentifier]);
 
   // "Reubicar": one draggable pin, dropped where the incident really is. Only its first position is read from

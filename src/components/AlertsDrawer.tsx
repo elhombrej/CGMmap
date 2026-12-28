@@ -2,7 +2,7 @@
 // pick the tab: "Recientes" (a tab of its own), then "Todo" and one per source (Waze / Semáforos / Sensores; Omnia has its own drawer, src/components/OmniaDrawer.tsx,
 // and its controllers out of "On" are also in "Recientes").
 // "Recientes" is this operator's own inbox: every current notification of every source (Waze events, open traffic-light reports, down sensors,
-// controllers out of "On", camera buses on their way to an incident nobody marked), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
+// controllers out of "On", camera buses on their way to an incident nobody marked, slow traffic when its switch is on), newest first, until the operator clears it with "Listo" or "Limpiar todo". Clearing
 // is personal, kept in this browser only (src/hooks/useClearedRecents.ts), and changes nothing for others. "Todo"
 // holds one folding section per source (all open at first), with the same filters as each source's own tab. The row
 // of whatever was opened last is highlighted. Traffic-light rows carry tags for the other sources of the same
@@ -30,6 +30,7 @@ import type { OmniaController } from "../controllers/useControllerStatus";
 import { isOwnPoint } from "../busCameras/ownPointIdentifier";
 import type { BusNotice } from "../busCameras/useBusNotices";
 import type { VideoNotice } from "../busCameras/useVideoNotices";
+import { describeSlowTraffic, type SlowTrafficNotice } from "../waze/useSlowTrafficNotices";
 import { BusNoticeBadges } from "./BusNoticeBadges";
 import { ControllerRow } from "./OmniaDrawer";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
@@ -75,6 +76,9 @@ interface AlertsDrawerProps {
   // The first video of each incident marked "No ubicable", listed only in "Recientes".
   videoNotices: VideoNotice[];
   onOpenVideoNotice: (notice: VideoNotice) => void;
+  // Slow traffic ("Avisar demoras y tránsito lento"), listed only in "Recientes"; empty while the switch is off.
+  slowTrafficNotices: SlowTrafficNotice[];
+  onOpenSlowTraffic: (notice: SlowTrafficNotice) => void;
   // Operators' On / Off / opened marks, shown as a tag on the controller rows.
   controllerMarks: ControllerMarks;
   onOpenController: (controller: OmniaController) => void;
@@ -211,6 +215,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     ...props.downControllers.map((controller: OmniaController) => ({ key: recentKeys.controller(controller.identifier, controller.status), time: controller.alarmSince ?? controller.lastReportedAt ?? 0, element: renderController(controller) })),
     ...props.busNotices.map((notice: BusNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <BusNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenBusNotice(notice)} /> })),
     ...props.videoNotices.map((notice: VideoNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <VideoNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenVideoNotice(notice)} /> })),
+    ...props.slowTrafficNotices.map((notice: SlowTrafficNotice) => ({ key: notice.key, time: notice.createdAt, element: <SlowTrafficRow notice={notice} isNew={isNewKey(notice.key)} isLastOpened={lastOpened?.kind === notice.selection.kind && lastOpened.identifier === notice.selection.identifier} now={props.now} onOpen={() => props.onOpenSlowTraffic(notice)} /> })),
   ];
   const recentItems = currentItems
     .filter((item) => !(item.incidentKeys ?? [item.key]).some(isCleared))
@@ -473,6 +478,21 @@ function VideoNoticeRow({ notice, isNew, now, onOpen }: { notice: VideoNotice; i
           <span className="tag is-not-found">No ubicable</span>
           <span className="tag is-source">Ver grabación</span>
         </div>
+      </div>
+    </button>
+  );
+}
+
+// A congestion or a driver's report of slow traffic.
+function SlowTrafficRow({ notice, isNew, isLastOpened, now, onOpen }: { notice: SlowTrafficNotice; isNew: boolean; isLastOpened: boolean; now: number; onOpen: () => void }): ReactElement {
+  return (
+    <button className={`event-row ${isNew ? "is-unread" : ""} ${isLastOpened ? "is-last-opened" : ""}`} onClick={onOpen} title="Ver en el mapa">
+      <span className="event-badge" style={{ ["--pin-color" as string]: notice.color }}>
+        <Icon name="turtle" size={16} strokeWidth={2} />
+      </span>
+      <div className="grow">
+        <div className="event-title">{describeSlowTraffic(notice)}</div>
+        <div className="event-meta">{notice.detail} · avisado {formatTimeAgo(notice.createdAt, now)}</div>
       </div>
     </button>
   );

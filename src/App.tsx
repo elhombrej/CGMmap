@@ -64,6 +64,7 @@ import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown, wazeAlertKind } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, incidentIdentifiersOf, memberIdentifiersOf, mergeTrafficLightFaults, selectNewIncidents, type GroupedEvents } from "./waze/eventGroups";
+import { describeSlowTraffic, findSlowTraffic, useSlowTrafficNotices, type SlowTraffic, type SlowTrafficNotice } from "./waze/useSlowTrafficNotices";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
@@ -97,6 +98,8 @@ interface Toast {
   busNotice?: BusNotice;
   // The video of a "No ubicable" incident it is about: a click opens the incident with its recordings.
   videoNotice?: VideoNotice;
+  // The slow traffic it is about: a click opens its line or report.
+  slowTrafficNotice?: SlowTrafficNotice;
   // Feedback of the operator's own action (notify): shown even during the startup calm.
   isFeedback?: boolean;
   // Set when the toast is closing: it slides out to the right (CSS "is-tucked") and is removed once that ends.
@@ -607,6 +610,28 @@ export function App(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds, settings.combineSimilarReports, groupedEvents, trafficLights.groups, trafficLights.removedWazeFaultKeys, controllerStatus.controllers]);
 
+  // "Avisar demoras y tránsito lento": like the other notices, they do not depend on what the map draws ("Qué mostrar").
+  const coveredAlerts: WazeAlertFeature[] = useMemo(() => (settings.notifySlowTraffic ? (sharedState.wazeSnapshot?.alerts ?? []).filter(areaFilter.isAlertCovered) : []), [settings.notifySlowTraffic, sharedState.wazeSnapshot, areaFilter]);
+  const coveredLines: WazeLineFeature[] = useMemo(() => (settings.notifySlowTraffic ? (sharedState.wazeSnapshot?.lines ?? []).filter(areaFilter.isLineCovered) : []), [settings.notifySlowTraffic, sharedState.wazeSnapshot, areaFilter]);
+  const slowTraffic: SlowTraffic[] | null = useMemo(() => (settings.notifySlowTraffic && hasWazeData ? findSlowTraffic(coveredAlerts, coveredLines) : null), [settings.notifySlowTraffic, hasWazeData, coveredAlerts, coveredLines]);
+  const announceSlowTraffic = useCallback((newNotices: SlowTrafficNotice[]): void => {
+    const currentSettings = settingsReference.current;
+    const summary: string = newNotices.length === 1 ? describeSlowTraffic(newNotices[0]) : `${newNotices.length} demoras o tránsito lento`;
+    if (newNotices.length <= 3) {
+      newNotices.forEach((notice: SlowTrafficNotice) => showToast({ text: describeSlowTraffic(notice), detail: notice.detail, iconName: "turtle", color: notice.color, eventIdentifier: null, slowTrafficNotice: notice }, 9000));
+    } else {
+      showToast({ text: summary, detail: "Están en Recientes", iconName: "turtle", color: "#dc2626", eventIdentifier: null }, 9000);
+    }
+    if (currentSettings.playSound) playBeep();
+    if (currentSettings.browserNotifications && "Notification" in window && Notification.permission === "granted" && !isStartingUp()) {
+      try {
+        new Notification(summary, { body: "Mapa CGM · Waze" });
+      } catch {
+        // Some browsers only allow notifications from a service worker: ignore.
+      }
+    }
+  }, [showToast]);
+  const slowTrafficNotices: SlowTrafficNotice[] = useSlowTrafficNotices(slowTraffic, announceSlowTraffic);
 
   // Streets and corners of every accident and stopped vehicle are looked up as soon as it appears, two at a
   // time, so its drawer and its "Copiar información" / "Copiar fila" are ready when the operator opens it.
@@ -627,14 +652,15 @@ export function App(): ReactElement {
     };
   }, [trackedEvents]);
 
-  // Fast lookups for the popup and selection coordinates.
+  // Fast lookups for the popup and selection coordinates. What the map hides is there too while slow traffic is
+  // announced, so its notices can always be opened.
   const alertsByIdentifier: Map<string, WazeAlertFeature> = useMemo(
-    () => new Map((wazeSnapshot?.alerts ?? []).map((alert: WazeAlertFeature) => [alert.identifier, alert])),
-    [wazeSnapshot],
+    () => new Map([...coveredAlerts.filter((alert: WazeAlertFeature) => alert.alertType === "JAM"), ...(wazeSnapshot?.alerts ?? [])].map((alert: WazeAlertFeature) => [alert.identifier, alert])),
+    [wazeSnapshot, coveredAlerts],
   );
   const linesByIdentifier: Map<string, WazeLineFeature> = useMemo(
-    () => new Map((wazeSnapshot?.lines ?? []).map((line: WazeLineFeature) => [line.identifier, line])),
-    [wazeSnapshot],
+    () => new Map([...coveredLines, ...(wazeSnapshot?.lines ?? [])].map((line: WazeLineFeature) => [line.identifier, line])),
+    [wazeSnapshot, coveredLines],
   );
   const eventsByIdentifier: Map<string, TrackedEvent> = useMemo(
     // Every report of a group leads to the group, so a hidden report found by search opens the combined event,
@@ -1235,6 +1261,14 @@ export function App(): ReactElement {
     setUnfoldedIncidentIdentifier(notice.incident.identifier);
   }, [openEvent]);
 
+  // The queue may have a new identifier in Waze since its pop-up appeared; the notice of the list has the current one.
+  const openSlowTraffic = useCallback((notice: SlowTrafficNotice): void => {
+    const current: SlowTrafficNotice = slowTrafficNotices.find((candidate: SlowTrafficNotice) => candidate.key === notice.key) ?? notice;
+    setSelection(current.selection);
+    setFocusRequest({ coordinates: current.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
+    if (isNarrowScreen()) closeRightPanel("alerts");
+  }, [slowTrafficNotices, closeRightPanel]);
+
   // What the top-bar search finds under "Servicios" (src/components/GlobalSearch.tsx): every Omnia controller (any
   // status), Omnia camera, Acyclica sensor, traffic-light corner of the sheet, vía pública work and the Waze reports
   // that are not accidents or stopped vehicles (those are already under "Eventos"). Picking one opens its popup.
@@ -1592,6 +1626,8 @@ export function App(): ReactElement {
         onOpenBusNotice={openBusNotice}
         videoNotices={videoNotices}
         onOpenVideoNotice={openVideoNotice}
+        slowTrafficNotices={slowTrafficNotices}
+        onOpenSlowTraffic={openSlowTraffic}
         controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
@@ -1679,6 +1715,7 @@ export function App(): ReactElement {
             if (!toast.isPersistent) removeToast();
             if (toast.busNotice) openBusNotice(toast.busNotice);
             else if (toast.videoNotice) openVideoNotice(toast.videoNotice);
+            else if (toast.slowTrafficNotice) openSlowTraffic(toast.slowTrafficNotice);
             else if (toast.eventIdentifier) openEvent(toast.eventIdentifier);
             else if (toast.coordinates) setFocusRequest({ coordinates: toast.coordinates, requestNumber: Date.now(), shouldKeepZoom: false });
           };

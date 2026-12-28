@@ -118,6 +118,7 @@ export function parseWazeFeed(rawFeed: RawWazeFeed, fetchedAt: number): WazeSnap
       city: readText(rawJam.city),
       coordinates,
       publishedAt: Number(rawJam.pubMillis) || 0,
+      jam: { level, delaySeconds: Number(rawJam.delay) || 0, speedKmh: Number.isFinite(speed) ? speed : null, lengthMeters: Number(rawJam.length) || 0 },
       details: [
         ["Nivel", String(level)],
         ["Velocidad", Number.isFinite(speed) ? `${Math.round(speed)} km/h` : ""],

@@ -12,6 +12,19 @@ The search box in the top bar finds streets, street numbers, corners ("Rivera y 
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
+## Slow traffic
+
+"Avisar demoras y tránsito lento", in the Waze options of the left panel and off by default, brings a pop-up and an item in
+"Recientes" for the congestion lines of level 3 or more with a delay of at least a minute, and for the drivers' traffic
+reports, inside the chosen area (`src/waze/useSlowTrafficNotices.ts`). There is one per street and queue, until 30 minutes
+after Waze drops it. It works with those kinds hidden on the map.
+
+## Pins and lines under the mouse
+
+Pins and buses grow and lines thicken under the mouse. Lines take it from 10 px on each side, buses from 9. Cameras and ordinary Waze reports
+that are too close together move apart while the mouse rests on them (`src/map/hoverSpread.ts`); accidents, traffic lights
+and the other important pins fold into a bubble instead (`src/map/overlapFan.ts`).
+
 ## Bus cameras
 
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer

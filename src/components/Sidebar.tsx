@@ -520,6 +520,10 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
         ))}
       </div>
       <div style={{ marginTop: 10 }}>
+        <ToggleRow label="Avisar demoras y tránsito lento" isChecked={settings.notifySlowTraffic} onChange={(isChecked) => updateSettings({ notifySlowTraffic: isChecked })} />
+      </div>
+      <p className="small muted switch-note">Avisa cuando Waze marca tránsito lento con un minuto o más de retraso, o lo reporta un conductor, dentro de la zona elegida abajo. Un aviso por calle mientras dure.</p>
+      <div style={{ marginTop: 10 }}>
         <ToggleRow label="Combinar reportes similares" isChecked={settings.combineSimilarReports} onChange={(isChecked) => updateSettings({ combineSimilarReports: isChecked })} />
       </div>
       <p className="small muted switch-note">Varios reportes del mismo incidente se ven como uno, con la cantidad: a menos de 200 m (aunque sean de calles distintas, como una esquina) o a menos de 500 m en la misma calle, sin importar el sentido. Se recuerdan 3 horas desde el último reporte, así que uno que Waze vuelve a enviar no avisa de nuevo y conserva su "Visto" y sus comentarios. Avisa solo el primero.</p>

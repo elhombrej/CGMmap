@@ -246,7 +246,7 @@ export class BusLayer {
       if (!entry) {
         const isHeadingKnown: boolean = bus.heading !== null;
         const angle: number = bus.heading ?? 0;
-        const marker: L.Marker = L.marker(bus.coordinates, { icon: this.createIcon(angle, isHeadingKnown), zIndexOffset: 200 });
+        const marker: L.Marker = L.marker(bus.coordinates, { icon: this.createIcon(angle, isHeadingKnown), zIndexOffset: 200, riseOnHover: true, riseOffset: 1500 });
         const newEntry: BusEntry = { marker, bus, angle, isHeadingKnown, glide: null, movedAt: Date.now() };
         const onBusClick = this.options.onBusClick;
         if (onBusClick) marker.on("click", () => onBusClick(newEntry.bus));
@@ -289,7 +289,8 @@ export class BusLayer {
   private createIcon(angle: number, isHeadingKnown: boolean): L.DivIcon {
     const size: number = 20;
     return L.divIcon({
-      className: "",
+      // Takes the mouse well beyond the arrow and grows under it (theme.css): the arrow is small, and it moves.
+      className: "is-bus-pin",
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
       html:
