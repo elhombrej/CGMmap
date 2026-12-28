@@ -3,6 +3,8 @@
 // its sides (the hover card opens above), each with a thin leg to its real spot. There they work as usual. Leaving them
 // for a moment puts them back.
 //
+// This happens only at the maximum zoom. Before that, zooming in is what separates the pins.
+//
 // The important pins have bubbles instead (src/map/overlapFan.ts). A pin belongs to only one of the two, because both
 // move their pins.
 
@@ -43,6 +45,10 @@ export class HoverSpread {
       this.lastMouseEvent = mouseEvent;
     });
     map.on("zoomstart", () => this.fold());
+    // Zooming in with the wheel can leave the mouse resting on the same pin, which sends no new "mouseover".
+    map.on("zoomend", () => {
+      if (this.hoveredPin) this.spreadAfterRest();
+    });
     map.on("unload", () => {
       window.clearTimeout(this.restTimer);
       window.clearTimeout(this.foldTimer);
@@ -82,6 +88,7 @@ export class HoverSpread {
 
   private spreadAfterRest(): void {
     window.clearTimeout(this.restTimer);
+    if (this.map.getZoom() < this.map.getMaxZoom()) return;
     this.restTimer = window.setTimeout(() => {
       if (this.hoveredPin) this.spread(this.hoveredPin);
     }, REST_MILLISECONDS);
