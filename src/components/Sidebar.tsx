@@ -10,7 +10,7 @@ import type { UpdateSettings, UserSettings } from "../settings";
 import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
-import { SLOW_TRAFFIC_LEVELS } from "../waze/useSlowTrafficNotices";
+import { SLOW_TRAFFIC_CAMERA_RADIUS_METERS, SLOW_TRAFFIC_LEVELS } from "../waze/useSlowTrafficNotices";
 import { WAZE_KIND_OPTIONS } from "../waze/wazeKinds";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { friendlyLoadError } from "../api";
@@ -553,7 +553,7 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
         ))}
       </SwitchGroup>
       <SwitchGroup groupKey="slowTrafficLevels" title="Avisar demoras" summary={levelSummary} settings={settings} updateSettings={updateSettings}>
-        <p className="small muted switch-note">Elegí qué niveles de Waze avisan, dentro de la zona elegida abajo. El mapa las dibuja igual.</p>
+        <p className="small muted switch-note">Elegí qué niveles de Waze avisan. Solo avisan las demoras a {SLOW_TRAFFIC_CAMERA_RADIUS_METERS} m o menos de una cámara; el resto se ve en el mapa sin avisar.</p>
         {SLOW_TRAFFIC_LEVELS.map(({ level, label }) => (
           <ToggleRow key={level} label={label} isChecked={chosenLevels.includes(level)} onChange={() => toggleLevel(level)} />
         ))}

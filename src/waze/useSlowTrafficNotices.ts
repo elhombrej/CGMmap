@@ -1,6 +1,6 @@
 // "Avisar demoras" (Waze options of the left sidebar): notices of the congestion lines and the drivers' traffic reports
-// of the Waze feed, for the levels chosen there (settings.slowTrafficLevels, only 5 by default). src/App.tsx passes what
-// is inside the operator's area, announces the new notices, and hands the list to "Recientes" in
+// of the Waze feed, for the levels chosen there (settings.slowTrafficLevels, 4 and 5 by default). src/App.tsx passes what
+// is inside the operator's area, only what runs close to a camera counts, announces the new notices, and hands the list to "Recientes" in
 // src/components/AlertsDrawer.tsx.
 //
 // Waze cuts one queue in several lines, gives it new identifiers as it grows, and drivers report it on top. So a demora
@@ -40,7 +40,11 @@ export const SLOW_TRAFFIC_LEVELS: Array<{ level: number; label: string }> = [
   { level: 5, label: "Nivel 5 · Calle bloqueada" },
 ];
 
-export const DEFAULT_SLOW_TRAFFIC_LEVELS: number[] = [BLOCKED_LEVEL];
+export const DEFAULT_SLOW_TRAFFIC_LEVELS: number[] = [DELAY_LEVEL, BLOCKED_LEVEL];
+
+// A demora is announced only if some part of it is this close to a camera, whatever the chosen area: about two blocks,
+// so the operator can look at it.
+export const SLOW_TRAFFIC_CAMERA_RADIUS_METERS: number = 200;
 
 // The drivers' reports have no level, so each kind takes the one of the line that looks like it.
 const REPORT_LEVELS: Record<string, number> = { JAM_LIGHT_TRAFFIC: 1, JAM_MODERATE_TRAFFIC: 2, JAM_HEAVY_TRAFFIC: 3, JAM_STAND_STILL_TRAFFIC: 4 };
@@ -97,9 +101,9 @@ function describeLine({ level, delaySeconds, speedKmh, lengthMeters }: NonNullab
   ].filter(Boolean).join(" · ");
 }
 
-// The slow traffic of the feed with one of the chosen levels, the worst first and the lines before the reports, which
+// The slow traffic of the feed with one of the chosen levels and close to a camera, the worst first and the lines before the reports, which
 // say less.
-export function findSlowTraffic(alerts: WazeAlertFeature[], lines: WazeLineFeature[], levels: number[]): SlowTraffic[] {
+export function findSlowTraffic(alerts: WazeAlertFeature[], lines: WazeLineFeature[], levels: number[], isNearCamera: (coordinates: LatitudeLongitude) => boolean): SlowTraffic[] {
   const slowLines: SlowTraffic[] = lines
     .filter(({ jam }: WazeLineFeature) => jam && levels.includes(jam.level) && (jam.level >= BLOCKED_LEVEL || jam.delaySeconds >= MINIMUM_DELAY_SECONDS))
     .sort((first: WazeLineFeature, second: WazeLineFeature) => second.jam!.level - first.jam!.level || second.jam!.delaySeconds - first.jam!.delaySeconds)
@@ -124,7 +128,7 @@ export function findSlowTraffic(alerts: WazeAlertFeature[], lines: WazeLineFeatu
       coordinates: alert.coordinates,
       points: [alert.coordinates],
     }));
-  return [...slowLines, ...reports];
+  return [...slowLines, ...reports].filter((slow: SlowTraffic) => pathAlong(slow.points).some(isNearCamera));
 }
 
 // Points along a line every PATH_STEP_METERS at most, so two lines are compared by where they run and not only by the

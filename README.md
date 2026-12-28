@@ -20,9 +20,9 @@ seconds (`src/components/SwitchSpotlight.tsx`; in local development the Waze row
 
 ## Slow traffic
 
-"Avisar demoras", in the Waze options of the left panel, has a switch per Waze level, 1 to 5, with only 5 (a blocked street) on
-by default. The congestion lines of the chosen levels, and the drivers' traffic reports, bring a pop-up and an item in
-"Recientes" inside the chosen area (`src/waze/useSlowTrafficNotices.ts`). Levels 1 to 4 also need a delay of at least a minute,
+"Avisar demoras", in the Waze options of the left panel, has a switch per Waze level, 1 to 5, with 4 (almost stopped) and 5
+(a blocked street) on by default. The congestion lines of the chosen levels, and the drivers' traffic reports, bring a pop-up and an item in
+"Recientes" inside the chosen area when some part of them is within 200 m of a camera (`src/waze/useSlowTrafficNotices.ts`). Levels 1 to 4 also need a delay of at least a minute,
 and what Waze has had for more than 12 hours brings none. Each demora is remembered like an incident and announced once: what
 is on the same street within 500 m of where the queue has been is the same one, until 3 hours after Waze drops it. It works
 with those kinds hidden on the map ("Qué mostrar", where baches, peligros and clima are off by default).

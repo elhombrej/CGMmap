@@ -51,10 +51,10 @@ export interface WazeAreaFilter {
 
 const METERS_PER_DEGREE_LATITUDE: number = 111320;
 
-// Builds the filter for the current settings and camera list. Cameras are bucketed in a grid of cells the
-// size of the radius, so each check only measures against the cameras of the nine cells around the point.
-export function createWazeAreaFilter(settings: WazeAreaSettings, cameraCoordinates: LatitudeLongitude[]): WazeAreaFilter {
-  const radius: number = CAMERA_RADIUS_METERS;
+// Answers whether a point is within `radius` meters of any camera. Cameras are bucketed in a grid of cells the size of
+// the radius, so each check only measures against the cameras of the nine cells around the point. Used by the area
+// filter below and, with a shorter radius, by the notices of demoras (src/App.tsx).
+export function createCameraProximity(cameraCoordinates: LatitudeLongitude[], radius: number): (coordinates: LatitudeLongitude) => boolean {
   const cellDegrees: number = radius / METERS_PER_DEGREE_LATITUDE;
   const longitudeScale: number = Math.cos((34.9 * Math.PI) / 180);
   const cells: Map<string, LatitudeLongitude[]> = new Map();
@@ -65,9 +65,7 @@ export function createWazeAreaFilter(settings: WazeAreaSettings, cameraCoordinat
     cells.set(key, cell);
   });
 
-  const isNearCamera = ([latitude, longitude]: LatitudeLongitude): boolean => {
-    // Until My Maps has loaded there is nothing to measure against; show everything in Montevideo meanwhile.
-    if (!cameraCoordinates.length) return true;
+  return ([latitude, longitude]: LatitudeLongitude): boolean => {
     const row: number = Math.floor(latitude / cellDegrees);
     const column: number = Math.floor((longitude * longitudeScale) / cellDegrees);
     for (let rowOffset: number = -1; rowOffset <= 1; rowOffset += 1) {
@@ -83,6 +81,13 @@ export function createWazeAreaFilter(settings: WazeAreaSettings, cameraCoordinat
     }
     return false;
   };
+}
+
+// Builds the filter for the current settings and camera list.
+export function createWazeAreaFilter(settings: WazeAreaSettings, cameraCoordinates: LatitudeLongitude[]): WazeAreaFilter {
+  const isWithinCameraRadius = createCameraProximity(cameraCoordinates, CAMERA_RADIUS_METERS);
+  // Until My Maps has loaded there is nothing to measure against; show everything in Montevideo meanwhile.
+  const isNearCamera = (coordinates: LatitudeLongitude): boolean => !cameraCoordinates.length || isWithinCameraRadius(coordinates);
 
   const isInMontevideo = ([latitude, longitude]: LatitudeLongitude): boolean =>
     latitude >= MONTEVIDEO_BOX.south && latitude <= MONTEVIDEO_BOX.north && longitude >= MONTEVIDEO_BOX.west && longitude <= MONTEVIDEO_BOX.east;

@@ -33,7 +33,7 @@ export interface UserSettings {
   wazeHiddenKinds: string[];
   // "Combinar reportes similares": several reports of one incident show as one (src/waze/eventGroups.ts).
   combineSimilarReports: boolean;
-  // "Avisar demoras": the Waze levels, 1 to 5, that bring a notice (src/waze/useSlowTrafficNotices.ts). Only 5 by default;
+  // "Avisar demoras": the Waze levels, 1 to 5, that bring a notice (src/waze/useSlowTrafficNotices.ts). 4 and 5 by default;
   // with none, no demora is announced.
   slowTrafficLevels: number[];
   // Folded sections of the notifications drawer under "Todo" (AlertsDrawer.tsx); all open at first.
