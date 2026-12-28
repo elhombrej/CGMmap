@@ -61,11 +61,11 @@ import { OttoUpdateDialog } from "./components/OttoUpdateDialog";
 import { SwitchSpotlight } from "./components/SwitchSpotlight";
 import { Icon } from "./icons";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "./format";
-import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
+import { createCameraProximity, createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
 import { isAlertKindShown, isLineKindShown, wazeAlertKind } from "./waze/wazeKinds";
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { groupEvents, incidentIdentifiersOf, memberIdentifiersOf, mergeTrafficLightFaults, selectNewIncidents, type GroupedEvents } from "./waze/eventGroups";
-import { describeSlowTraffic, findSlowTraffic, useSlowTrafficNotices, type SlowTraffic, type SlowTrafficNotice } from "./waze/useSlowTrafficNotices";
+import { describeSlowTraffic, findSlowTraffic, SLOW_TRAFFIC_CAMERA_RADIUS_METERS, useSlowTrafficNotices, type SlowTraffic, type SlowTrafficNotice } from "./waze/useSlowTrafficNotices";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
@@ -622,9 +622,14 @@ export function App(): ReactElement {
     () => (announcesSlowTraffic ? (sharedState.wazeSnapshot?.lines ?? []).filter((line: WazeLineFeature) => areaFilter.isLineCovered(line) && !areaFilter.isStale(line.publishedAt)) : []),
     [announcesSlowTraffic, sharedState.wazeSnapshot, areaFilter],
   );
+  const isNearCameraForSlowTraffic = useMemo(
+    () => createCameraProximity(cameras.map((camera: CameraFeature) => camera.coordinates), SLOW_TRAFFIC_CAMERA_RADIUS_METERS),
+    [cameras],
+  );
+  // Without the cameras loaded there is nothing to be close to, so nothing is announced yet.
   const slowTraffic: SlowTraffic[] | null = useMemo(
-    () => (announcesSlowTraffic && hasWazeData ? findSlowTraffic(coveredAlerts, coveredLines, settings.slowTrafficLevels) : null),
-    [announcesSlowTraffic, hasWazeData, coveredAlerts, coveredLines, settings.slowTrafficLevels],
+    () => (announcesSlowTraffic && hasWazeData ? findSlowTraffic(coveredAlerts, coveredLines, settings.slowTrafficLevels, isNearCameraForSlowTraffic) : null),
+    [announcesSlowTraffic, hasWazeData, coveredAlerts, coveredLines, settings.slowTrafficLevels, isNearCameraForSlowTraffic],
   );
   const announceSlowTraffic = useCallback((newNotices: SlowTrafficNotice[]): void => {
     const currentSettings = settingsReference.current;
