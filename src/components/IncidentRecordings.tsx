@@ -1,16 +1,20 @@
 // "Grabaciones" in the detail of an accident or a stopped vehicle: what the buses that passed by recorded, by
-// themselves. Every video in the list is in this computer, also the ones that another one recorded. Each video can be watched here, with the bus on the map in green
-// (src/components/RecordingPlayer.tsx), and downloaded. src/busCameras/useIncidentRecordings.ts records and shares them.
+// themselves. Every video in the list is in this computer, also the ones that another one recorded. Each video can be
+// watched here, with the bus on the map in green (src/components/RecordingPlayer.tsx), and downloaded, and the picture on
+// screen can be copied. src/busCameras/useIncidentRecordings.ts records and shares them.
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import type L from "leaflet";
 import type { TrackedEvent } from "../../shared/types";
 import type { IncidentRecording, RecordingContents } from "../busCameras/incidentRecordingStore";
 import type { IncidentRecordings as IncidentRecordingsData } from "../busCameras/useIncidentRecordings";
-import { buildFileName, saveFile } from "../busCameras/videoSnapshot";
+import { buildFileName, copyVideoFrame, saveFile } from "../busCameras/videoSnapshot";
 import { formatClockTime } from "../format";
 import { Icon } from "../icons";
 import { RecordingPlayer } from "./RecordingPlayer";
+
+// How long the button says "Copiada".
+const COPY_NOTICE_MILLISECONDS: number = 2000;
 
 interface IncidentRecordingsProps {
   incident: TrackedEvent;
@@ -24,6 +28,30 @@ interface IncidentRecordingsProps {
 function formatDuration(milliseconds: number): string {
   const seconds: number = Math.round(milliseconds / 1000);
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
+
+// Copies the picture that the video shows at that moment, whole and in its own size, however small it is seen here.
+function CopyPictureButton({ videoReference }: { videoReference: RefObject<HTMLVideoElement | null> }): ReactElement {
+  const [notice, setNotice] = useState<string>("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer: number = window.setTimeout(() => setNotice(""), COPY_NOTICE_MILLISECONDS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const copyPicture = async (): Promise<void> => {
+    if (!videoReference.current) return;
+    try {
+      setNotice((await copyVideoFrame(videoReference.current)) ? "Copiada" : "No se pudo copiar");
+    } catch {
+      setNotice("No se pudo copiar");
+    }
+  };
+  return (
+    <button type="button" className="incident-recording-button" onClick={() => void copyPicture()} title="Copiar la imagen que se ve en el video">
+      <Icon name={notice === "Copiada" ? "check" : "copy"} size={16} />
+      <span role="status">{notice || "Copiar"}</span>
+    </button>
+  );
 }
 
 export function IncidentRecordings({ incident, recordings, map, isOpen, onChangeOpen }: IncidentRecordingsProps): ReactElement {
@@ -46,6 +74,8 @@ export function IncidentRecordings({ incident, recordings, map, isOpen, onChange
       setLoadingIdentifier("");
     }
   };
+  // The video that is open, for "Copiar".
+  const videoReference = useRef<HTMLVideoElement | null>(null);
   const toggleWatched = (recording: IncidentRecording): void => {
     if (watched?.identifier === recording.identifier) setWatched(null);
     else void open(recording, (contents: RecordingContents) => setWatched({ identifier: recording.identifier, contents }));
@@ -76,18 +106,19 @@ export function IncidentRecordings({ incident, recordings, map, isOpen, onChange
                     <strong>{formatClockTime(recording.startedAt)}</strong> · {formatDuration(recording.durationMilliseconds)}
                     <span className="small muted incident-recording-bus">{recording.busLabel} {recording.route}</span>
                   </span>
-                  <button type="button" className="incident-recording-button" disabled={isLoading} aria-pressed={isWatched} onClick={() => toggleWatched(recording)}>
+                  {/* Only icons where they are enough, so the time of the video fits in one line. */}
+                  {isWatched && <CopyPictureButton videoReference={videoReference} />}
+                  <button type="button" className="incident-recording-button" disabled={isLoading} aria-pressed={isWatched} onClick={() => toggleWatched(recording)} title={isWatched ? "Cerrar el video" : "Ver el video"} aria-label={isWatched ? "Cerrar el video" : "Ver el video"}>
                     <Icon name={isWatched ? "x" : "history"} size={16} />
-                    {isLoading ? "Abriendo…" : isWatched ? "Cerrar" : "Ver"}
+                    {isLoading ? "Abriendo…" : isWatched ? null : "Ver"}
                   </button>
-                  <button type="button" className="incident-recording-button" disabled={isLoading} onClick={() => download(recording)}>
+                  <button type="button" className="incident-recording-button" disabled={isLoading} onClick={() => download(recording)} title="Descargar el video" aria-label="Descargar el video">
                     <Icon name="download" size={16} />
-                    Descargar
                   </button>
                 </div>
                 {isWatched && watched && (
                   <>
-                    <RecordingPlayer video={watched.contents.video} track={watched.contents.track} busLabel={recording.busLabel} map={map} />
+                    <RecordingPlayer video={watched.contents.video} track={watched.contents.track} busLabel={recording.busLabel} map={map} videoReference={videoReference} />
                     <p className="small muted incident-recordings-note">
                       {watched.contents.track.length ? "En verde en el mapa, dónde estaba el bus en ese momento (aproximado)." : "No se sabe dónde estaba el bus en este video."}
                     </p>
