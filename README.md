@@ -28,7 +28,7 @@ after Waze drops it. It works with those kinds hidden on the map.
 ## Pins and lines under the mouse
 
 Pins and buses grow and lines thicken under the mouse. Lines take it from 10 px on each side, buses from 9. Cameras and ordinary Waze reports
-that are too close together move apart while the mouse rests on them (`src/map/hoverSpread.ts`); accidents, traffic lights
+that are too close together move apart while the mouse rests on them, only at the maximum zoom (`src/map/hoverSpread.ts`); accidents, traffic lights
 and the other important pins fold into a bubble instead (`src/map/overlapFan.ts`).
 
 ## Bus cameras
