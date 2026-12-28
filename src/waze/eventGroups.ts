@@ -65,7 +65,8 @@ function normalizeStreet(street: string): string {
     .trim();
 }
 
-function areStreetsSimilar(first: string, second: string): boolean {
+// Also used by the notices of slow traffic (src/waze/useSlowTrafficNotices.ts).
+export function areStreetsSimilar(first: string, second: string): boolean {
   const firstName: string = normalizeStreet(first);
   const secondName: string = normalizeStreet(second);
   if (!firstName || !secondName) return true;

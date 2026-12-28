@@ -32,6 +32,8 @@ export interface UserSettings {
   wazeHiddenKinds: string[];
   // "Combinar reportes similares": several reports of one incident show as one (src/waze/eventGroups.ts).
   combineSimilarReports: boolean;
+  // "Avisar demoras y tránsito lento" (src/waze/useSlowTrafficNotices.ts). Off by default: there are many at rush hour.
+  notifySlowTraffic: boolean;
   // Folded sections of the notifications drawer under "Todo" (AlertsDrawer.tsx); all open at first.
   collapsedDrawerSections: string[];
   // Switch rows of the sidebar whose options are open (by switch key, see SwitchWithOptions in Sidebar.tsx).
@@ -116,6 +118,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   hideWazeRoutes: true,
   wazeHiddenKinds: DEFAULT_HIDDEN_WAZE_KINDS,
   combineSimilarReports: true,
+  notifySlowTraffic: false,
   collapsedDrawerSections: [],
   openSwitchOptions: [],
   showSensors: false,

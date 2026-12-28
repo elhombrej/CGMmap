@@ -84,8 +84,10 @@ export function createPinMarker(
   return L.marker(coordinates, {
     zIndexOffset: PIN_Z_INDEX[family] + (stateClass === "is-pending" ? 500 : 0),
     keyboard: true,
+    riseOnHover: true,
     icon: L.divIcon({
-      className: "",
+      // The small ones take the mouse a little beyond their drawing (theme.css).
+      className: family === "camera" || family === "report" ? "is-small-pin" : "",
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
       html: `<div class="map-pin ${familyClass} ${stateClass}" style="--pin-color:${color};width:${size}px;height:${size}px">${iconSvgMarkup(iconName, Math.round(size * iconScale), 2)}${reportCount > 1 ? `<span class="pin-count">${reportCount}</span>` : ""}</div>`,
