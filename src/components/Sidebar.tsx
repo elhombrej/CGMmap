@@ -160,7 +160,8 @@ function SwitchWithOptions({ switchKey, label, meta, problem, isChecked, onChang
     updateSettings({ openSwitchOptions: isOpen ? settings.openSwitchOptions.filter((key: string) => key !== switchKey) : [...settings.openSwitchOptions, switchKey] });
   return (
     <div className={`switch-with-options ${isOpen ? "is-open" : ""}`} ref={wrapperReference}>
-      <div className="switch-line">
+      {/* The key is how SwitchSpotlight.tsx finds the row. */}
+      <div className="switch-line" data-switch-key={switchKey}>
         {children ? (
           <button type="button" className="switch-options-toggle" onClick={toggle} aria-expanded={isOpen} title={isOpen ? `Ocultar opciones de ${label}` : `Opciones de ${label}`} aria-label={`Opciones de ${label}`}>
             <Icon name="chevron-down" size={14} className="section-chevron" />

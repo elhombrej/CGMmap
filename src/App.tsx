@@ -57,7 +57,8 @@ import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
-import { ConnectorStoreDialog } from "./components/ConnectorStoreDialog";
+import { OttoUpdateDialog } from "./components/OttoUpdateDialog";
+import { SwitchSpotlight } from "./components/SwitchSpotlight";
 import { Icon } from "./icons";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "./format";
 import { createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
@@ -182,6 +183,8 @@ export function App(): ReactElement {
   }, []);
   // Asked until both first and last name are known (browsers from before the last name was asked see it once).
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
+  // The OTTO update announcement, the first time this browser opens the map with it.
+  const isOttoUpdateOpen: boolean = !settings.ottoUpdateSeenAt;
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   // Whether the IM's GeoServer answers from this browser (only inside the IM network); the switch is hidden if not.
@@ -859,6 +862,28 @@ export function App(): ReactElement {
     if (!isOn) closeBusCamerasDrawer();
     else if (busCameras.sessionKey) openBusCamerasDrawer();
   }, [updateSettings, openBusCamerasDrawer, closeBusCamerasDrawer, busCameras.sessionKey]);
+  const closeOttoUpdate = useCallback((): void => updateSettings({ ottoUpdateSeenAt: Date.now() }), [updateSettings]);
+  // Its button, and the reminder in "Recientes": unfolds the sign-in form under "Buses OTTO" in the left panel, with the switch on.
+  const goToBusCameraSignIn = useCallback((): void => {
+    const { collapsedSections, openSwitchOptions } = settingsReference.current;
+    setIsSidebarOpen(true);
+    updateSettings({
+      collapsedSections: collapsedSections.filter((key: string) => key !== "layers"),
+      openSwitchOptions: [...openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"],
+    });
+    changeCameraBuses(true);
+  }, [updateSettings, changeCameraBuses]);
+  // "Listo" in that reminder: shows where "Buses OTTO" is, for next time. Nothing happens on a computer without that row,
+  // except in local development, where the row of Waze stands in for it.
+  const [isPointingToOtto, setIsPointingToOtto] = useState<boolean>(false);
+  const pointToBusCameras = useCallback((): void => {
+    if (!hasBusCameraAccess && !import.meta.env.DEV) return;
+    setIsSidebarOpen(true);
+    // On a phone the notifications cover the panel.
+    if (isNarrowScreen()) closeRightPanel("alerts");
+    updateSettings({ collapsedSections: settingsReference.current.collapsedSections.filter((key: string) => key !== "layers") });
+    setIsPointingToOtto(true);
+  }, [hasBusCameraAccess, closeRightPanel, updateSettings]);
   // The detail of the incident is a drawer, or a popup of the map with "Detalle en ventana flotante".
   const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   // The detail drawer lists the buses on their way to the incident. Without it the cameras drawer does, so it opens when
@@ -1628,6 +1653,9 @@ export function App(): ReactElement {
         onOpenVideoNotice={openVideoNotice}
         slowTrafficNotices={slowTrafficNotices}
         onOpenSlowTraffic={openSlowTraffic}
+        isSignedInToOtto={Boolean(busCameras.sessionKey)}
+        onOpenOttoReminder={() => (hasBusCameraAccess ? goToBusCameraSignIn() : notify("“Buses OTTO” solo aparece en las computadoras que llegan al servidor de OTTO.", false))}
+        onClearOttoReminder={pointToBusCameras}
         controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
@@ -1760,10 +1788,10 @@ export function App(): ReactElement {
           onCancel={() => setIsNameDialogOpen(false)}
         />
       )}
-      {/* Once per browser, after the name is in: CGM Conector is now in the Edge store. Not shown when this copy
-          already came from the store. */}
-      {!isNameDialogOpen && !settings.hasSeenStoreAnnouncement && connectorSource() !== "store" && (
-        <ConnectorStoreDialog hasOtherCopy={isConnectorInstalled()} onClose={() => updateSettings({ hasSeenStoreAnnouncement: true })} />
+      {isPointingToOtto && <SwitchSpotlight switchKeys={import.meta.env.DEV ? ["cameraBuses", "waze"] : ["cameraBuses"]} onEnd={() => setIsPointingToOtto(false)} />}
+      {/* Once per browser, after the name is in. */}
+      {!isNameDialogOpen && isOttoUpdateOpen && (
+        <OttoUpdateDialog canSignIn={hasBusCameraAccess && !busCameras.sessionKey} onSignIn={() => { closeOttoUpdate(); goToBusCameraSignIn(); }} onClose={closeOttoUpdate} />
       )}
     </div>
   );
