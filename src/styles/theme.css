@@ -704,6 +704,11 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .otto-improvements .icon { flex: none; margin-top: 1px; color: #7c3aed; }
 .otto-dialog .button { margin-top: 18px; }
 :root[data-theme="dark"] .otto-improvements .icon { color: #a78bfa; }
+/* The row that SwitchSpotlight.tsx points out: its huge shadow darkens the rest of the screen, and its edge shines. */
+.switch-spotlight { position: fixed; z-index: 1290; border-radius: 8px; pointer-events: none; opacity: 0; transition: opacity .25s; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45); }
+.switch-spotlight.is-shown { opacity: 1; }
+.switch-spotlight::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #a78bfa; box-shadow: 0 0 18px 4px rgba(167, 139, 250, .9), inset 0 0 14px rgba(167, 139, 250, .55); animation: switch-spotlight-shine 1s ease-in-out infinite alternate; }
+@keyframes switch-spotlight-shine { from { opacity: .45; } }
 @keyframes store-dialog-in { from { opacity: 0; transform: scale(.92); } }
 
 @media (prefers-reduced-motion: reduce) {

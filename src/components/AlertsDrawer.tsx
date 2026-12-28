@@ -83,6 +83,8 @@ interface AlertsDrawerProps {
   // nobody is signed in.
   isSignedInToOtto: boolean;
   onOpenOttoReminder: () => void;
+  // Its "Listo": points out where the sign-in is.
+  onClearOttoReminder: () => void;
   // Operators' On / Off / opened marks, shown as a tag on the controller rows.
   controllerMarks: ControllerMarks;
   onOpenController: (controller: OmniaController) => void;
@@ -210,7 +212,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const { isCleared, clear: clearRecents } = props.clearedRecents;
   // A Waze incident is cleared when any of its reports was, so one that Waze sends again does not come back.
   const wazeKeysOf = (trackedEvent: TrackedEvent): string[] => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier).map(recentKeys.waze);
-  const currentItems: Array<{ key: string; incidentKeys?: string[]; time: number; element: ReactElement }> = [
+  const currentItems: Array<{ key: string; incidentKeys?: string[]; time: number; element: ReactElement; onDone?: () => void }> = [
     // An incident anyone already marked "Visto" or "No ubicable" leaves every inbox by itself; "Deshacer" brings
     // it back.
     ...wazeEvents
@@ -222,7 +224,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     ...props.busNotices.map((notice: BusNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <BusNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenBusNotice(notice)} /> })),
     ...props.videoNotices.map((notice: VideoNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <VideoNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenVideoNotice(notice)} /> })),
     ...props.slowTrafficNotices.map((notice: SlowTrafficNotice) => ({ key: notice.key, time: notice.createdAt, element: <SlowTrafficRow notice={notice} isNew={isNewKey(notice.key)} isLastOpened={lastOpened?.kind === notice.selection.kind && lastOpened.identifier === notice.selection.identifier} now={props.now} onOpen={() => props.onOpenSlowTraffic(notice)} /> })),
-    ...(settings.ottoUpdateSeenAt && !props.isSignedInToOtto ? [{ key: OTTO_REMINDER_KEY, time: settings.ottoUpdateSeenAt, element: <OttoReminderRow isNew={isNewKey(OTTO_REMINDER_KEY)} onOpen={props.onOpenOttoReminder} /> }] : []),
+    ...(settings.ottoUpdateSeenAt && !props.isSignedInToOtto ? [{ key: OTTO_REMINDER_KEY, time: settings.ottoUpdateSeenAt, element: <OttoReminderRow isNew={isNewKey(OTTO_REMINDER_KEY)} onOpen={props.onOpenOttoReminder} />, onDone: props.onClearOttoReminder }] : []),
   ];
   const recentItems = currentItems
     .filter((item) => !(item.incidentKeys ?? [item.key]).some(isCleared))
@@ -292,7 +294,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
               recentItems.map((item) => (
                 <div key={item.key} className="removable-row recent-row">
                   {item.element}
-                  <button className="recent-done" onClick={() => clearRecents(item.incidentKeys ?? [item.key])} title="Quitar de tu bandeja (solo en este navegador; no cambia nada para los demás)" aria-label="Marcar como listo">
+                  <button className="recent-done" onClick={() => { clearRecents(item.incidentKeys ?? [item.key]); item.onDone?.(); }} title="Quitar de tu bandeja (solo en este navegador; no cambia nada para los demás)" aria-label="Marcar como listo">
                     <Icon name="check" size={14} />
                     Listo
                   </button>
