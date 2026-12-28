@@ -12,22 +12,21 @@ export const OTTO_UPDATE_SUBTITLE: string = "No te pierdas nunca más un bondi."
 
 interface OttoImprovement {
   iconName: string;
-  // The words that let someone skim the list, in bold, and the rest of the sentence.
-  lead: string;
-  detail: string;
+  // The sentence, with the words that let someone skim the list in bold.
+  text: ReactElement;
 }
 
 const OTTO_IMPROVEMENTS: OttoImprovement[] = [
-  { iconName: "bus", lead: "Ver todos los OTTO", detail: "sin abrir la aplicación de escritorio." },
-  { iconName: "history", lead: "Grabar transmisiones", detail: "y regresarlas en el tiempo dentro del mapa." },
-  { iconName: "cctv", lead: "¡Los OTTO trabajan por vos!", detail: "Los colectivos guardan grabaciones automáticamente en los siniestros y vehículos detenidos." },
-  { iconName: "route", lead: "Ver las rutas", detail: "que realizan los colectivos en tiempo real." },
-  { iconName: "bell", lead: "Alertas", detail: "si los colectivos graban incidentes que no hayas visto." },
-  { iconName: "map-pin", lead: "Poner puntos en el mapa", detail: "(clic derecho) para que avise si pasan colectivos." },
-  { iconName: "zap", lead: "Mejor rendimiento:", detail: "no hace falta volver a abrir un video caído, como pasa en el programa de escritorio." },
-  { iconName: "search", lead: "Zoom mejorado", detail: "y mejora de video por Microsoft Edge." },
-  { iconName: "table", lead: "Lista de colectivos", detail: "que pasarán por el lugar de cada incidente." },
-  { iconName: "check", lead: "Y más:", detail: "otras pequeñas mejoras de UI y UX." },
+  { iconName: "bus", text: <><b>Ver todos los OTTO</b> sin abrir la aplicación de escritorio.</> },
+  { iconName: "history", text: <>Grabar transmisiones y <b>regresarlas en el tiempo dentro del mapa</b>.</> },
+  { iconName: "cctv", text: <><b>¡Los OTTO trabajan por vos!</b> Los colectivos automáticamente guardan grabación dentro de incidentes de siniestros y vehículos detenidos.</> },
+  { iconName: "route", text: <>Ver las <b>rutas completas asignadas</b> a los colectivos en tiempo real.</> },
+  { iconName: "bell", text: <>Alertas de <b>notificaciones si los colectivos graban incidentes</b> que no hayas visto.</> },
+  { iconName: "map-pin", text: <><b>Poner puntos en el mapa</b> (clic derecho) para que avise si pasan colectivos.</> },
+  { iconName: "zap", text: <>Mejoras en rendimiento y <b>la transmisión nunca se corta</b>, como pasa en el programa de escritorio.</> },
+  { iconName: "search", text: <>Zoom mejorado y mejora de video por Microsoft Edge.</> },
+  { iconName: "table", text: <>Los <b>incidentes presentan la lista de colectivos</b> que pasarán por el lugar.</> },
+  { iconName: "check", text: <>Entre otras pequeñas mejoras de UI y UX.</> },
 ];
 
 interface OttoUpdateDialogProps {
@@ -53,19 +52,18 @@ export function OttoUpdateDialog({ canSignIn, onSignIn, onClose }: OttoUpdateDia
           <h2 id="otto-dialog-title" className="split-title">{OTTO_UPDATE_TITLE}</h2>
           <p className="otto-dialog-subtitle">{OTTO_UPDATE_SUBTITLE}</p>
           <p>
-            Iniciá sesión con tu cuenta de OTTO en la sección izquierda (<b>Capas › Buses OTTO</b>) y tené todas las funciones del programa de
-            escritorio y muchas mejoras más:
+            Iniciá sesión con tu cuenta de OTTO en la sección izquierda y tené todas las funciones del programa de escritorio y muchas mejoras más:
           </p>
           <ul className="otto-improvements">
             {OTTO_IMPROVEMENTS.map((improvement: OttoImprovement) => (
-              <li key={improvement.lead}>
+              <li key={improvement.iconName}>
                 <Icon name={improvement.iconName} size={18} />
-                <span><b>{improvement.lead}</b> {improvement.detail}</span>
+                <span>{improvement.text}</span>
               </li>
             ))}
           </ul>
           <p className="otto-dialog-closing">
-            Espero que les guste y que haga su día más productivo. Cualquier mejora o idea, me mandan al Teams ;-)
+            ¡Espero que les guste y que haga su día más productivo!
             <br />
             <b>Hecho con ❤️ para el equipo</b>
           </p>
