@@ -1,6 +1,7 @@
 // "Qué mostrar" in the Waze options of the left sidebar: which kinds of Waze report are drawn on the map.
 // Accidents and stopped vehicles are not in the list: they are always shown, and whether they notify is chosen
-// under "Seguir y avisar" in the notifications drawer. Baches start hidden. The setting stores the hidden kinds
+// under "Seguir y avisar" in the notifications drawer. Baches, peligros and
+// clima start hidden. The setting stores the hidden kinds
 // (settings.wazeHiddenKinds), so a kind added here later starts visible.
 // src/App.tsx applies `isAlertKindShown` / `isLineKindShown` to the feed before the map draws it; the police
 // check of "Publicar en X" (src/social/policeNearby.ts) reads the whole feed, so hidden police still count.
@@ -25,7 +26,7 @@ export const WAZE_KIND_OPTIONS: Array<{ value: WazeKind; label: string }> = [
   { value: "other", label: "Otros" },
 ];
 
-export const DEFAULT_HIDDEN_WAZE_KINDS: WazeKind[] = ["pothole"];
+export const DEFAULT_HIDDEN_WAZE_KINDS: WazeKind[] = ["pothole", "hazard", "weather"];
 
 // The kind of a report that is not an accident or stopped vehicle.
 export function wazeAlertKind(alert: WazeAlertFeature): WazeKind {

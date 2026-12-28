@@ -76,7 +76,7 @@ interface AlertsDrawerProps {
   // The first video of each incident marked "No ubicable", listed only in "Recientes".
   videoNotices: VideoNotice[];
   onOpenVideoNotice: (notice: VideoNotice) => void;
-  // Slow traffic ("Avisar demoras y tránsito lento"), listed only in "Recientes"; empty while the switch is off.
+  // Slow traffic ("Avisar demoras"), listed only in "Recientes"; empty while no level is chosen.
   slowTrafficNotices: SlowTrafficNotice[];
   onOpenSlowTraffic: (notice: SlowTrafficNotice) => void;
   // The reminder to sign in to OTTO, in "Recientes" once its announcement was seen (settings.ottoUpdateSeenAt) and while

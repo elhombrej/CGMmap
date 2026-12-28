@@ -10,6 +10,7 @@ import type { UpdateSettings, UserSettings } from "../settings";
 import type { BusSessionState } from "../buses/useBusSession";
 import { BASE_MAPS, DEFAULT_BASE_MAP } from "../map/mapLayers";
 import { WAZE_AREA_PRESETS, type WazeAreaPreset } from "../waze/wazeArea";
+import { SLOW_TRAFFIC_CAMERA_RADIUS_METERS, SLOW_TRAFFIC_LEVELS } from "../waze/useSlowTrafficNotices";
 import { WAZE_KIND_OPTIONS } from "../waze/wazeKinds";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { friendlyLoadError } from "../api";
@@ -481,8 +482,6 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
   );
 }
 
-// The Waze switch's options: which area counts, national routes, when accidents stop notifying, and which
-// kinds of report are drawn ("Qué mostrar", src/waze/wazeKinds.ts).
 // Options of the "UTE" switch: UTE's colour key and "Mantener zonas rojas".
 function UteOptions({ settings, updateSettings, updatedAtText }: { settings: UserSettings; updateSettings: UpdateSettings; updatedAtText: string }): ReactElement {
   return (
@@ -505,25 +504,61 @@ function UteOptions({ settings, updateSettings, updatedAtText }: { settings: Use
   );
 }
 
+interface SwitchGroupProps {
+  // Remembers whether the group is open (settings.openSwitchOptions).
+  groupKey: string;
+  title: string;
+  // What is chosen, readable with the group closed.
+  summary: string;
+  settings: UserSettings;
+  updateSettings: UpdateSettings;
+  children: ReactNode;
+}
+
+// A folding group of switches inside the options of a layer, closed at first. Used by WazeOptions below.
+function SwitchGroup({ groupKey, title, summary, settings, updateSettings, children }: SwitchGroupProps): ReactElement {
+  const isOpen: boolean = settings.openSwitchOptions.includes(groupKey);
+  const groupReference = useRevealOnOpen<HTMLDivElement>(isOpen);
+  const toggle = (): void =>
+    updateSettings({ openSwitchOptions: isOpen ? settings.openSwitchOptions.filter((key: string) => key !== groupKey) : [...settings.openSwitchOptions, groupKey] });
+  return (
+    <div className={`switch-group ${isOpen ? "is-open" : ""}`} ref={groupReference}>
+      <button type="button" className="switch-group-toggle" onClick={toggle} aria-expanded={isOpen}>
+        <span className="grow">{title}</span>
+        <span className="switch-group-summary">{summary}</span>
+        <Icon name="chevron-down" size={14} className="section-chevron" />
+      </button>
+      {isOpen && <div className="switch-group-body">{children}</div>}
+    </div>
+  );
+}
+
+// The Waze switch's options: which kinds of report are drawn ("Qué mostrar", src/waze/wazeKinds.ts), which levels of
+// demora notify (src/waze/useSlowTrafficNotices.ts), and which area counts.
 function WazeOptions({ settings, updateSettings }: { settings: UserSettings; updateSettings: UpdateSettings }): ReactElement {
   const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
   const toggleKind = (kind: string): void =>
     updateSettings({ wazeHiddenKinds: hiddenKinds.has(kind) ? settings.wazeHiddenKinds.filter((hidden: string) => hidden !== kind) : [...settings.wazeHiddenKinds, kind] });
+  const shownKindCount: number = WAZE_KIND_OPTIONS.filter((option) => !hiddenKinds.has(option.value)).length;
+  const chosenLevels: number[] = settings.slowTrafficLevels;
+  const toggleLevel = (level: number): void =>
+    updateSettings({ slowTrafficLevels: chosenLevels.includes(level) ? chosenLevels.filter((chosen: number) => chosen !== level) : [...chosenLevels, level].sort() });
+  const levelSummary: string = chosenLevels.length ? `Nivel ${chosenLevels.join(", ")}` : "Ninguno";
   return (
     <>
-      <div className="field-label">Qué mostrar</div>
-      <p className="small muted switch-note">Accidentes y vehículos detenidos se muestran siempre.</p>
-      <div className="filter-chips">
+      <SwitchGroup groupKey="wazeKinds" title="Qué mostrar" summary={`${shownKindCount} de ${WAZE_KIND_OPTIONS.length}`} settings={settings} updateSettings={updateSettings}>
+        <p className="small muted switch-note">Accidentes y vehículos detenidos se muestran siempre.</p>
         {WAZE_KIND_OPTIONS.map((option) => (
-          <button key={option.value} type="button" className={`filter-chip ${hiddenKinds.has(option.value) ? "" : "is-on"}`} aria-pressed={!hiddenKinds.has(option.value)} onClick={() => toggleKind(option.value)}>
-            {option.label}
-          </button>
+          <ToggleRow key={option.value} label={option.label} isChecked={!hiddenKinds.has(option.value)} onChange={() => toggleKind(option.value)} />
         ))}
-      </div>
-      <div style={{ marginTop: 10 }}>
-        <ToggleRow label="Avisar demoras y tránsito lento" isChecked={settings.notifySlowTraffic} onChange={(isChecked) => updateSettings({ notifySlowTraffic: isChecked })} />
-      </div>
-      <p className="small muted switch-note">Avisa cuando Waze marca tránsito lento con un minuto o más de retraso, o lo reporta un conductor, dentro de la zona elegida abajo. Un aviso por calle mientras dure.</p>
+      </SwitchGroup>
+      <SwitchGroup groupKey="slowTrafficLevels" title="Avisar demoras" summary={levelSummary} settings={settings} updateSettings={updateSettings}>
+        <p className="small muted switch-note">Elegí qué niveles de Waze avisan. Solo avisan las demoras a {SLOW_TRAFFIC_CAMERA_RADIUS_METERS} m o menos de una cámara; el resto se ve en el mapa sin avisar.</p>
+        {SLOW_TRAFFIC_LEVELS.map(({ level, label }) => (
+          <ToggleRow key={level} label={label} isChecked={chosenLevels.includes(level)} onChange={() => toggleLevel(level)} />
+        ))}
+        <p className="small muted switch-note">Cada demora avisa una sola vez. Se recuerda como un incidente: lo que esté en la misma calle a menos de 500 m es la misma demora, aunque se mueva, se corte en partes o cambie de nivel, hasta 3 horas después de que Waze la deje de enviar. Los niveles 1 a 4 avisan con un minuto o más de retraso.</p>
+      </SwitchGroup>
       <div style={{ marginTop: 10 }}>
         <ToggleRow label="Combinar reportes similares" isChecked={settings.combineSimilarReports} onChange={(isChecked) => updateSettings({ combineSimilarReports: isChecked })} />
       </div>
