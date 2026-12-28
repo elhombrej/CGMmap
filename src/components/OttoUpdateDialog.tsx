@@ -1,7 +1,8 @@
 // One-time announcement of the OTTO update (the live bus cameras). App.tsx shows it once per browser
 // (settings.ottoUpdateSeenAt); afterwards "Recientes" (AlertsDrawer.tsx) keeps a reminder to sign in to OTTO, until the
-// operator signs in or clears it. Same card and confetti as ConnectorStoreDialog.tsx, wider to fit the list
-// (styles: .store-dialog* and .otto-* in src/styles/theme.css). The text lives in the constants below.
+// operator signs in or clears it. Built on the same .dialog card as
+// NameDialog.tsx, but wider and centred in the window, with a short burst of confetti (confetti.ts) behind it (styles:
+// .otto-* in src/styles/theme.css). The text lives in the constants below.
 
 import { useEffect, useRef, type ReactElement } from "react";
 import { Icon } from "../icons";
@@ -43,9 +44,9 @@ export function OttoUpdateDialog({ canSignIn, onSignIn, onClose }: OttoUpdateDia
   useEffect(() => (canvasReference.current ? startConfetti(canvasReference.current) : undefined), []);
 
   return (
-    <div className="dialog-backdrop store-dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="otto-dialog-title">
-      <canvas ref={canvasReference} className="store-dialog-confetti" aria-hidden="true" />
-      <div className="dialog store-dialog otto-dialog with-brackets">
+    <div className="dialog-backdrop otto-dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="otto-dialog-title">
+      <canvas ref={canvasReference} className="otto-dialog-confetti" aria-hidden="true" />
+      <div className="dialog otto-dialog with-brackets">
         <div className="otto-dialog-scroll">
           <span className="otto-dialog-icon"><Icon name="bus" size={34} /></span>
           <div className="eyebrow">Novedad</div>

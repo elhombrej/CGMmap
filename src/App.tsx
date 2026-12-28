@@ -57,7 +57,6 @@ import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
-import { ConnectorStoreDialog } from "./components/ConnectorStoreDialog";
 import { OttoUpdateDialog } from "./components/OttoUpdateDialog";
 import { SwitchSpotlight } from "./components/SwitchSpotlight";
 import { Icon } from "./icons";
@@ -184,10 +183,8 @@ export function App(): ReactElement {
   }, []);
   // Asked until both first and last name are known (browsers from before the last name was asked see it once).
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
-  // The OTTO update announcement, the first time this browser opens the map with it. The visit that starts with it does
-  // not show the extension's announcement too.
+  // The OTTO update announcement, the first time this browser opens the map with it.
   const isOttoUpdateOpen: boolean = !settings.ottoUpdateSeenAt;
-  const [startedWithOttoUpdate] = useState<boolean>(isOttoUpdateOpen);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   // Whether the IM's GeoServer answers from this browser (only inside the IM network); the switch is hidden if not.
@@ -1795,11 +1792,6 @@ export function App(): ReactElement {
       {/* Once per browser, after the name is in. */}
       {!isNameDialogOpen && isOttoUpdateOpen && (
         <OttoUpdateDialog canSignIn={hasBusCameraAccess && !busCameras.sessionKey} onSignIn={() => { closeOttoUpdate(); goToBusCameraSignIn(); }} onClose={closeOttoUpdate} />
-      )}
-      {/* Once per browser, after the name is in: CGM Conector is now in the Edge store. Not shown when this copy
-          already came from the store. */}
-      {!isNameDialogOpen && !startedWithOttoUpdate && !isOttoUpdateOpen && !settings.hasSeenStoreAnnouncement && connectorSource() !== "store" && (
-        <ConnectorStoreDialog hasOtherCopy={isConnectorInstalled()} onClose={() => updateSettings({ hasSeenStoreAnnouncement: true })} />
       )}
     </div>
   );

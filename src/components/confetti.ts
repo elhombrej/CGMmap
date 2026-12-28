@@ -1,4 +1,4 @@
-// The burst of confetti behind the one-time announcements (OttoUpdateDialog.tsx, ConnectorStoreDialog.tsx).
+// The burst of confetti behind the announcement of the OTTO update (OttoUpdateDialog.tsx).
 
 // One paper piece of confetti: where it is, how it moves and spins, and its colour.
 interface ConfettiPiece {

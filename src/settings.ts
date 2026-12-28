@@ -89,8 +89,6 @@ export interface UserSettings {
   hasSeenTrafficLightLayer: boolean;
   // Where the details of a clicked map item show: the side drawer (default) or a floating popup on the map.
   detailStyle: "drawer" | "popup";
-  // Set once the "CGM Conector is in the Edge store" announcement was closed in this browser (ConnectorStoreDialog).
-  hasSeenStoreAnnouncement: boolean;
   // When the OTTO update announcement was closed in this browser (OttoUpdateDialog), which is also the time of the
   // reminder in "Recientes"; 0 until then.
   ottoUpdateSeenAt: number;
@@ -151,7 +149,6 @@ const DEFAULT_SETTINGS: UserSettings = {
   hasSeenTrafficLightLayer: true,
   detailStyle: "drawer",
   hasFoldedSections: true,
-  hasSeenStoreAnnouncement: false,
   ottoUpdateSeenAt: 0,
 };
 

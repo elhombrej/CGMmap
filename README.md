@@ -16,8 +16,7 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
 `src/components/OttoUpdateDialog.tsx` introduces the OTTO update, with confetti, the first time each browser opens the map
 with it. "Recientes" then keeps a reminder to sign in to OTTO, until the operator signs in or clears it; "Listo" points out the "Buses OTTO" row for three
-seconds (`src/components/SwitchSpotlight.tsx`; in local development the Waze row stands in for it where OTTO is out of reach). The one of the extension (`ConnectorStoreDialog.tsx`)
-waits for the next visit.
+seconds (`src/components/SwitchSpotlight.tsx`; in local development the Waze row stands in for it where OTTO is out of reach).
 
 ## Slow traffic
 
