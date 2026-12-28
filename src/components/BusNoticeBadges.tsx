@@ -9,7 +9,7 @@ import { Icon } from "../icons";
 // The violet of the camera buses on the map (.bus-marker.has-camera in src/styles/theme.css).
 export const BUS_NOTICE_COLOR: string = "#7c3aed";
 
-export function BusNoticeBadges({ notice }: { notice: BusNotice }): ReactElement {
+export function BusNoticeBadges({ notice }: { notice: Pick<BusNotice, "incident"> }): ReactElement {
   return (
     <span className="bus-notice-badges">
       <span className="event-badge" style={{ ["--pin-color" as string]: BUS_NOTICE_COLOR }}>
