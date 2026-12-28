@@ -91,8 +91,8 @@ export interface UserSettings {
   detailStyle: "drawer" | "popup";
   // Set once the "CGM Conector is in the Edge store" announcement was closed in this browser (ConnectorStoreDialog).
   hasSeenStoreAnnouncement: boolean;
-  // When the OTTO update announcement was closed in this browser (OttoUpdateDialog), which is also its time in
-  // "Recientes"; 0 until then.
+  // When the OTTO update announcement was closed in this browser (OttoUpdateDialog), which is also the time of the
+  // reminder in "Recientes"; 0 until then.
   ottoUpdateSeenAt: number;
   // Set once this browser's sidebar sections were folded to the default of only "Capas" open.
   hasFoldedSections: boolean;

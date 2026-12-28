@@ -15,7 +15,7 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 ## Announcements
 
 `src/components/OttoUpdateDialog.tsx` introduces the OTTO update, with confetti, the first time each browser opens the map
-with it, and stays as a row in "Recientes" until it is cleared. The one of the extension (`ConnectorStoreDialog.tsx`)
+with it. "Recientes" then keeps a reminder to sign in to OTTO, until the operator signs in or clears it. The one of the extension (`ConnectorStoreDialog.tsx`)
 waits for the next visit.
 
 ## Slow traffic

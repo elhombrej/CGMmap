@@ -1,14 +1,14 @@
 // One-time announcement of the OTTO update (the live bus cameras). App.tsx shows it once per browser
-// (settings.ottoUpdateSeenAt); afterwards it stays as a row in "Recientes" (AlertsDrawer.tsx) that opens it again, until
-// the operator clears it. Same card and confetti as ConnectorStoreDialog.tsx, wider to fit the list
+// (settings.ottoUpdateSeenAt); afterwards "Recientes" (AlertsDrawer.tsx) keeps a reminder to sign in to OTTO, until the
+// operator signs in or clears it. Same card and confetti as ConnectorStoreDialog.tsx, wider to fit the list
 // (styles: .store-dialog* and .otto-* in src/styles/theme.css). The text lives in the constants below.
 
 import { useEffect, useRef, type ReactElement } from "react";
 import { Icon } from "../icons";
 import { startConfetti } from "./confetti";
 
-export const OTTO_UPDATE_TITLE: string = "¡Bienvenido, OTTO!";
-export const OTTO_UPDATE_SUBTITLE: string = "No te pierdas nunca más un bondi.";
+const OTTO_UPDATE_TITLE: string = "¡Bienvenido, OTTO!";
+const OTTO_UPDATE_SUBTITLE: string = "No te pierdas nunca más un bondi.";
 
 interface OttoImprovement {
   iconName: string;

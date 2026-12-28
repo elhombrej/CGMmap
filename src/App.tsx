@@ -183,9 +183,9 @@ export function App(): ReactElement {
   }, []);
   // Asked until both first and last name are known (browsers from before the last name was asked see it once).
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
-  // The OTTO update announcement: by itself the first time this browser opens the map with it, and again from its row in
-  // "Recientes". The visit that starts with it does not show the extension's announcement too.
-  const [isOttoUpdateOpen, setIsOttoUpdateOpen] = useState<boolean>(!settings.ottoUpdateSeenAt);
+  // The OTTO update announcement, the first time this browser opens the map with it. The visit that starts with it does
+  // not show the extension's announcement too.
+  const isOttoUpdateOpen: boolean = !settings.ottoUpdateSeenAt;
   const [startedWithOttoUpdate] = useState<boolean>(isOttoUpdateOpen);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
@@ -864,21 +864,17 @@ export function App(): ReactElement {
     if (!isOn) closeBusCamerasDrawer();
     else if (busCameras.sessionKey) openBusCamerasDrawer();
   }, [updateSettings, openBusCamerasDrawer, closeBusCamerasDrawer, busCameras.sessionKey]);
-  const closeOttoUpdate = useCallback((): void => {
-    setIsOttoUpdateOpen(false);
-    if (!settingsReference.current.ottoUpdateSeenAt) updateSettings({ ottoUpdateSeenAt: Date.now() });
-  }, [updateSettings]);
-  // Its button: unfolds the sign-in form under "Buses OTTO" in the left panel, with the switch on.
+  const closeOttoUpdate = useCallback((): void => updateSettings({ ottoUpdateSeenAt: Date.now() }), [updateSettings]);
+  // Its button, and the reminder in "Recientes": unfolds the sign-in form under "Buses OTTO" in the left panel, with the switch on.
   const goToBusCameraSignIn = useCallback((): void => {
     const { collapsedSections, openSwitchOptions } = settingsReference.current;
-    closeOttoUpdate();
     setIsSidebarOpen(true);
     updateSettings({
       collapsedSections: collapsedSections.filter((key: string) => key !== "layers"),
       openSwitchOptions: [...openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"],
     });
     changeCameraBuses(true);
-  }, [closeOttoUpdate, updateSettings, changeCameraBuses]);
+  }, [updateSettings, changeCameraBuses]);
   // The detail of the incident is a drawer, or a popup of the map with "Detalle en ventana flotante".
   const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   // The detail drawer lists the buses on their way to the incident. Without it the cameras drawer does, so it opens when
@@ -1648,7 +1644,8 @@ export function App(): ReactElement {
         onOpenVideoNotice={openVideoNotice}
         slowTrafficNotices={slowTrafficNotices}
         onOpenSlowTraffic={openSlowTraffic}
-        onOpenOttoUpdate={() => setIsOttoUpdateOpen(true)}
+        isSignedInToOtto={Boolean(busCameras.sessionKey)}
+        onOpenOttoReminder={() => (hasBusCameraAccess ? goToBusCameraSignIn() : notify("“Buses OTTO” solo aparece en las computadoras que llegan al servidor de OTTO.", false))}
         controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
@@ -1781,9 +1778,9 @@ export function App(): ReactElement {
           onCancel={() => setIsNameDialogOpen(false)}
         />
       )}
-      {/* Once per browser, after the name is in, and again from "Recientes". */}
+      {/* Once per browser, after the name is in. */}
       {!isNameDialogOpen && isOttoUpdateOpen && (
-        <OttoUpdateDialog canSignIn={hasBusCameraAccess && !busCameras.sessionKey} onSignIn={goToBusCameraSignIn} onClose={closeOttoUpdate} />
+        <OttoUpdateDialog canSignIn={hasBusCameraAccess && !busCameras.sessionKey} onSignIn={() => { closeOttoUpdate(); goToBusCameraSignIn(); }} onClose={closeOttoUpdate} />
       )}
       {/* Once per browser, after the name is in: CGM Conector is now in the Edge store. Not shown when this copy
           already came from the store. */}

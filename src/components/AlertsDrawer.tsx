@@ -33,7 +33,6 @@ import type { VideoNotice } from "../busCameras/useVideoNotices";
 import { describeSlowTraffic, type SlowTrafficNotice } from "../waze/useSlowTrafficNotices";
 import { BusNoticeBadges } from "./BusNoticeBadges";
 import { ControllerRow } from "./OmniaDrawer";
-import { OTTO_UPDATE_SUBTITLE, OTTO_UPDATE_TITLE } from "./OttoUpdateDialog";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
@@ -80,8 +79,10 @@ interface AlertsDrawerProps {
   // Slow traffic ("Avisar demoras y tránsito lento"), listed only in "Recientes"; empty while the switch is off.
   slowTrafficNotices: SlowTrafficNotice[];
   onOpenSlowTraffic: (notice: SlowTrafficNotice) => void;
-  // Opens the OTTO update announcement again; its row is in "Recientes" once it was seen (settings.ottoUpdateSeenAt).
-  onOpenOttoUpdate: () => void;
+  // The reminder to sign in to OTTO, in "Recientes" once its announcement was seen (settings.ottoUpdateSeenAt) and while
+  // nobody is signed in.
+  isSignedInToOtto: boolean;
+  onOpenOttoReminder: () => void;
   // Operators' On / Off / opened marks, shown as a tag on the controller rows.
   controllerMarks: ControllerMarks;
   onOpenController: (controller: OmniaController) => void;
@@ -105,7 +106,7 @@ const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string; color: string 
   { value: "not_found", label: "No ubicables", color: "var(--review-not-found)" },
 ];
 
-const OTTO_UPDATE_KEY: string = recentKeys.news("otto");
+const OTTO_REMINDER_KEY: string = recentKeys.news("otto");
 
 export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
   const [chosenSource, setSource] = useState<NotificationSource>("recent");
@@ -221,7 +222,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
     ...props.busNotices.map((notice: BusNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <BusNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenBusNotice(notice)} /> })),
     ...props.videoNotices.map((notice: VideoNotice) => ({ key: notice.keys[0], incidentKeys: notice.keys, time: notice.createdAt, element: <VideoNoticeRow notice={notice} isNew={isNewKey(notice.keys[0])} now={props.now} onOpen={() => props.onOpenVideoNotice(notice)} /> })),
     ...props.slowTrafficNotices.map((notice: SlowTrafficNotice) => ({ key: notice.key, time: notice.createdAt, element: <SlowTrafficRow notice={notice} isNew={isNewKey(notice.key)} isLastOpened={lastOpened?.kind === notice.selection.kind && lastOpened.identifier === notice.selection.identifier} now={props.now} onOpen={() => props.onOpenSlowTraffic(notice)} /> })),
-    ...(settings.ottoUpdateSeenAt ? [{ key: OTTO_UPDATE_KEY, time: settings.ottoUpdateSeenAt, element: <OttoUpdateRow isNew={isNewKey(OTTO_UPDATE_KEY)} onOpen={props.onOpenOttoUpdate} /> }] : []),
+    ...(settings.ottoUpdateSeenAt && !props.isSignedInToOtto ? [{ key: OTTO_REMINDER_KEY, time: settings.ottoUpdateSeenAt, element: <OttoReminderRow isNew={isNewKey(OTTO_REMINDER_KEY)} onOpen={props.onOpenOttoReminder} /> }] : []),
   ];
   const recentItems = currentItems
     .filter((item) => !(item.incidentKeys ?? [item.key]).some(isCleared))
@@ -489,19 +490,18 @@ function VideoNoticeRow({ notice, isNew, now, onOpen }: { notice: VideoNotice; i
   );
 }
 
-// The OTTO update announcement, to read it again.
-function OttoUpdateRow({ isNew, onOpen }: { isNew: boolean; onOpen: () => void }): ReactElement {
+// The reminder to sign in to OTTO.
+function OttoReminderRow({ isNew, onOpen }: { isNew: boolean; onOpen: () => void }): ReactElement {
   return (
-    <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title="Ver las novedades de OTTO">
+    <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title="Ir a Buses OTTO en el panel izquierdo">
       <span className="event-badge" style={{ ["--pin-color" as string]: "#7c3aed" }}>
         <Icon name="bus" size={16} strokeWidth={2} />
       </span>
       <div className="grow">
-        <div className="event-title">{OTTO_UPDATE_TITLE}</div>
-        <div className="event-meta">{OTTO_UPDATE_SUBTITLE}</div>
+        <div className="event-title">Recordá iniciar sesión en OTTO</div>
+        <div className="event-meta">Ingresá con tu cuenta de OTTO en la opción “Buses OTTO” del panel izquierdo para aprovechar al máximo el monitoreo de colectivos.</div>
         <div className="event-tags">
-          <span className="tag">Novedad</span>
-          <span className="tag is-source">Ver todo lo nuevo</span>
+          <span className="tag is-source">Iniciar sesión</span>
         </div>
       </div>
     </button>
