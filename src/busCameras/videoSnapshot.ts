@@ -1,5 +1,6 @@
-// What src/components/BusCameraVideo.tsx takes out of a live bus camera: "Copiar" puts the picture in the clipboard, and
-// "Descargar grabación" saves the files of src/busCameras/recordingFile.ts.
+// What is taken out of a live bus camera (src/components/BusCameraVideo.tsx) or of a recording
+// (src/components/IncidentRecordings.tsx): "Copiar" puts the picture in the clipboard, and the download
+// buttons save the files of src/busCameras/recordingFile.ts.
 
 // The whole picture, whatever the zoom on screen, at the camera's own size, as PNG (the only picture format every
 // clipboard accepts).
