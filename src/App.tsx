@@ -611,13 +611,24 @@ export function App(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedState.wazeSnapshot, areaFilter, staleSignature, settings.wazeHiddenKinds, settings.combineSimilarReports, groupedEvents, trafficLights.groups, trafficLights.removedWazeFaultKeys, controllerStatus.controllers]);
 
-  // "Avisar demoras y tránsito lento": like the other notices, they do not depend on what the map draws ("Qué mostrar").
-  const coveredAlerts: WazeAlertFeature[] = useMemo(() => (settings.notifySlowTraffic ? (sharedState.wazeSnapshot?.alerts ?? []).filter(areaFilter.isAlertCovered) : []), [settings.notifySlowTraffic, sharedState.wazeSnapshot, areaFilter]);
-  const coveredLines: WazeLineFeature[] = useMemo(() => (settings.notifySlowTraffic ? (sharedState.wazeSnapshot?.lines ?? []).filter(areaFilter.isLineCovered) : []), [settings.notifySlowTraffic, sharedState.wazeSnapshot, areaFilter]);
-  const slowTraffic: SlowTraffic[] | null = useMemo(() => (settings.notifySlowTraffic && hasWazeData ? findSlowTraffic(coveredAlerts, coveredLines) : null), [settings.notifySlowTraffic, hasWazeData, coveredAlerts, coveredLines]);
+  // "Avisar demoras": like the other notices, they do not depend on what the map draws ("Qué mostrar"). What Waze has
+  // had for more than 12 hours, such as a street closed for days, does not bring one, as with incidents.
+  const announcesSlowTraffic: boolean = settings.slowTrafficLevels.length > 0;
+  const coveredAlerts: WazeAlertFeature[] = useMemo(
+    () => (announcesSlowTraffic ? (sharedState.wazeSnapshot?.alerts ?? []).filter((alert: WazeAlertFeature) => areaFilter.isAlertCovered(alert) && !areaFilter.isStale(alert.publishedAt)) : []),
+    [announcesSlowTraffic, sharedState.wazeSnapshot, areaFilter],
+  );
+  const coveredLines: WazeLineFeature[] = useMemo(
+    () => (announcesSlowTraffic ? (sharedState.wazeSnapshot?.lines ?? []).filter((line: WazeLineFeature) => areaFilter.isLineCovered(line) && !areaFilter.isStale(line.publishedAt)) : []),
+    [announcesSlowTraffic, sharedState.wazeSnapshot, areaFilter],
+  );
+  const slowTraffic: SlowTraffic[] | null = useMemo(
+    () => (announcesSlowTraffic && hasWazeData ? findSlowTraffic(coveredAlerts, coveredLines, settings.slowTrafficLevels) : null),
+    [announcesSlowTraffic, hasWazeData, coveredAlerts, coveredLines, settings.slowTrafficLevels],
+  );
   const announceSlowTraffic = useCallback((newNotices: SlowTrafficNotice[]): void => {
     const currentSettings = settingsReference.current;
-    const summary: string = newNotices.length === 1 ? describeSlowTraffic(newNotices[0]) : `${newNotices.length} demoras o tránsito lento`;
+    const summary: string = newNotices.length === 1 ? describeSlowTraffic(newNotices[0]) : `${newNotices.length} demoras`;
     if (newNotices.length <= 3) {
       newNotices.forEach((notice: SlowTrafficNotice) => showToast({ text: describeSlowTraffic(notice), detail: notice.detail, iconName: "turtle", color: notice.color, eventIdentifier: null, slowTrafficNotice: notice }, 9000));
     } else {

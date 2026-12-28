@@ -6,6 +6,7 @@ import type { CameraBus } from "./busCameras/busCameraApi";
 import { useCallback, useState } from "react";
 import type { ViaPublicaState } from "./viaPublica/viaPublica";
 import type { WazeAreaPreset } from "./waze/wazeArea";
+import { DEFAULT_SLOW_TRAFFIC_LEVELS } from "./waze/useSlowTrafficNotices";
 import { DEFAULT_HIDDEN_WAZE_KINDS } from "./waze/wazeKinds";
 
 export interface UserSettings {
@@ -28,12 +29,13 @@ export interface UserSettings {
   // Which Waze reports count (src/waze/wazeArea.ts), set in the sidebar's "Waze" section.
   wazeArea: WazeAreaPreset;
   hideWazeRoutes: boolean;
-  // Kinds of Waze report not drawn on the map ("Qué mostrar", src/waze/wazeKinds.ts). Baches by default.
+  // Kinds of Waze report not drawn on the map ("Qué mostrar", src/waze/wazeKinds.ts). Baches, peligros and clima by default.
   wazeHiddenKinds: string[];
   // "Combinar reportes similares": several reports of one incident show as one (src/waze/eventGroups.ts).
   combineSimilarReports: boolean;
-  // "Avisar demoras y tránsito lento" (src/waze/useSlowTrafficNotices.ts). Off by default: there are many at rush hour.
-  notifySlowTraffic: boolean;
+  // "Avisar demoras": the Waze levels, 1 to 5, that bring a notice (src/waze/useSlowTrafficNotices.ts). Only 5 by default;
+  // with none, no demora is announced.
+  slowTrafficLevels: number[];
   // Folded sections of the notifications drawer under "Todo" (AlertsDrawer.tsx); all open at first.
   collapsedDrawerSections: string[];
   // Switch rows of the sidebar whose options are open (by switch key, see SwitchWithOptions in Sidebar.tsx).
@@ -94,6 +96,8 @@ export interface UserSettings {
   ottoUpdateSeenAt: number;
   // Set once this browser's sidebar sections were folded to the default of only "Capas" open.
   hasFoldedSections: boolean;
+  // Set once peligros and clima were hidden by default in this browser (see loadSettings).
+  hasHiddenHazardsAndWeather: boolean;
 }
 
 const STORAGE_KEY: string = "cgm-map-settings-v2";
@@ -119,7 +123,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   hideWazeRoutes: true,
   wazeHiddenKinds: DEFAULT_HIDDEN_WAZE_KINDS,
   combineSimilarReports: true,
-  notifySlowTraffic: false,
+  slowTrafficLevels: DEFAULT_SLOW_TRAFFIC_LEVELS,
   collapsedDrawerSections: [],
   openSwitchOptions: [],
   showSensors: false,
@@ -149,6 +153,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   hasSeenTrafficLightLayer: true,
   detailStyle: "drawer",
   hasFoldedSections: true,
+  hasHiddenHazardsAndWeather: true,
   ottoUpdateSeenAt: 0,
 };
 
@@ -163,7 +168,9 @@ function loadSettings(): UserSettings {
       // The same one-time move for the traffic-light layer, which is now on by default.
       if (!saved.hasSeenTrafficLightLayer) saved.showTrafficLights = true;
       if (!saved.hasFoldedSections) saved.collapsedSections = DEFAULT_COLLAPSED_SECTIONS;
-      return { ...DEFAULT_SETTINGS, ...saved, hasSeenPaperMap: true, hasSeenTrafficLightLayer: true, hasFoldedSections: true };
+      // Once too, for the kinds of Waze report that are now hidden by default.
+      if (!saved.hasHiddenHazardsAndWeather) saved.wazeHiddenKinds = [...new Set([...(saved.wazeHiddenKinds ?? DEFAULT_HIDDEN_WAZE_KINDS), "hazard", "weather"])];
+      return { ...DEFAULT_SETTINGS, ...saved, hasSeenPaperMap: true, hasSeenTrafficLightLayer: true, hasFoldedSections: true, hasHiddenHazardsAndWeather: true };
     }
   } catch {
     // Private window or blocked storage: use defaults.

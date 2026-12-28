@@ -918,6 +918,15 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .switch-note { margin: 2px 0 6px; }
 .switch-with-options:not(.is-open) .switch-options-toggle .section-chevron { transform: rotate(-90deg); }
 
+/* Folding group of switches inside those options (SwitchGroup in Sidebar.tsx). */
+.switch-group { border-bottom: 1px solid var(--adg-border); }
+.switch-group-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; }
+.switch-group-toggle .grow { flex: 1; min-width: 0; }
+.switch-group-toggle:focus-visible { outline: 2px solid var(--adg-teal); outline-offset: 1px; }
+.switch-group-summary { font-size: 12px; font-weight: 400; color: var(--adg-muted-fg); font-variant-numeric: tabular-nums; }
+.switch-group:not(.is-open) .section-chevron { transform: rotate(-90deg); }
+.switch-group-body { padding: 0 0 8px 10px; }
+
 /* Combined Waze reports (src/waze/eventGroups.ts): how many reports a pin stands for, on its top-right corner. */
 .map-pin .pin-count { position: absolute; z-index: 3; top: -8px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #121212; color: #fff; border: 1.5px solid #fff; font: 600 10px/13px var(--adg-font, system-ui), sans-serif; text-align: center; pointer-events: none; }
 
