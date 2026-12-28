@@ -123,7 +123,8 @@ export function parseWazeFeed(rawFeed: RawWazeFeed, fetchedAt: number): WazeSnap
         ["Nivel", String(level)],
         ["Velocidad", Number.isFinite(speed) ? `${Math.round(speed)} km/h` : ""],
         ["Largo", rawJam.length ? `${readText(rawJam.length)} m` : ""],
-        ["Retraso", rawJam.delay ? `${readText(rawJam.delay)} s` : ""],
+        // Blocked streets come with -1.
+        ["Retraso", Number(rawJam.delay) > 0 ? `${readText(rawJam.delay)} s` : ""],
       ],
     });
   });
