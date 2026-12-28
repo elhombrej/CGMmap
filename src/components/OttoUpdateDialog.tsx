@@ -1,4 +1,4 @@
-// One-time announcement of the OTTO update (the live bus cameras). App.tsx shows it once per browser
+// One-time announcement of the OTTO update (the live bus cameras). App.tsx shows it once per browser, to whoever is not signed in to OTTO
 // (settings.ottoUpdateSeenAt); afterwards "Recientes" (AlertsDrawer.tsx) keeps a reminder to sign in to OTTO, until the
 // operator signs in or clears it. Built on the same .dialog card as
 // NameDialog.tsx, but wider and centred in the window, with a short burst of confetti (confetti.ts) behind it (styles:
@@ -31,7 +31,7 @@ const OTTO_IMPROVEMENTS: OttoImprovement[] = [
 ];
 
 interface OttoUpdateDialogProps {
-  // Whether to offer the sign-in: this computer reaches the OTTO server and nobody signed in yet.
+  // Whether to offer the sign-in: this computer reaches the OTTO server.
   canSignIn: boolean;
   // Closes the dialog and takes the operator to the sign-in form of the left panel.
   onSignIn: () => void;
