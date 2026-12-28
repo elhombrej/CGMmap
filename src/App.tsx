@@ -183,8 +183,6 @@ export function App(): ReactElement {
   }, []);
   // Asked until both first and last name are known (browsers from before the last name was asked see it once).
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
-  // The OTTO update announcement, the first time this browser opens the map with it.
-  const isOttoUpdateOpen: boolean = !settings.ottoUpdateSeenAt;
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   // Whether the IM's GeoServer answers from this browser (only inside the IM network); the switch is hidden if not.
@@ -863,6 +861,14 @@ export function App(): ReactElement {
     else if (busCameras.sessionKey) openBusCamerasDrawer();
   }, [updateSettings, openBusCamerasDrawer, closeBusCamerasDrawer, busCameras.sessionKey]);
   const closeOttoUpdate = useCallback((): void => updateSettings({ ottoUpdateSeenAt: Date.now() }), [updateSettings]);
+  // The OTTO update announcement, the first time this browser opens the map with it. Not for an operator who is signed in
+  // to OTTO: they know it, so it counts as seen, and does not show either when that session ends. The session of the tab
+  // is known from the first render, so it never flashes.
+  const isSignedInToOtto: boolean = Boolean(busCameras.sessionKey);
+  const isOttoUpdateOpen: boolean = !settings.ottoUpdateSeenAt && !isSignedInToOtto;
+  useEffect(() => {
+    if (isSignedInToOtto && !settings.ottoUpdateSeenAt) closeOttoUpdate();
+  }, [isSignedInToOtto, settings.ottoUpdateSeenAt, closeOttoUpdate]);
   // Its button, and the reminder in "Recientes": unfolds the sign-in form under "Buses OTTO" in the left panel, with the switch on.
   const goToBusCameraSignIn = useCallback((): void => {
     const { collapsedSections, openSwitchOptions } = settingsReference.current;
@@ -1653,7 +1659,7 @@ export function App(): ReactElement {
         onOpenVideoNotice={openVideoNotice}
         slowTrafficNotices={slowTrafficNotices}
         onOpenSlowTraffic={openSlowTraffic}
-        isSignedInToOtto={Boolean(busCameras.sessionKey)}
+        isSignedInToOtto={isSignedInToOtto}
         onOpenOttoReminder={() => (hasBusCameraAccess ? goToBusCameraSignIn() : notify("“Buses OTTO” solo aparece en las computadoras que llegan al servidor de OTTO.", false))}
         onClearOttoReminder={pointToBusCameras}
         controllerMarks={sharedState.controllerMarks}
@@ -1791,7 +1797,7 @@ export function App(): ReactElement {
       {isPointingToOtto && <SwitchSpotlight switchKeys={import.meta.env.DEV ? ["cameraBuses", "waze"] : ["cameraBuses"]} onEnd={() => setIsPointingToOtto(false)} />}
       {/* Once per browser, after the name is in. */}
       {!isNameDialogOpen && isOttoUpdateOpen && (
-        <OttoUpdateDialog canSignIn={hasBusCameraAccess && !busCameras.sessionKey} onSignIn={() => { closeOttoUpdate(); goToBusCameraSignIn(); }} onClose={closeOttoUpdate} />
+        <OttoUpdateDialog canSignIn={hasBusCameraAccess} onSignIn={() => { closeOttoUpdate(); goToBusCameraSignIn(); }} onClose={closeOttoUpdate} />
       )}
     </div>
   );
