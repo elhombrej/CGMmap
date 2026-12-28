@@ -12,6 +12,12 @@ The search box in the top bar finds streets, street numbers, corners ("Rivera y 
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
+## Announcements
+
+`src/components/OttoUpdateDialog.tsx` introduces the OTTO update, with confetti, the first time each browser opens the map
+with it, and stays as a row in "Recientes" until it is cleared. The one of the extension (`ConnectorStoreDialog.tsx`)
+waits for the next visit.
+
 ## Slow traffic
 
 "Avisar demoras y tránsito lento", in the Waze options of the left panel and off by default, brings a pop-up and an item in

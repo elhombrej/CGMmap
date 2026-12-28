@@ -693,6 +693,17 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .store-dialog-icon { display: block; width: 88px; height: 88px; margin: 0 auto 14px; border-radius: 20px; box-shadow: var(--adg-shadow-float); }
 .store-dialog .button-row { justify-content: center; }
 .store-dialog-confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* The OTTO update announcement (OttoUpdateDialog.tsx): a wider card; on a low window the text scrolls and the buttons stay. */
+.otto-dialog { display: flex; flex-direction: column; max-width: 680px; max-height: calc(100vh - 32px); padding: 24px 32px; }
+.otto-dialog-scroll { min-height: 0; overflow-y: auto; }
+.otto-dialog-icon { display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto 10px; border-radius: 17px; background: #7c3aed; color: #fff; }
+.otto-dialog p { margin: 8px 0 0; }
+.otto-dialog .otto-dialog-subtitle { margin-top: 4px; color: var(--adg-fg); font-size: 16px; }
+.otto-improvements { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin: 18px 0; padding: 0; list-style: none; text-align: left; font-size: 13px; line-height: 1.45; }
+.otto-improvements li { display: flex; gap: 10px; }
+.otto-improvements .icon { flex: none; margin-top: 1px; color: #7c3aed; }
+.otto-dialog .button { margin-top: 18px; }
+:root[data-theme="dark"] .otto-improvements .icon { color: #a78bfa; }
 @keyframes store-dialog-in { from { opacity: 0; transform: scale(.92); } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -703,6 +714,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 /* ---------- Phone width: panels become bottom sheets ---------- */
 @media (max-width: 760px) {
   :root { --sidebar-width: 100vw; --drawer-width: 100vw; }
+  .otto-dialog { padding: 20px; }
+  .otto-improvements { grid-template-columns: 1fr; }
   .side-panel.left, .side-panel.right { top: auto; height: 62%; width: 100%; border-width: 1px 0 0; }
   .side-panel.left.is-hidden, .side-panel.right.is-hidden { transform: translateY(105%); }
   :root { --omnia-width: 100vw; }

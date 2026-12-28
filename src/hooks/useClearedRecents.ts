@@ -13,12 +13,15 @@
 //   the next time it goes down).
 // - Omnia controller: "controller:<id>:<status>". App forgets the cleared key once the controller is back in "On"
 //   (forgetControllersBackOn), so a later failure shows again.
-// Cleared keys older than a few days are dropped on load, so the stored list stays small.
+// - Announcement of the app: "news:<name>".
+// Cleared keys older than a few days are dropped on load, so the stored list stays small. The ones of announcements are
+// kept: an announcement does not end by itself, so it would come back.
 
 import { useCallback, useEffect, useState } from "react";
 
 const STORAGE_KEY: string = "cgm-recientes-cleared-v1";
 const KEEP_MILLISECONDS: number = 3 * 24 * 3600000;
+const NEWS_PREFIX: string = "news:";
 
 // Cleared item key → when it was cleared.
 type ClearedRecents = Record<string, number>;
@@ -27,7 +30,7 @@ function loadCleared(): ClearedRecents {
   try {
     const stored: ClearedRecents = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") as ClearedRecents;
     const oldest: number = Date.now() - KEEP_MILLISECONDS;
-    return Object.fromEntries(Object.entries(stored).filter(([, clearedAt]) => typeof clearedAt === "number" && clearedAt > oldest));
+    return Object.fromEntries(Object.entries(stored).filter(([key, clearedAt]) => typeof clearedAt === "number" && (clearedAt > oldest || key.startsWith(NEWS_PREFIX))));
   } catch {
     return {};
   }
@@ -78,5 +81,6 @@ export const recentKeys = {
   trafficLight: (reportKey: string): string => `tl:${reportKey}`,
   sensor: (identifier: number, lastReport: number): string => `sensor:${identifier}:${lastReport}`,
   controller: (identifier: string, status: string): string => `controller:${identifier}:${status}`,
+  news: (name: string): string => `${NEWS_PREFIX}${name}`,
   controllerPrefix: (identifier: string): string => `controller:${identifier}:`,
 };
