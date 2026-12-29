@@ -236,10 +236,11 @@ function DetailTable({ rows }: { rows: Array<[string, ReactNode]> }): ReactEleme
 
 type MarkName = "confirmed" | "not_found" | "retired";
 
-const MARKS: Record<MarkName, { label: string; iconName: string }> = {
-  confirmed: { label: "Visto", iconName: "eye" },
-  not_found: { label: "No ubicable", iconName: "eye-off" },
-  retired: { label: "Retirado", iconName: "check" },
+// `label` is the state in the line; `action` is what the button does.
+const MARKS: Record<MarkName, { label: string; action: string; iconName: string }> = {
+  confirmed: { label: "Visto", action: "Marcar como visto", iconName: "eye" },
+  not_found: { label: "No ubicable", action: "Marcar como no ubicable", iconName: "eye-off" },
+  retired: { label: "Retirado", action: "Marcar como retirado", iconName: "check" },
 };
 
 interface StateButtonProps {
@@ -250,17 +251,17 @@ interface StateButtonProps {
 }
 
 function StateButton({ mark, isMarked, isDisabled, onToggle }: StateButtonProps): ReactElement {
-  const { label, iconName } = MARKS[mark];
+  const { label, action, iconName } = MARKS[mark];
   return (
     <button
       type="button"
       className={`button state-button is-${mark}`}
       disabled={isDisabled}
-      title={isMarked ? `Quitar la marca “${label}” para todos` : `Marcar como “${label}” para todos`}
+      title={isMarked ? `Quitar la marca “${label}” para todos` : `${action} para todos`}
       // The second click of a double click would take the mark back at once.
       onClick={(clickEvent) => clickEvent.detail <= 1 && onToggle()}
     >
-      <Icon name={isMarked ? "undo" : iconName} size={14} /> {isMarked ? "Deshacer" : label}
+      <Icon name={isMarked ? "undo" : iconName} size={14} /> {isMarked ? "Deshacer" : action}
     </button>
   );
 }
@@ -300,7 +301,7 @@ interface ReviewSectionProps {
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
 }
 
-// "Visto" and "No ubicable". The other one changes the mark. An incident marked "Retirado" keeps them in place, off.
+// "Marcar como visto" and "Marcar como no ubicable". The other one changes the mark. An incident marked "Retirado" keeps them in place, off.
 function ReviewSection({ trackedEvent, isOnline, onReview }: ReviewSectionProps): ReactElement {
   // Same height as the two review buttons, so the drawer does not jump when the shared state arrives.
   if (!trackedEvent) return <div className="popup-actions review-placeholder small muted">Cargando estado compartido…</div>;
