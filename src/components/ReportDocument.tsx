@@ -49,6 +49,8 @@ interface ReportDocumentProps {
   controllers: OmniaController[];
   controllerMarks: ControllerMarks;
   trafficLightGroups: TrafficLightGroup[];
+  // When each incident of the map ended, by row key (eventRowKey); null for the active ones.
+  incidentEnds: Map<string, number | null>;
   onNotify: (message: string, isOk: boolean) => void;
 }
 
@@ -72,6 +74,11 @@ function EditableText({ value, label, isMultiline, className, onChange }: { valu
   return isMultiline ? <textarea rows={1} {...shared} /> : <input type="text" {...shared} />;
 }
 
+// Beside a row whose incident is no longer in Waze. Only for the operator: the files never have it.
+function EndedMark({ endedAt }: { endedAt: number | null }): ReactElement | null {
+  return endedAt === null ? null : <span className="report-ended" title="Ya no está activo en Waze">Solucionado {clockLabel(endedAt)}</span>;
+}
+
 const SECTION_TITLES: Record<RowSection, { title: string; header: string[]; addLabel: string }> = {
   trafficLights: { title: "Semáforos Apagados", header: ["Cruce", "Motivo"], addLabel: "Agregar semáforo" },
   accidents: { title: "Siniestros De Tránsito", header: ["Cruce", "Afectación"], addLabel: "Agregar siniestro" },
@@ -79,7 +86,7 @@ const SECTION_TITLES: Record<RowSection, { title: string; header: string[]; addL
 };
 const SECTIONS: RowSection[] = ["trafficLights", "accidents", "observations"];
 
-export function ReportDocument({ isShown, dayReport, controllers, controllerMarks, trafficLightGroups, onNotify }: ReportDocumentProps): ReactElement {
+export function ReportDocument({ isShown, dayReport, controllers, controllerMarks, trafficLightGroups, incidentEnds, onNotify }: ReportDocumentProps): ReactElement {
   const { report, errorMessage, changeRow } = dayReport;
   const [now, setNow] = useState<number>(() => Date.now());
   // Null follows the clock: the first delivery that can still be opened.
@@ -147,10 +154,10 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
 
   const sections: Record<RowSection, SectionRows> | null = useMemo(() => {
     if (!report) return null;
-    const candidates: ReportCandidate[] = buildCandidates(report, { controllers, marks: controllerMarks, groups: trafficLightGroups }, knownLocation, delivery, now);
+    const candidates: ReportCandidate[] = buildCandidates(report, { controllers, marks: controllerMarks, groups: trafficLightGroups }, knownLocation, incidentEnds, delivery, now);
     return Object.fromEntries(SECTIONS.map((section: RowSection) => [section, applyEdits(section, candidates, report.edits)])) as Record<RowSection, SectionRows>;
     // placesVersion: knownLocation answers more places each time it grows.
-  }, [report, controllers, controllerMarks, trafficLightGroups, delivery, now, placesVersion]);
+  }, [report, controllers, controllerMarks, trafficLightGroups, incidentEnds, delivery, now, placesVersion]);
 
   // Keys only take letters, digits and a few signs (saveDayReportEdit in apps-script/DayReport.gs).
   const minutesKey = (route: TravelRoute): string => `time:${delivery.name}:${route.code.replace(/ /g, "-")}`;
@@ -232,7 +239,7 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
               <tr key={row.key}>
                 <td>
                   <EditableText isMultiline value={row.place} label={header[0]} onChange={(text: string) => rewriteRow(section, row, { place: text })} />
-                  {row.source && <p className="report-row-source">{row.source}</p>}
+                  {row.source && <p className="report-row-source"><EndedMark endedAt={row.endedAt} />{row.source}</p>}
                 </td>
                 {section !== "observations" && <td>{renderDetail(section, row)}</td>}
                 <td className="report-remove-column">
@@ -252,7 +259,7 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
             {offered.map((candidate: ReportCandidate) => (
               <button key={candidate.key} type="button" className="report-offer" onClick={() => addCandidate(candidate)}>
                 <Icon name="plus" size={16} />
-                <span>{candidate.place}<small>{candidate.source}</small></span>
+                <span>{candidate.place}<small><EndedMark endedAt={candidate.endedAt} />{candidate.source}</small></span>
               </button>
             ))}
             <button type="button" className="report-offer" onClick={() => addOwnRow(section)}>

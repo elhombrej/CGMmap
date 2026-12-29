@@ -68,6 +68,8 @@ export class EventTracker {
           validatedCoordinates: previous?.validatedCoordinates ?? null,
           validatedBy: previous?.validatedBy,
           validatedAt: previous?.validatedAt,
+          solvedAt: previous?.solvedAt,
+          solvedBy: previous?.solvedBy,
         };
         if (!previous && !isSeedingRun) newEventIdentifiers.push(alert.identifier);
         this.store(trackedEvent);
@@ -117,6 +119,13 @@ export class EventTracker {
     if (!trackedEvent) return null;
     this.store({ ...trackedEvent, validatedCoordinates: coordinates, validatedBy: coordinates ? userName : undefined, validatedAt: coordinates ? Date.now() : undefined }, trackedEvent.lastSeenAt);
     return this.listEvents();
+  }
+
+  // "Solucionado" on every report of an incident, or taken back.
+  setSolved(eventIdentifiers: string[], isSolved: boolean, userName: string): TrackedEvent[] | null {
+    const targets: TrackedEvent[] = this.listEvents().filter((trackedEvent: TrackedEvent) => eventIdentifiers.includes(trackedEvent.identifier));
+    targets.forEach((target: TrackedEvent) => this.store({ ...target, solvedAt: isSolved ? Date.now() : undefined, solvedBy: isSolved ? userName : undefined }));
+    return targets.length ? this.listEvents() : null;
   }
 
   // Writes one event; it expires 24 hours after `lastSeenAt` (default: the event's own lastSeenAt).

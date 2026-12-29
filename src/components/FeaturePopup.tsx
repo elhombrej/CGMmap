@@ -319,6 +319,8 @@ interface AlertPopupProps {
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
+  // "Solucionado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
+  onSolve: (trackedEvent: TrackedEvent, isSolved: boolean) => void;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   // Set by App when a work of the "vía pública" list is close to this report.
@@ -400,9 +402,23 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
   );
 }
 
+// "Solucionado" on top of an incident that is over: it left Waze, or an operator said so, which can be taken back.
+function SolvedNote({ trackedEvent, onUndo }: { trackedEvent: TrackedEvent; onUndo: () => void }): ReactElement {
+  const endedAt: number = trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
+  return (
+    <div className="post-note is-ended">
+      <Icon name="check" size={16} />
+      <span>
+        <strong>Solucionado.</strong> {trackedEvent.solvedBy ? `Lo marcó ${firstNameOf(trackedEvent.solvedBy)} a` : "Ya no está en Waze desde"} las {formatClockTime(endedAt)} ({formatTimeAgo(endedAt)}).
+        {trackedEvent.solvedBy && <> <button type="button" className="text-link" onClick={onUndo}>Deshacer</button></>}
+      </span>
+    </div>
+  );
+}
+
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -418,11 +434,14 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
   const eyebrow: string = (trackedEvent
     ? trackedEvent.isActive
       ? `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · activo`
-      : `Terminó ${formatTimeAgo(trackedEvent.endedAt ?? trackedEvent.lastSeenAt)}`
+      : `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · solucionado`
     : "Reporte Waze") + (reportCount > 1 ? ` · ${reportCount} reportes` : "");
   return (
     <div className="popup">
       <PopupHeader iconName={source.iconName} color={source.color} title={describeEvent(source)} eyebrow={eyebrow} ringState={ringState} />
+      {trackedEvent && !trackedEvent.isActive && (
+        <SolvedNote trackedEvent={trackedEvent} onUndo={() => onSolve(trackedEvent, false)} />
+      )}
       <DetailTable
         rows={[
           ["Calle", location.streetName || source.street],
@@ -475,12 +494,17 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
             });
           }}
         />
+        {trackedEvent?.isActive && (
+          <button type="button" className="button is-solve" disabled={!isOnline} title="Ya no está: lo termina en el mapa y en el reporte para todos" onClick={() => onSolve(trackedEvent, true)}>
+            <Icon name="check" size={14} /> Solucionado
+          </button>
+        )}
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         {isPriority && (
           <AddToReportButton
             reportEditing={reportEditing}
             rowKeys={(trackedEvent?.incidentIdentifiers ?? [source.identifier]).map(eventRowKey)}
-            isIncluded={isCrash && trackedEvent?.review?.status === "confirmed"}
+            isIncluded={isCrash && trackedEvent?.review?.status === "confirmed" && trackedEvent.isActive}
             onNotify={onNotify}
             buildRow={async () => {
               const place: string = describePlace(await settledLocation(source.coordinates, source.street, location), source.street);
@@ -496,13 +520,15 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
           />
         )}
         {/* Like the sheet's reports: Waze drivers rarely report a fixed light again, so the pin would stay for
-            hours. Removing takes the corner's Waze faults off every operator's map. */}
+            hours. "Solucionado" takes the corner's Waze faults off every operator's map. */}
         {alert && onRemoveWazeFaults && trafficLightSources && (
           <button
-            className="text-link"
+            type="button"
+            className="button is-solve"
+            title="Lo saca del mapa para todos"
             onClick={() => onRemoveWazeFaults([alert.identifier, ...trafficLightSources.wazeFaults.map((fault: WazeAlertFeature) => fault.identifier)])}
           >
-            Quitar del mapa
+            <Icon name="check" size={14} /> Solucionado
           </button>
         )}
       </div>

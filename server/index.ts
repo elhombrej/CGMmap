@@ -20,7 +20,7 @@ import { resolve } from "node:path";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
-import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { handleDayReportRequest, readDayReport } from "./dayReport.js";
 import { handleRecordingRequest } from "./recordings.js";
 import { SharedCache } from "./sharedCache.js";
@@ -288,7 +288,7 @@ function saveControllerMark(request: ControllerMarkRequest): ControllerMarkRespo
 async function handlePost(request: IncomingMessage, response: ServerResponse): Promise<void> {
   let rawBody: string = "";
   for await (const chunk of request) rawBody += chunk;
-  let reviewRequest: ReviewRequest | ViewRequest | CommentRequest | RelocateRequest;
+  let reviewRequest: ReviewRequest | ViewRequest | CommentRequest | RelocateRequest | SolveRequest;
   try {
     const parsedBody: { action?: string; token?: string; userName?: unknown; password?: unknown } = JSON.parse(rawBody);
     // The one call that needs no token: it is how the page gets one.
@@ -299,13 +299,17 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     if (dayReportAnswer !== undefined) return sendJson(response, dayReportAnswer);
     const recordingAnswer: unknown = handleRecordingRequest(parsedBody);
     if (recordingAnswer !== undefined) return sendJson(response, recordingAnswer);
-    reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest;
+    reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest | SolveRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);
   }
-  if (reviewRequest.action !== "review" && reviewRequest.action !== "view" && reviewRequest.action !== "comment" && reviewRequest.action !== "relocate") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
+  if (reviewRequest.action !== "review" && reviewRequest.action !== "view" && reviewRequest.action !== "comment" && reviewRequest.action !== "relocate" && reviewRequest.action !== "solve") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
   const reviewerName: string = String(reviewRequest.userName || "").trim().slice(0, 40);
   if (!reviewerName) return sendJson(response, { error: "Ingresá tu nombre antes de marcar un evento." } satisfies ReviewResponse);
+  if (reviewRequest.action === "solve") {
+    const solvedEvents: TrackedEvent[] | null = eventTracker.setSolved(reviewRequest.eventIdentifiers, reviewRequest.isSolved, reviewerName);
+    return sendJson(response, (solvedEvents ? { events: solvedEvents, serverTime: Date.now() } : { error: "Ese evento ya terminó en Waze." }) satisfies ReviewResponse);
+  }
   const eventIdentifier: string = String(reviewRequest.eventIdentifier);
   let events: TrackedEvent[] | null;
   if (reviewRequest.action === "view") {
