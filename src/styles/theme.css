@@ -97,6 +97,9 @@ button, input, select { font: inherit; color: inherit; }
 .top-bar .badge-count { top: -2px; right: -2px; }
 .top-bar-title { font-size: 15px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-bar-title-light { font-style: italic; font-weight: 300; opacity: .7; }
+/* The button beside the version that opens the changes of each one (TopBar.tsx). */
+.top-bar-version-changes { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-left: -4px; padding: 0; border: 0; background: transparent; color: inherit; opacity: .7; cursor: pointer; }
+.top-bar-version-changes:hover { color: #38adc2; opacity: 1; }
 .top-bar-user {
   display: inline-flex; align-items: center; gap: 8px; max-width: 220px; height: 40px; padding: 0 10px;
   border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer;
@@ -707,6 +710,22 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 :root[data-theme="dark"] .otto-improvements .icon { color: #a78bfa; }
 @keyframes otto-dialog-in { from { opacity: 0; transform: scale(.92); } }
 
+/* The message about marking incidents as "Solucionado" (KeepTrafficUpdatedDialog.tsx). */
+.keep-traffic-updated-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 50%; background: var(--review-confirmed); color: #fff; }
+/* The changes of each version (VersionChangesDialog.tsx): the title and the close button stay, the list scrolls. */
+.version-changes-backdrop { position: fixed; }
+.version-changes-dialog { display: flex; flex-direction: column; max-width: 560px; max-height: min(720px, calc(100vh - 32px)); padding: 0; }
+.version-changes-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 16px 16px 24px; border-bottom: 1px solid var(--adg-border); }
+.version-changes-header h2 { margin: 0; font-size: 22px; }
+.version-changes-close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.version-changes-close:hover { background: var(--adg-muted); }
+.version-changes-list { min-height: 0; overflow-y: auto; padding: 4px 24px 20px; }
+.version-changes-list section { padding: 16px 0; }
+.version-changes-list section + section { border-top: 1px solid var(--adg-border); }
+.version-changes-list h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.version-changes-date { color: var(--adg-muted-fg); font-size: 13px; font-weight: 400; }
+.version-changes-list ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+
 /* The row that SwitchSpotlight.tsx points out: its huge shadow darkens the rest of the screen, and its edge shines. It
    closes in on the row as it fades in, and opens as it fades out (FADE_MILLISECONDS there). */
 .switch-spotlight { position: fixed; z-index: 1290; border-radius: 8px; pointer-events: none; opacity: 0; transform: scale(1.08, 1.5); transition: opacity .6s ease-in-out, transform .6s ease-in-out; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45); }
@@ -738,7 +757,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
   .app-shell.has-detail .map-canvas, .app-shell.has-detail.has-omnia .map-canvas, .app-shell.has-detail.has-drawer .map-canvas, .app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: 0; }
   /* The bar keeps the toggle, the search and the bell; the title and the name text step aside. */
   .top-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 6px; }
-  .top-bar-title, .top-bar-user-name { display: none; }
+  .top-bar-title, .top-bar-version-changes, .top-bar-user-name { display: none; }
   .top-bar-user { padding: 0 10px; }
 }
 

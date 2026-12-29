@@ -179,7 +179,11 @@ Pushing to `main` deploys both halves, each by its own workflow in `.github/work
   operators use; `dev` updates a separate test deployment the dev site calls, so a backend change can be tried
   there first. The web app URLs never change.
 
-Nothing to do by hand. To check a backend deploy, open the repository's Actions tab > "Deploy Apps Script", or run
+Before a release, raise the version (`npm version <number> --no-git-tag-version`) and add what changed to
+`src/versionChanges.ts`, in Spanish and in the operators' words: the button beside the version in the top bar shows that
+list. The build warns when the version has no entry.
+
+Nothing else to do by hand. To check a backend deploy, open the repository's Actions tab > "Deploy Apps Script", or run
 `clasp deployments` from `apps-script/`: the newest version's description is the commit message.
 
 The old single-file page is kept at `/legacy/` (`public/legacy/index.html`).
