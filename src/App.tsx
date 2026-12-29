@@ -567,7 +567,7 @@ export function App(): ReactElement {
 
   // The shared accidents and stopped vehicles inside the area that Waze reports right now (drawer, unread
   // count, map rings, search). There is no history: the server keeps an ended event for three hours, in
-  // case Waze sends it again, and it leaves these lists as soon as it ends (`endedIncidents` keeps it on the map a while).
+  // case Waze sends it again, and it leaves these lists as soon as it ends (`endedIncidents` keeps it for "Detalle" a while).
   // With "Combinar reportes similares" on, several reports of one incident show as one event: the earliest,
   // with `memberIdentifiers` (src/waze/eventGroups.ts); the other reports' pins are hidden.
   const groupedEvents: GroupedEvents = useMemo(
@@ -583,7 +583,7 @@ export function App(): ReactElement {
   );
   const trackedEvents: TrackedEvent[] = groupedEvents.events;
 
-  // The ones that ended a short while ago: on the map and in "Detalle" they say "Se retiró". The polls bring new
+  // The ones that ended a short while ago: in "Detalle" they say "Se retiró". The polls bring new
   // arrays every few seconds, so the list only changes with what is drawn, or the text under the mouse would blink.
   const endedNow: TrackedEvent[] = selectEndedIncidents(
     sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => !trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
@@ -593,6 +593,8 @@ export function App(): ReactElement {
   const endedSignature: string = JSON.stringify(endedNow);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const endedIncidents: TrackedEvent[] = useMemo(() => endedNow, [endedSignature]);
+  // What Waze drops leaves the map at once. One that an operator marked keeps a faded pin, to take it back ("Deshacer").
+  const markedGoneIncidents: TrackedEvent[] = useMemo(() => endedIncidents.filter((incident: TrackedEvent) => Boolean(incident.solvedAt)), [endedIncidents]);
 
   // The Waze feed inside the covered area. Accidents and stopped vehicles older than the limit become ordinary
   // reports: same pin family as the rest, no blinking, no review buttons.
@@ -1647,7 +1649,7 @@ export function App(): ReactElement {
       <div className="app-body">
       <MapView
         wazeSnapshot={wazeSnapshot}
-        endedIncidents={endedIncidents}
+        endedIncidents={markedGoneIncidents}
         trackedEvents={trackedEvents}
         cameras={cameras}
         pickedPlace={pickedPlace}
