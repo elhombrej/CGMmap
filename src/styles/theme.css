@@ -635,7 +635,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 /* ---------- Toasts and dialogs ---------- */
 /* Notifications stack at the top right, next to whatever right drawer is open, and slide out to the right when the
    notification drawer opens (they are listed there, with the new ones highlighted). They sit below the top bar
-   (z-index 1100) so the expanded search results cover them. Every toast has the same width range for consistency. */
+   (z-index 1100) so the expanded search results cover them. Every toast has the same width, whatever its text. */
 .toast-stack {
   position: absolute; z-index: 1050; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none;
   transition: right .5s var(--adg-ease);
@@ -648,7 +648,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .app-shell.has-detail.has-drawer.drawer-wide .toast-stack { right: calc(var(--wide-drawer-width) + var(--detail-width) + var(--omnia-extra) + 16px); }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px;
-  box-sizing: border-box; width: max-content; min-width: 300px; max-width: min(400px, calc(100vw - 32px)); max-height: 140px; overflow: hidden;
+  box-sizing: border-box; width: min(400px, calc(100vw - 32px)); max-height: 140px; overflow: hidden;
   background: var(--adg-bg); color: var(--adg-fg); box-shadow: var(--adg-shadow-float), inset 0 0 0 1px var(--adg-border); border: 0; border-left: 4px solid var(--toast-color, var(--adg-teal)); cursor: pointer; text-align: left;
   animation: toast-in .5s var(--adg-ease);
 }
@@ -672,7 +672,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .update-toast-action { flex: none; margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
 /* Persistent toasts (Omnia controllers out of "On"): a red edge and a "Descartar" button that is the only way to close them. */
 .toast.is-persistent { padding: 0; gap: 0; cursor: default; }
-.toast-body { flex: 1; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.toast-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .toast-dismiss {
   align-self: stretch; padding: 0 14px; border: 0; border-left: 1px solid var(--adg-border); background: transparent; color: inherit; cursor: pointer;
   font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;

@@ -1,5 +1,5 @@
-// A single line of text that fits its box. When the text is longer than the box (the toasts have a fixed width
-// range), it waits two seconds and then slides slowly to the left until its end shows, so it can be read without
+// A single line of text that fits its box. When the text is longer than the box (the toasts all have the
+// same width), it waits two seconds and then slides slowly to the left until its end shows, so it can be read without
 // growing the box. The slide distance and duration are measured, and set as CSS variables used by the
 // "marquee-slide" animation in src/styles/theme.css. With "reduce motion" the CSS shows an ellipsis instead.
 
