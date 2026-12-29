@@ -394,7 +394,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
 
         <FoldingSection sectionKey="tools" title="Herramientas" {...sectionProps}>
           <DrawerTile iconName="clock" title="Tiempos de viaje" description="Consultá los tiempos de viaje entre puntos" isOpen={props.isTravelTimesOpen} onToggle={props.onToggleTravelTimes} />
-          <DrawerTile iconName="table" title="Reporte de comunicación" description="Los últimos 10 minutos y el documento de las 16:45 y 17:30" isOpen={props.isCommunicationOpen} onToggle={props.onToggleCommunication} />
+          <DrawerTile iconName="table" title="Reporte de comunicación" description="El documento de las 16:45 y 17:30 y los últimos 10 minutos" isOpen={props.isCommunicationOpen} onToggle={props.onToggleCommunication} />
           {/* Reads Omnia through the CGM Conector, so it is hidden without the extension, like the Omnia layer. */}
           {hasConnector && <DrawerTile iconName="traffic-light" title="Validar planes" description="Planes de los controladores a las 08:00 y 17:00" isOpen={props.isPlanCheckOpen} onToggle={props.onTogglePlanCheck} />}
           <BlankPostTile onNotify={props.onNotify} />

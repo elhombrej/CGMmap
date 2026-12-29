@@ -1,12 +1,12 @@
 // Drawer of the "Reporte de comunicación" tile in the sidebar's "Herramientas" section (src/components/Sidebar.tsx).
-// Two tabs: "Tiempos" (CommunicationReport.tsx), the travel times of the last 10 minutes, and "Documento"
-// (ReportDocument.tsx), the "Reporte de tránsito" that is delivered at 16:45 and 17:30. App.tsx keeps it mounted, so
+// Two tabs: "Documento" (ReportDocument.tsx), the "Reporte de tránsito" that is delivered at 16:45 and 17:30, and
+// "Tiempos" (CommunicationReport.tsx), the travel times of the last 10 minutes. It always opens on "Documento". App.tsx keeps it mounted, so
 // both are still there when the drawer is closed and opened again.
 //
 // Its left edge can be dragged. Among the right drawers it goes beside the bus cameras, to the left of the ones with a
 // fixed width (theme.css, .report-panel).
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import type { ControllerMarks } from "../../shared/types";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import type { DayReport } from "../dayReport/useDayReport";
@@ -36,7 +36,10 @@ interface CommunicationDrawerProps {
 
 export function CommunicationDrawer(props: CommunicationDrawerProps): ReactElement {
   const { isOpen, onNotify } = props;
-  const [activeTab, setActiveTab] = useState<ReportTab>("times");
+  const [activeTab, setActiveTab] = useState<ReportTab>("document");
+  useEffect(() => {
+    if (isOpen) setActiveTab("document");
+  }, [isOpen]);
   const renderTab = (tab: ReportTab, label: string): ReactElement => (
     <button type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "is-on" : ""} onClick={() => setActiveTab(tab)}>
       {label}
@@ -57,8 +60,8 @@ export function CommunicationDrawer(props: CommunicationDrawerProps): ReactEleme
         </button>
       </header>
       <div className="travel-tabs segmented" role="tablist" aria-label="Vista del reporte de comunicación">
-        {renderTab("times", "Tiempos")}
         {renderTab("document", "Documento")}
+        {renderTab("times", "Tiempos")}
       </div>
       {/* Both tabs stay mounted so switching keeps their results; the hidden one is just not shown. */}
       <div className="travel-tab-body" hidden={activeTab !== "times"}>
