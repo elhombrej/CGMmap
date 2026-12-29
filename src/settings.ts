@@ -21,6 +21,8 @@ export interface UserSettings {
   isFestiveMode: boolean;
   mapView: [number, number, number] | null;
   showCameras: boolean;
+  // "Ocultar con el mapa alejado al máximo" (on by default): no camera pins at the farthest zoom (MapView.tsx).
+  hideCamerasWhenFarthest: boolean;
   showWaze: boolean;
   // "Actividad en vía pública" layer and the drawer's choices (src/components/ViaPublicaDrawer.tsx).
   showViaPublica: boolean;
@@ -121,6 +123,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   isFestiveMode: false,
   mapView: null,
   showCameras: true,
+  hideCamerasWhenFarthest: true,
   showWaze: true,
   showViaPublica: false,
   viaPublicaStates: ["ENCURSO"],

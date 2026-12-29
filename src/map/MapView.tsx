@@ -105,6 +105,8 @@ interface MapViewProps {
   // Traffic-light reports per corner (useTrafficLightReports); empty while the "Semáforos" switch is off.
   trafficLightGroups: TrafficLightGroup[];
   showCameras: boolean;
+  // With `showCameras` on, still hide the cameras while the map is zoomed out as far as it goes.
+  hideCamerasWhenFarthest: boolean;
   showWaze: boolean;
   baseMapName: string;
   initialView: [number, number, number] | null;
@@ -257,6 +259,13 @@ export function MapView(props: MapViewProps): ReactElement {
     };
     applyDetailLevel();
     leafletMap.on("zoomend", applyDetailLevel);
+    // `is-farthest` marks the farthest zoom, where theme.css hides the cameras. That zoom also changes when the map
+    // gets wider (lockToMontevideo), which Leaflet tells with "zoomlevelschange".
+    const markFarthestZoom = (): void => {
+      container.classList.toggle("is-farthest", leafletMap.getZoom() <= leafletMap.getMinZoom());
+    };
+    markFarthestZoom();
+    leafletMap.on("zoomend zoomlevelschange", markFarthestZoom);
     leafletMap.on("moveend", () => {
       const center: L.LatLng = leafletMap.getCenter();
       onViewChangeReference.current([center.lat, center.lng, leafletMap.getZoom()]);
@@ -354,6 +363,11 @@ export function MapView(props: MapViewProps): ReactElement {
       });
     hoverSpreadReference.current?.registerPins("cameras", markers);
   }, [props.cameras, props.showCameras]);
+
+  // "Ocultar con el mapa alejado al máximo": theme.css hides the cameras while this class and `is-farthest` are both on.
+  useEffect(() => {
+    map?.getContainer().classList.toggle("hides-cameras-farthest", props.hideCamerasWhenFarthest);
+  }, [map, props.hideCamerasWhenFarthest]);
 
   // "Actividad en vía pública": one coloured line per affected block (colour = kind of closure, see
   // src/viaPublica/viaPublica.ts). Lines are drawn thick with a wide invisible hit area so short blocks are easy to hover.

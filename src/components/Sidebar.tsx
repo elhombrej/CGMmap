@@ -251,6 +251,8 @@ export function Sidebar(props: SidebarProps): ReactElement {
         )}
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
           <SwitchWithOptions switchKey="cameras" label="Cámaras" problem={problemOf(props.cameraStatus)} meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps}>
+            <ToggleRow label="Ocultar con el mapa alejado al máximo" isChecked={settings.hideCamerasWhenFarthest} onChange={(isChecked) => updateSettings({ hideCamerasWhenFarthest: isChecked })} />
+            <p className="small muted switch-note">Al acercar un poco el mapa, las cámaras vuelven a aparecer.</p>
             <a className="sheet-link" href={CAMERAS_MAP_URL} target="_blank" rel="noopener noreferrer">
               <Icon name="cctv" size={16} />
               <span className="grow">Abrir mapa de cámaras</span>

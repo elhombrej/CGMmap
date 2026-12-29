@@ -33,6 +33,9 @@ Pins and buses grow and lines thicken under the mouse. Lines take it from 10 px 
 that are too close together move apart while the mouse rests on them, only at the maximum zoom (`src/map/hoverSpread.ts`); accidents, traffic lights
 and the other important pins fold into a bubble instead (`src/map/overlapFan.ts`).
 
+At the farthest zoom, the one that shows the whole city, the cameras are hidden; one step closer they appear. The options of
+"Cámaras" in the left panel turn that off (`hideCamerasWhenFarthest`, `src/map/MapView.tsx`).
+
 ## Traffic lights from the sheet
 
 The map shows a row of the intake sheet only while its "SEMÁFORO: solucionado - status actual" cell is empty. With anything
