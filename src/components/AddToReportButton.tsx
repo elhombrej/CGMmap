@@ -1,9 +1,11 @@
 // "Agregar al reporte" in the detail of a congestion, an accident or a stopped vehicle (FeaturePopup.tsx): puts it in the
 // shared "Reporte de tránsito" document (src/components/ReportDocument.tsx), and takes it out again. A congestion or a
 // stopped vehicle is a line of "Observaciones"; an accident goes to its own table with the direction it blocks.
+// Only shown in report time, Monday to Friday until 18:00; the document itself is always there.
 
 import type { ReactElement } from "react";
 import type { DayReportEdit } from "../../shared/types";
+import { useIsReportTime } from "../dayReport/useIsReportTime";
 import { Icon } from "../icons";
 
 // The shared changes of the document and how to add one, from src/dayReport/useDayReport.ts through App.tsx.
@@ -23,7 +25,9 @@ interface AddToReportButtonProps {
   onNotify: (message: string, isOk: boolean) => void;
 }
 
-export function AddToReportButton({ reportEditing, rowKeys, isIncluded, buildRow, onNotify }: AddToReportButtonProps): ReactElement {
+export function AddToReportButton({ reportEditing, rowKeys, isIncluded, buildRow, onNotify }: AddToReportButtonProps): ReactElement | null {
+  const isReportTime: boolean = useIsReportTime();
+  if (!isReportTime) return null;
   const { edits, changeRow } = reportEditing;
   const changedKey: string | undefined = rowKeys.find((key: string) => edits[key]);
   const state: DayReportEdit["state"] | undefined = changedKey ? edits[changedKey].state : undefined;

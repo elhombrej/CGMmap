@@ -18,13 +18,11 @@ import { distanceMeters } from "../map/geometry";
 import type { StreetLocation } from "../geocoding/streetLookup";
 import { SAME_INCIDENT_METERS } from "../trafficLights/incidentSources";
 import type { TrafficLightGroup, TrafficLightReport } from "../trafficLights/useTrafficLightReports";
-import { isSamePlace } from "../waze/eventGroups";
+import { INCIDENT_GAP_MILLISECONDS, isSamePlace } from "../waze/eventGroups";
 
 const MINUTE_MILLISECONDS: number = 60000;
 // Uruguay is UTC-3 all year.
 const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
-// A report this long after the previous one of the same place is another incident (as in src/waze/eventGroups.ts).
-const SAME_INCIDENT_MILLISECONDS: number = 3 * 3600000;
 
 // ---- The two deliveries of the day ----
 
@@ -49,6 +47,15 @@ export function dayStartOf(now: number): number {
 
 export function isDeliveryOpen(delivery: Delivery, now: number): boolean {
   return now < dayStartOf(now) + delivery.lastMinute * MINUTE_MILLISECONDS;
+}
+
+// Report time is Monday to Friday until 18:00: outside it the map does not offer "Agregar al reporte". The document can be
+// opened at any time.
+const REPORT_TIME_LAST_MINUTE: number = 18 * 60;
+
+export function isReportTime(now: number): boolean {
+  const weekday: number = new Date(now + MONTEVIDEO_OFFSET_MILLISECONDS).getUTCDay();
+  return weekday >= 1 && weekday <= 5 && now < dayStartOf(now) + REPORT_TIME_LAST_MINUTE * MINUTE_MILLISECONDS;
 }
 
 // The one to work on now: the first that can still be opened.
@@ -180,7 +187,7 @@ interface IncidentGroup {
   members: DayReportEvent[];
 }
 
-// Reports of the same kind and place are one incident, like on the map.
+// Reports of the same kind and place are one incident, like on the map, until it is over.
 function groupIncidents(events: Record<string, DayReportEvent>, now: number): IncidentGroup[] {
   const groups: IncidentGroup[] = [];
   Object.entries(events)
@@ -188,7 +195,7 @@ function groupIncidents(events: Record<string, DayReportEvent>, now: number): In
     .forEach(([key, event]: [string, DayReportEvent]) => {
       const group: IncidentGroup | undefined = groups.find(
         ({ first, members }: IncidentGroup) =>
-          first.kind === event.kind && members.some((member: DayReportEvent) => event.startedAt - (member.endedAt ?? now) <= SAME_INCIDENT_MILLISECONDS && isSamePlace(member, event)),
+          first.kind === event.kind && members.some((member: DayReportEvent) => event.startedAt - (member.endedAt ?? now) <= (member.isSolved ? 0 : INCIDENT_GAP_MILLISECONDS) && isSamePlace(member, event)),
       );
       if (group) {
         group.members.push(event);
