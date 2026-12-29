@@ -598,7 +598,7 @@ export function MapView(props: MapViewProps): ReactElement {
     props.endedIncidents.forEach((incident: TrackedEvent) => {
       const ringState: PinRingState = incident.review?.status ?? ((incident.viewers ?? []).length > 0 ? "viewed" : null);
       const marker: L.Marker = createPinMarker(incident.coordinates, incident.iconName, incident.color, "priority", ringState, 1, true);
-      marker.bindTooltip(tooltipMarkup(describeEvent(incident), `Solucionado · ${formatClockTime(incident.endedAt ?? incident.lastSeenAt)}`), { direction: "top", offset: [0, -14], className: "rich-tooltip" });
+      marker.bindTooltip(tooltipMarkup(describeEvent(incident), `Se retiró · ${formatClockTime(incident.endedAt ?? incident.lastSeenAt)}`), { direction: "top", offset: [0, -14], className: "rich-tooltip" });
       marker.on("click", () => onSelectReference.current({ kind: "event", identifier: incident.identifier }));
       wazeGroup.addLayer(marker);
       fanPins.push({ marker, color: incident.color });

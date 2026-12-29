@@ -76,7 +76,7 @@ function EditableText({ value, label, isMultiline, className, onChange }: { valu
 
 // Beside a row whose incident is no longer in Waze. Only for the operator: the files never have it.
 function EndedMark({ endedAt }: { endedAt: number | null }): ReactElement | null {
-  return endedAt === null ? null : <span className="report-ended" title="Ya no está activo en Waze">Solucionado {clockLabel(endedAt)}</span>;
+  return endedAt === null ? null : <span className="report-ended" title="Ya no está activo en Waze">Se retiró {clockLabel(endedAt)}</span>;
 }
 
 const SECTION_TITLES: Record<RowSection, { title: string; header: string[]; addLabel: string }> = {

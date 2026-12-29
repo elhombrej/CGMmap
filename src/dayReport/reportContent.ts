@@ -4,7 +4,7 @@
 //
 // Every row comes from the map or from an operator. `isIncluded` says whether a row of the map goes in by itself:
 //   accidents         marked "Visto" and still active in Waze, with the direction they block, which starts as the one Waze
-//                     gives. One that ended leaves by itself and is only offered, marked "Solucionado", unless an operator
+//                     gives. One that ended leaves by itself and is only offered, marked "Se retiró", unless an operator
 //                     added it by hand. Opened ones without a decision are only offered; "No ubicable" is left out
 //   observations      nothing goes in by itself. Stopped vehicles are offered here, and "Agregar al reporte" in the detail
 //                     of a congestion, an accident or a stopped vehicle (AddToReportButton.tsx) puts them in from the map
@@ -211,7 +211,7 @@ const ENDS_COUNT_AFTER_DELIVERY_MILLISECONDS: number = 30 * 60000;
 
 // When the incident ended, or null while any of its reports is active or if it ended after `lastEnd`. `ends` is what
 // the map knows now, by row key, with null for active: the day only has the reports someone opened, another one can keep
-// the incident going, and a "Solucionado" reaches the map first.
+// the incident going, and a "Marcar como retirado" reaches the map first.
 function incidentEnd({ keys, members }: IncidentGroup, ends: Map<string, number | null>, lastEnd: number): number | null {
   if (keys.some((key: string) => ends.get(eventRowKey(key)) === null)) return null;
   const endedAt: number = Math.max(...members.map((member: DayReportEvent, index: number) => member.endedAt ?? ends.get(eventRowKey(keys[index])) ?? Infinity));

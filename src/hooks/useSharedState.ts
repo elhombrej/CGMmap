@@ -48,7 +48,7 @@ export interface SharedState {
   sendComment: (eventIdentifier: string, text: string) => Promise<boolean>;
   // Saves the corrected point of an incident (null goes back to Waze's point). Resolves to false when not saved.
   sendRelocation: (eventIdentifier: string, coordinates: LatitudeLongitude | null) => Promise<boolean>;
-  // "Solucionado" on every report of an incident, or taken back. Resolves to false when not saved.
+  // "Marcar como retirado" on every report of an incident, or taken back. Resolves to false when not saved.
   sendSolved: (eventIdentifiers: string[], isSolved: boolean) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
   // Marks a controller On or Off, records that it was opened ("viewed"), or removes its mark (null).
@@ -86,7 +86,7 @@ function isSameReview(serverReview: EventReview | null | undefined, localReview:
   return serverReview.status === localReview.status && serverReview.reviewerName === localReview.reviewerName;
 }
 
-// An event that an operator marked "Solucionado" is over for the whole page, although Waze still lists it.
+// An event that an operator marked as gone is over for the whole page, although Waze still lists it.
 function endSolved(trackedEvent: TrackedEvent): TrackedEvent {
   return trackedEvent.solvedAt ? { ...trackedEvent, isActive: false, endedAt: Math.min(trackedEvent.solvedAt, trackedEvent.endedAt ?? Infinity) } : trackedEvent;
 }

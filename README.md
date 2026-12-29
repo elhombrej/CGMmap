@@ -144,10 +144,10 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 The sidebar tiles open their own right drawers, which load their information as soon as they are opened:
 
 - **Tiempos de viaje:** the minutes to publish and the raw Acyclica table.
-- **"Solucionado":** an accident or stopped vehicle that leaves Waze, or that an operator marks with the button in
+- **"Se retiró":** an accident or stopped vehicle that leaves Waze, or that an operator marks with the button in
   "Detalle" (`action: "solve"`, shared, with "Deshacer"), stays faded on the map for 30 minutes, says so on hover and in
   "Detalle", and leaves the report. A later Waze report there is a new incident, with its own notice, unless Waze only dropped it
-  for less than 10 minutes. The same button takes a Waze traffic-light fault off everyone's map.
+  for less than 10 minutes. In a Waze report of a traffic light the button is "Ya funciona": it takes the fault off everyone's map.
 - **Reporte de comunicación:** two tabs in a drawer that can be resized.
   - **Tiempos:** six routes, one value per minute for the last 10 minutes.
   - **Documento:** the daily "Reporte de tránsito" for the 16:45 and 17:30 deliveries, one document shared by
