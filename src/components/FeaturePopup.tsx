@@ -319,7 +319,7 @@ interface AlertPopupProps {
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
-  // "Marcar como retirado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
+  // "Marcar retirado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
   onSolve: (trackedEvent: TrackedEvent, isSolved: boolean) => void;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
@@ -496,7 +496,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         />
         {trackedEvent?.isActive && (
           <button type="button" className="button is-solve" disabled={!isOnline} title="Ya no está: lo termina en el mapa y en el reporte para todos" onClick={() => onSolve(trackedEvent, true)}>
-            <Icon name="check" size={14} /> Marcar como retirado
+            <Icon name="check" size={14} /> Marcar retirado
           </button>
         )}
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />

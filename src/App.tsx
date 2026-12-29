@@ -1064,7 +1064,7 @@ export function App(): ReactElement {
     if (selectedControllerIdentifier && settings.userName) sendControllerMark(selectedControllerIdentifier, "viewed");
   }, [selectedControllerIdentifier, settings.userName, sendControllerMark]);
 
-  // "Marcar como retirado" / "Deshacer" of an accident or stopped vehicle: every report of the incident, for everyone.
+  // "Marcar retirado" / "Deshacer" of an accident or stopped vehicle: every report of the incident, for everyone.
   const sendSolved = sharedState.sendSolved;
   const handleSolve = useCallback(async (trackedEvent: TrackedEvent, isSolved: boolean): Promise<void> => {
     if (!settingsReference.current.userName) {

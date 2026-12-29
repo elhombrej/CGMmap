@@ -109,7 +109,7 @@ export interface TrackedEvent {
   validatedCoordinates?: LatitudeLongitude | null;
   validatedBy?: string;
   validatedAt?: number;
-  // "Marcar como retirado" by an operator, while Waze may still list it. The browser then treats it as ended (useSharedState.ts).
+  // "Marcar retirado" by an operator, while Waze may still list it. The browser then treats it as ended (useSharedState.ts).
   solvedAt?: number;
   solvedBy?: string;
   // Browser only (src/waze/eventGroups.ts): every report of the group this event stands for, itself included.
@@ -249,7 +249,7 @@ export interface RelocateRequest {
   userName: string;
 }
 
-// Body of the "Marcar como retirado" POST: every report of one incident is over, or (isSolved false) that is taken back.
+// Body of the "Marcar retirado" POST: every report of one incident is over, or (isSolved false) that is taken back.
 export interface SolveRequest {
   action: "solve";
   eventIdentifiers: string[];

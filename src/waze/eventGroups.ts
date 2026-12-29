@@ -53,7 +53,7 @@ interface RememberedGroup {
   kind: TrackedEvent["kind"];
   members: Map<string, RememberedReport>;
   lastSeenAt: number;
-  // When an operator marked it as gone ("Marcar como retirado"); no report from after that joins it.
+  // When an operator marked it as gone ("Marcar retirado"); no report from after that joins it.
   solvedAt: number | null;
 }
 
