@@ -17,7 +17,7 @@ export function KeepTrafficUpdatedDialog({ onClose }: KeepTrafficUpdatedDialogPr
         <span className="keep-traffic-updated-icon"><Icon name="check" size={28} strokeWidth={2.5} /></span>
         <h2 id="keep-traffic-updated-title" className="split-title">Mantené el tránsito actualizado</h2>
         <p>
-          Cuando un siniestro o un vehículo detenido ya no esté, abrilo en el mapa y tocá <b>“Marcar retirado”</b> en Detalle.
+          Cuando un siniestro o un vehículo detenido ya no esté, abrilo en el mapa y tocá <b>“Retirado”</b> en Detalle.
           Queda marcado para todos y sale del reporte. En los semáforos de Waze, tocá <b>“Ya funciona”</b>.
         </p>
         <button type="button" className="button primary with-brackets" onClick={onClose} autoFocus>Entendido</button>

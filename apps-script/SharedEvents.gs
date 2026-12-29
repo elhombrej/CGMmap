@@ -113,7 +113,7 @@ function doPost(event) {
   }
 }
 
-// POST {"action":"solve", eventIdentifiers, isSolved}: an operator says that the incident is over ("Marcar retirado"), or takes
+// POST {"action":"solve", eventIdentifiers, isSolved}: an operator says that the incident is over ("Retirado"), or takes
 // it back. Waze may list it for hours more, so `isActive` keeps saying what Waze says and the page looks at `solvedAt`.
 function saveSolvedEvents(request) {
   const userName = String(request.userName || "").trim().slice(0, 40);

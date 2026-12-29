@@ -1064,7 +1064,7 @@ export function App(): ReactElement {
     if (selectedControllerIdentifier && settings.userName) sendControllerMark(selectedControllerIdentifier, "viewed");
   }, [selectedControllerIdentifier, settings.userName, sendControllerMark]);
 
-  // "Marcar retirado" / "Deshacer" of an accident or stopped vehicle: every report of the incident, for everyone.
+  // "Retirado" / "Deshacer" of an accident or stopped vehicle: every report of the incident, for everyone.
   const sendSolved = sharedState.sendSolved;
   const handleSolve = useCallback(async (trackedEvent: TrackedEvent, isSolved: boolean): Promise<void> => {
     if (!settingsReference.current.userName) {
@@ -1316,7 +1316,8 @@ export function App(): ReactElement {
     if (selection.kind === "alert" || selection.kind === "event") {
       return (
         <AlertPopup
-          alert={alertsByIdentifier.get(selection.identifier)}
+          // One marked "Retirado" is off the map's list, but Waze may still have it: its rows stay as they were.
+          alert={alertsByIdentifier.get(selection.identifier) ?? (eventsByIdentifier.get(selection.identifier)?.solvedAt ? sharedState.wazeSnapshot?.alerts.find((alert: WazeAlertFeature) => alert.identifier === selection.identifier) : undefined)}
           trackedEvent={eventsByIdentifier.get(selection.identifier)}
           isOnline={isOnline}
           onReview={handleReview}
@@ -1357,7 +1358,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
+  }, [selection, transportHit, alertsByIdentifier, sharedState.wazeSnapshot, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {

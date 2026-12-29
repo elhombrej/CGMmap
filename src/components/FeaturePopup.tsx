@@ -230,18 +230,63 @@ function DetailTable({ rows }: { rows: Array<[string, ReactNode]> }): ReactEleme
   );
 }
 
-// Who opened this event, in the order they first opened it. Shared through the backend like the reviews.
-function ViewersLine({ viewers }: { viewers: EventViewer[] }): ReactElement | null {
-  if (viewers.length === 0) return null;
+// ---- The shared states of an accident or stopped vehicle ----
+// All of them look the same and stay in the same place: one StateLine that says who did it and when, and one StateButton
+// per mark, which turns into "Deshacer" where it is.
+
+type MarkName = "confirmed" | "not_found" | "retired";
+
+const MARKS: Record<MarkName, { label: string; iconName: string }> = {
+  confirmed: { label: "Visto", iconName: "eye" },
+  not_found: { label: "No ubicable", iconName: "eye-off" },
+  retired: { label: "Retirado", iconName: "check" },
+};
+
+interface StateButtonProps {
+  mark: MarkName;
+  isMarked: boolean;
+  isDisabled: boolean;
+  onToggle: () => void;
+}
+
+function StateButton({ mark, isMarked, isDisabled, onToggle }: StateButtonProps): ReactElement {
+  const { label, iconName } = MARKS[mark];
   return (
-    <div className="viewers-line">
-      <Icon name="eye" size={14} />
+    <button
+      type="button"
+      className={`button state-button is-${mark}`}
+      disabled={isDisabled}
+      title={isMarked ? `Quitar la marca “${label}” para todos` : `Marcar como “${label}” para todos`}
+      // The second click of a double click would take the mark back at once.
+      onClick={(clickEvent) => clickEvent.detail <= 1 && onToggle()}
+    >
+      <Icon name={isMarked ? "undo" : iconName} size={14} /> {isMarked ? "Deshacer" : label}
+    </button>
+  );
+}
+
+// The last thing that happened to the incident: "Abierto por" (everyone who opened it, in order), then "Visto por" or
+// "No ubicable por", then "Retirado por", or "Se retiró de Waze" when nobody marked it.
+function StateLine({ trackedEvent }: { trackedEvent: TrackedEvent }): ReactElement | null {
+  const { review, viewers = [], solvedBy } = trackedEvent;
+  const endedAt: number = trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
+  const mark: MarkName | null = !trackedEvent.isActive ? "retired" : review ? review.status : null;
+  if (!mark && viewers.length === 0) return null;
+  const people: Array<{ userName: string; at: number }> = !trackedEvent.isActive
+    ? solvedBy ? [{ userName: solvedBy, at: trackedEvent.solvedAt ?? endedAt }] : []
+    : review
+      ? [{ userName: review.reviewerName, at: review.reviewedAt }]
+      : viewers.map((viewer: EventViewer) => ({ userName: viewer.userName, at: viewer.viewedAt }));
+  return (
+    <div className={`state-line is-${mark ?? "opened"}`}>
+      <Icon name={mark ? MARKS[mark].iconName : "eye"} size={14} />
       <span>
-        <span className="viewers-label">Abierto por</span>{" "}
-        {viewers.map((viewer: EventViewer, viewerIndex: number) => (
-          <span key={viewer.userName}>
-            {viewerIndex > 0 && ", "}
-            <strong title={viewer.userName}>{firstNameOf(viewer.userName)}</strong> <span className="muted">{formatClockTime(viewer.viewedAt)}</span>
+        <span className="state-label">{people.length ? `${mark ? MARKS[mark].label : "Abierto"} por` : "Se retiró de Waze"}</span>{" "}
+        {people.length === 0 && <span className="muted">{formatClockTime(endedAt)}</span>}
+        {people.map(({ userName, at }, index: number) => (
+          <span key={userName}>
+            {index > 0 && ", "}
+            <strong title={userName}>{firstNameOf(userName)}</strong> <span className="muted">{formatClockTime(at)}</span>
           </span>
         ))}
       </span>
@@ -255,51 +300,20 @@ interface ReviewSectionProps {
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
 }
 
-// The shared "Visto / No ubicable" block. Once reviewed it shows who did it, and anyone can undo it.
+// "Visto" and "No ubicable". The other one changes the mark. An incident marked "Retirado" keeps them in place, off.
 function ReviewSection({ trackedEvent, isOnline, onReview }: ReviewSectionProps): ReactElement {
   // Same height as the two review buttons, so the drawer does not jump when the shared state arrives.
   if (!trackedEvent) return <div className="popup-actions review-placeholder small muted">Cargando estado compartido…</div>;
-  const review = trackedEvent.review;
-  if (review) {
-    const isConfirmed: boolean = review.status === "confirmed";
-    return (
-      <>
-        <div className={`review-banner ${isConfirmed ? "is-confirmed" : "is-not-found"}`}>
-          <Icon name={isConfirmed ? "eye" : "eye-off"} size={18} />
-          <div>
-            <div>
-              <strong>{isConfirmed ? "Visto" : "No ubicable"}</strong> por <span title={review.reviewerName}>{firstNameOf(review.reviewerName)}</span>
-            </div>
-            <div className="small muted">
-              {formatClockTime(review.reviewedAt)} · {formatTimeAgo(review.reviewedAt)}
-            </div>
-          </div>
-        </div>
-        <div className="popup-actions">
-          <button className="text-link" disabled={!isOnline} onClick={() => onReview(trackedEvent.identifier, null)}>
-            Deshacer
-          </button>
-          <span style={{ flex: 1 }} />
-          <button
-            className="text-link"
-            disabled={!isOnline}
-            onClick={() => onReview(trackedEvent.identifier, isConfirmed ? "not_found" : "confirmed")}
-          >
-            Cambiar a {isConfirmed ? "no ubicable" : "visto"}
-          </button>
-        </div>
-      </>
-    );
-  }
+  const isRetired: boolean = !trackedEvent.isActive && Boolean(trackedEvent.solvedBy);
+  const renderButton = (status: ReviewStatus): ReactElement => {
+    const isMarked: boolean = !isRetired && trackedEvent.review?.status === status;
+    return <StateButton mark={status} isMarked={isMarked} isDisabled={!isOnline || isRetired} onToggle={() => onReview(trackedEvent.identifier, isMarked ? null : status)} />;
+  };
   return (
     <>
-      <div className="popup-actions">
-        <button className="button review-button is-confirm" disabled={!isOnline} onClick={() => onReview(trackedEvent.identifier, "confirmed")}>
-          <Icon name="eye" size={16} /> Visto
-        </button>
-        <button className="button review-button is-not-found" disabled={!isOnline} onClick={() => onReview(trackedEvent.identifier, "not_found")}>
-          <Icon name="eye-off" size={16} /> No ubicable
-        </button>
+      <div className="popup-actions is-review">
+        {renderButton("confirmed")}
+        {renderButton("not_found")}
       </div>
       {!isOnline && <p className="small" style={{ color: "var(--adg-danger)", margin: "8px 0 0" }}>Sin conexión con el servidor.</p>}
     </>
@@ -319,7 +333,7 @@ interface AlertPopupProps {
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
-  // "Marcar retirado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
+  // "Retirado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
   onSolve: (trackedEvent: TrackedEvent, isSolved: boolean) => void;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
@@ -402,20 +416,6 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
   );
 }
 
-// "Se retiró" on top of an incident that is over: it left Waze, or an operator said so, which can be taken back.
-function SolvedNote({ trackedEvent, onUndo }: { trackedEvent: TrackedEvent; onUndo: () => void }): ReactElement {
-  const endedAt: number = trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
-  return (
-    <div className="post-note is-ended">
-      <Icon name="check" size={16} />
-      <span>
-        <strong>Se retiró.</strong> {trackedEvent.solvedBy ? `Lo marcó ${firstNameOf(trackedEvent.solvedBy)} a` : "Ya no está en Waze desde"} las {formatClockTime(endedAt)} ({formatTimeAgo(endedAt)}).
-        {trackedEvent.solvedBy && <> <button type="button" className="text-link" onClick={onUndo}>Deshacer</button></>}
-      </span>
-    </div>
-  );
-}
-
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
 export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
@@ -429,6 +429,8 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
   const viewers: EventViewer[] = trackedEvent?.viewers ?? [];
   const ringState: PinRingState = trackedEvent?.review?.status ?? (viewers.length > 0 ? "viewed" : null);
+  // Marked by an operator. What Waze drops by itself cannot be taken back.
+  const isRetired: boolean = Boolean(trackedEvent && !trackedEvent.isActive && trackedEvent.solvedBy);
   // Combined reports (src/waze/eventGroups.ts): how many Waze reports this one stands for.
   const reportCount: number = trackedEvent?.memberIdentifiers?.length ?? alert?.reportCount ?? 1;
   const eyebrow: string = (trackedEvent
@@ -439,9 +441,6 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
   return (
     <div className="popup">
       <PopupHeader iconName={source.iconName} color={source.color} title={describeEvent(source)} eyebrow={eyebrow} ringState={ringState} />
-      {trackedEvent && !trackedEvent.isActive && (
-        <SolvedNote trackedEvent={trackedEvent} onUndo={() => onSolve(trackedEvent, false)} />
-      )}
       <DetailTable
         rows={[
           ["Calle", location.streetName || source.street],
@@ -462,7 +461,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="waze" onOpen={onOpenSource} />
-      {isPriority && trackedEvent && trackedEvent.isActive && (
+      {isPriority && trackedEvent && (trackedEvent.isActive || isRetired) && (
         <RelocationBlock trackedEvent={trackedEvent} relocation={relocation} onStart={onStartRelocation} onSave={onSaveRelocation} onCancel={onCancelRelocation} onReset={onResetRelocation} />
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
@@ -477,7 +476,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
           </span>
         </div>
       )}
-      {isPriority && <ViewersLine viewers={viewers} />}
+      {isPriority && trackedEvent && <StateLine trackedEvent={trackedEvent} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
       {busList}
       <div className="popup-actions is-pinned">
@@ -494,10 +493,8 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
             });
           }}
         />
-        {trackedEvent?.isActive && (
-          <button type="button" className="button is-solve" disabled={!isOnline} title="Ya no está: lo termina en el mapa y en el reporte para todos" onClick={() => onSolve(trackedEvent, true)}>
-            <Icon name="check" size={14} /> Marcar retirado
-          </button>
+        {trackedEvent && (trackedEvent.isActive || isRetired) && (
+          <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
         )}
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         {isPriority && (

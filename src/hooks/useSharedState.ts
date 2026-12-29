@@ -48,7 +48,7 @@ export interface SharedState {
   sendComment: (eventIdentifier: string, text: string) => Promise<boolean>;
   // Saves the corrected point of an incident (null goes back to Waze's point). Resolves to false when not saved.
   sendRelocation: (eventIdentifier: string, coordinates: LatitudeLongitude | null) => Promise<boolean>;
-  // "Marcar retirado" on every report of an incident, or taken back. Resolves to false when not saved.
+  // "Retirado" on every report of an incident, or taken back. Resolves to false when not saved.
   sendSolved: (eventIdentifiers: string[], isSolved: boolean) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
   // Marks a controller On or Off, records that it was opened ("viewed"), or removes its mark (null).
