@@ -16,7 +16,7 @@
 // Keep-alive: Waze drops and re-sends reports all the time (a driver says "ya no está", another reports it again a
 // minute later with a new identifier). A new report that matches a group whose last report left the feed less than 10
 // minutes ago joins it instead of being announced as new, so toasts, sound and notices only come when a group is created
-// (`selectNewIncidents`, called by App.tsx). After that, or once an operator marked it "Solucionado", the incident is
+// (`selectNewIncidents`, called by App.tsx). After that, or once an operator marked it as gone, the incident is
 // over: the next report there is a new one, announced and without the old marks. The same identifier sent again is always
 // the same incident, and groups are remembered for 3 hours for that.
 // It also keeps what operators did on the reports that ended (review, comments, who opened it, read in the drawer).
@@ -53,7 +53,7 @@ interface RememberedGroup {
   kind: TrackedEvent["kind"];
   members: Map<string, RememberedReport>;
   lastSeenAt: number;
-  // When an operator marked it "Solucionado"; no report from after that joins it.
+  // When an operator marked it as gone ("Marcar como retirado"); no report from after that joins it.
   solvedAt: number | null;
 }
 
@@ -213,7 +213,7 @@ export function groupEvents(activeEvents: TrackedEvent[], isCombining: boolean, 
   return { events, hiddenIdentifiers };
 }
 
-// How long an incident that ended stays on the map, faded and saying "Solucionado" under the mouse.
+// How long an incident that ended stays on the map, faded and saying "Se retiró" under the mouse.
 const ENDED_ON_MAP_MILLISECONDS: number = 30 * 60 * 1000;
 
 // The incidents that ended a short while ago, the last to end first. One of them with a report still in the feed is not

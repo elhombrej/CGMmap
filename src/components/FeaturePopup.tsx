@@ -319,7 +319,7 @@ interface AlertPopupProps {
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
-  // "Solucionado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
+  // "Marcar como retirado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
   onSolve: (trackedEvent: TrackedEvent, isSolved: boolean) => void;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
@@ -402,14 +402,14 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
   );
 }
 
-// "Solucionado" on top of an incident that is over: it left Waze, or an operator said so, which can be taken back.
+// "Se retiró" on top of an incident that is over: it left Waze, or an operator said so, which can be taken back.
 function SolvedNote({ trackedEvent, onUndo }: { trackedEvent: TrackedEvent; onUndo: () => void }): ReactElement {
   const endedAt: number = trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
   return (
     <div className="post-note is-ended">
       <Icon name="check" size={16} />
       <span>
-        <strong>Solucionado.</strong> {trackedEvent.solvedBy ? `Lo marcó ${firstNameOf(trackedEvent.solvedBy)} a` : "Ya no está en Waze desde"} las {formatClockTime(endedAt)} ({formatTimeAgo(endedAt)}).
+        <strong>Se retiró.</strong> {trackedEvent.solvedBy ? `Lo marcó ${firstNameOf(trackedEvent.solvedBy)} a` : "Ya no está en Waze desde"} las {formatClockTime(endedAt)} ({formatTimeAgo(endedAt)}).
         {trackedEvent.solvedBy && <> <button type="button" className="text-link" onClick={onUndo}>Deshacer</button></>}
       </span>
     </div>
@@ -434,7 +434,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
   const eyebrow: string = (trackedEvent
     ? trackedEvent.isActive
       ? `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · activo`
-      : `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · solucionado`
+      : `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · se retiró`
     : "Reporte Waze") + (reportCount > 1 ? ` · ${reportCount} reportes` : "");
   return (
     <div className="popup">
@@ -496,7 +496,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         />
         {trackedEvent?.isActive && (
           <button type="button" className="button is-solve" disabled={!isOnline} title="Ya no está: lo termina en el mapa y en el reporte para todos" onClick={() => onSolve(trackedEvent, true)}>
-            <Icon name="check" size={14} /> Solucionado
+            <Icon name="check" size={14} /> Marcar como retirado
           </button>
         )}
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
@@ -520,7 +520,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
           />
         )}
         {/* Like the sheet's reports: Waze drivers rarely report a fixed light again, so the pin would stay for
-            hours. "Solucionado" takes the corner's Waze faults off every operator's map. */}
+            hours. "Ya funciona" takes the corner's Waze faults off every operator's map. */}
         {alert && onRemoveWazeFaults && trafficLightSources && (
           <button
             type="button"
@@ -528,7 +528,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
             title="Lo saca del mapa para todos"
             onClick={() => onRemoveWazeFaults([alert.identifier, ...trafficLightSources.wazeFaults.map((fault: WazeAlertFeature) => fault.identifier)])}
           >
-            <Icon name="check" size={14} /> Solucionado
+            <Icon name="check" size={14} /> Ya funciona
           </button>
         )}
       </div>

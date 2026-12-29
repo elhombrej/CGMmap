@@ -96,7 +96,7 @@ export interface UserSettings {
   // When the OTTO update announcement was closed in this browser (OttoUpdateDialog), which is also the time of the
   // reminder in "Recientes"; 0 until then.
   ottoUpdateSeenAt: number;
-  // When this browser saw the message about marking incidents as "Solucionado" (KeepTrafficUpdatedDialog.tsx); 0 until then.
+  // When this browser saw the message about marking incidents that are gone (KeepTrafficUpdatedDialog.tsx); 0 until then.
   keepTrafficUpdatedSeenAt: number;
   // Set once this browser's sidebar sections were folded to the default of only "Capas" open.
   hasFoldedSections: boolean;

@@ -21,10 +21,10 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.75.0",
+    version: "2.75.1",
     date: "2026-12-29",
     changes: [
-      "Si vuelven a reportar en el mismo lugar algo que ya estaba solucionado, cuenta como un incidente nuevo: avisa otra vez y no arrastra las marcas anteriores.",
+      "Si vuelven a reportar en el mismo lugar algo que ya se había retirado, cuenta como un incidente nuevo: avisa otra vez y no arrastra las marcas anteriores.",
       "“Agregar al reporte” aparece de lunes a viernes, hasta las 18:00. El documento sigue disponible siempre.",
     ],
   },
@@ -40,9 +40,9 @@ export const VERSION_CHANGES: VersionChanges[] = [
     version: "2.73.0",
     date: "2026-12-29",
     changes: [
-      "En Detalle, el botón “Solucionado” marca para todos un siniestro, un vehículo detenido o un semáforo de Waze que ya está resuelto.",
+      "En Detalle, “Marcar como retirado” avisa a todos que un siniestro o un vehículo detenido ya no está. En los semáforos de Waze, el botón es “Ya funciona”.",
       "Si marcaste un siniestro o un vehículo detenido por error, tocá “Deshacer”.",
-      "Lo que ya no está en Waze queda como “Solucionado” solo: se ve más claro en el mapa durante 30 minutos y sale del reporte.",
+      "Lo que ya no está en Waze dice “Se retiró” solo: se ve más claro en el mapa durante 30 minutos y sale del reporte.",
     ],
   },
   {

@@ -583,7 +583,7 @@ export function App(): ReactElement {
   );
   const trackedEvents: TrackedEvent[] = groupedEvents.events;
 
-  // The ones that ended a short while ago: on the map and in "Detalle" they say "Solucionado". The polls bring new
+  // The ones that ended a short while ago: on the map and in "Detalle" they say "Se retiró". The polls bring new
   // arrays every few seconds, so the list only changes with what is drawn, or the text under the mouse would blink.
   const endedNow: TrackedEvent[] = selectEndedIncidents(
     sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => !trackedEvent.isActive && areaFilter.isEventCovered(trackedEvent) && !areaFilter.isStale(trackedEvent.publishedAt, now)),
@@ -612,7 +612,7 @@ export function App(): ReactElement {
     ];
     const isCoveredFault = (alert: WazeAlertFeature): boolean =>
       isWazeTrafficLightFault(alert) && incidentPoints.some((point: LatitudeLongitude) => distanceMeters(point, alert.coordinates) <= SAME_INCIDENT_METERS);
-    // A Waze fault is also left off the map when an operator marked it "Solucionado" (shared with everyone),
+    // A Waze fault is also left off the map when an operator marked it "Ya funciona" (shared with everyone),
     // or when the Omnia controller of that corner is in "On": the fault looks fixed, and Waze often keeps the
     // report for hours after.
     const removedFaultKeys: Set<string> = new Set(trafficLights.removedWazeFaultKeys);
@@ -628,7 +628,7 @@ export function App(): ReactElement {
       alerts: mergeAlerts(snapshot.alerts
         .filter(areaFilter.isAlertCovered)
         .filter((alert: WazeAlertFeature) => !groupedEvents.hiddenIdentifiers.has(alert.identifier))
-        // Ended in the shared list: Waze can still have the ones marked "Solucionado", and the page's copy of it can be a
+        // Ended in the shared list: Waze can still have the ones marked as gone, and the page's copy of it can be a
         // minute old.
         .filter((alert: WazeAlertFeature) => !endedIdentifiers.has(alert.identifier))
         .filter((alert: WazeAlertFeature) => isAlertKindShown(alert, hiddenKinds))
@@ -934,7 +934,7 @@ export function App(): ReactElement {
   useEffect(() => {
     if (isSignedInToOtto && !settings.ottoUpdateSeenAt) closeOttoUpdate();
   }, [isSignedInToOtto, settings.ottoUpdateSeenAt, closeOttoUpdate]);
-  // The message about marking incidents as "Solucionado", once per browser. Whoever has not seen the OTTO announcement when
+  // The message about marking incidents that are gone, once per browser. Whoever has not seen the OTTO announcement when
   // the page opens gets it on the next visit, so there are never two messages in a row.
   const [hadSeenOttoUpdate] = useState<boolean>(() => Boolean(settings.ottoUpdateSeenAt));
   const isKeepTrafficUpdatedOpen: boolean = hadSeenOttoUpdate && !settings.keepTrafficUpdatedSeenAt;
@@ -1062,14 +1062,14 @@ export function App(): ReactElement {
     if (selectedControllerIdentifier && settings.userName) sendControllerMark(selectedControllerIdentifier, "viewed");
   }, [selectedControllerIdentifier, settings.userName, sendControllerMark]);
 
-  // "Solucionado" / "Deshacer" of an accident or stopped vehicle: every report of the incident, for everyone.
+  // "Marcar como retirado" / "Deshacer" of an accident or stopped vehicle: every report of the incident, for everyone.
   const sendSolved = sharedState.sendSolved;
   const handleSolve = useCallback(async (trackedEvent: TrackedEvent, isSolved: boolean): Promise<void> => {
     if (!settingsReference.current.userName) {
       setIsNameDialogOpen(true);
       return;
     }
-    if (await sendSolved(incidentIdentifiersOf(trackedEvent, trackedEvent.identifier), isSolved)) notify(isSolved ? "Marcado como solucionado para todos" : "Vuelve a estar activo", true);
+    if (await sendSolved(incidentIdentifiersOf(trackedEvent, trackedEvent.identifier), isSolved)) notify(isSolved ? "Marcado como retirado para todos" : "Vuelve a estar activo", true);
   }, [sendSolved, notify]);
 
   // "Reubicar": the operator drags the point of an accident or stopped vehicle to where it really is. The point is
@@ -1251,11 +1251,11 @@ export function App(): ReactElement {
     });
   }, [markReports, notify]);
 
-  // "Solucionado" on a Waze traffic-light fault: kept in the same shared marks as the sheet's reports.
+  // "Ya funciona" on a Waze traffic-light fault: kept in the same shared marks as the sheet's reports.
   const removeWazeFaults = useCallback((identifiers: string[]): void => {
     setSelection(null);
     markTrafficLights([...new Set(identifiers)].map(wazeFaultMarkKey), "hidden");
-    notify("Solucionado: quitado del mapa para todos", true);
+    notify("Ya funciona: quitado del mapa para todos", true);
   }, [markTrafficLights, notify]);
   // Waze's reports without the solved ones, so "Fuentes" does not list them either.
   const unsolvedAlerts: WazeAlertFeature[] = useMemo(() => {
