@@ -58,7 +58,9 @@ import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
+import { KeepTrafficUpdatedDialog } from "./components/KeepTrafficUpdatedDialog";
 import { OttoUpdateDialog } from "./components/OttoUpdateDialog";
+import { VersionChangesDialog } from "./components/VersionChangesDialog";
 import { SwitchSpotlight } from "./components/SwitchSpotlight";
 import { Icon } from "./icons";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "./format";
@@ -196,6 +198,9 @@ export function App(): ReactElement {
   }, []);
   // Asked until both first and last name are known (browsers from before the last name was asked see it once).
   const [isNameDialogOpen, setIsNameDialogOpen] = useState<boolean>(!settings.firstName || !settings.lastName);
+  // The changes of each version, opened from the button beside the version in the top bar.
+  const [isVersionChangesOpen, setIsVersionChangesOpen] = useState<boolean>(false);
+  const closeVersionChanges = useCallback((): void => setIsVersionChangesOpen(false), []);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   // Whether the IM's GeoServer answers from this browser (only inside the IM network); the switch is hidden if not.
@@ -929,6 +934,10 @@ export function App(): ReactElement {
   useEffect(() => {
     if (isSignedInToOtto && !settings.ottoUpdateSeenAt) closeOttoUpdate();
   }, [isSignedInToOtto, settings.ottoUpdateSeenAt, closeOttoUpdate]);
+  // The message about marking incidents as "Solucionado", once per browser. Whoever has not seen the OTTO announcement when
+  // the page opens gets it on the next visit, so there are never two messages in a row.
+  const [hadSeenOttoUpdate] = useState<boolean>(() => Boolean(settings.ottoUpdateSeenAt));
+  const isKeepTrafficUpdatedOpen: boolean = hadSeenOttoUpdate && !settings.keepTrafficUpdatedSeenAt;
   // Its button, and the reminder in "Recientes": unfolds the sign-in form under "Buses OTTO" in the left panel, with the switch on.
   const goToBusCameraSignIn = useCallback((): void => {
     const { collapsedSections, openSwitchOptions } = settingsReference.current;
@@ -1631,6 +1640,7 @@ export function App(): ReactElement {
         onToggleOmnia={() => setIsOmniaDrawerOpen((previous: boolean) => !previous)}
         userName={settings.firstName || firstNameOf(settings.userName)}
         onEditName={() => setIsNameDialogOpen(true)}
+        onOpenVersionChanges={() => setIsVersionChangesOpen(true)}
       />
 
       {/* Everything under the top bar. Panels, drawers and toasts are positioned inside this box. */}
@@ -1905,6 +1915,8 @@ export function App(): ReactElement {
         />
       )}
       {isPointingToOtto && <SwitchSpotlight switchKeys={import.meta.env.DEV ? ["cameraBuses", "waze"] : ["cameraBuses"]} onEnd={() => setIsPointingToOtto(false)} />}
+      {!isNameDialogOpen && isKeepTrafficUpdatedOpen && <KeepTrafficUpdatedDialog onClose={() => updateSettings({ keepTrafficUpdatedSeenAt: Date.now() })} />}
+      {isVersionChangesOpen && <VersionChangesDialog onClose={closeVersionChanges} />}
       {/* Once per browser, after the name is in. */}
       {!isNameDialogOpen && isOttoUpdateOpen && (
         <OttoUpdateDialog canSignIn={hasBusCameraAccess} onSignIn={() => { closeOttoUpdate(); goToBusCameraSignIn(); }} onClose={closeOttoUpdate} />
