@@ -158,6 +158,8 @@ export interface DayReportEvent {
   heading?: number | null;
   startedAt: number;
   endedAt: number | null;
+  // An operator marked it "Solucionado": a later report there is another incident.
+  isSolved?: boolean;
   review: EventReview | null;
   // The first operator who opened it, "" when nobody did.
   openedBy: string;

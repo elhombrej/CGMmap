@@ -110,7 +110,7 @@ function syncDayReportEvents(events, maximumAgeMilliseconds) {
       coordinates: item.validatedCoordinates || item.coordinates,
       // Kept once known: an older version of the script, still in use on the other deployment, stores events without it.
       heading: typeof item.heading === "number" ? item.heading : previous && typeof previous.heading === "number" ? previous.heading : null,
-      startedAt: item.publishedAt || item.firstSeenAt, endedAt: item.solvedAt || item.endedAt || null,
+      startedAt: item.publishedAt || item.firstSeenAt, endedAt: item.solvedAt || item.endedAt || null, isSolved: Boolean(item.solvedAt),
       review: item.review || null, openedBy: viewers.length ? viewers[0].userName : "",
       comment: comments.length ? comments[comments.length - 1].text : ""
     };
