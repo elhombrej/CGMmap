@@ -109,6 +109,9 @@ export interface TrackedEvent {
   validatedCoordinates?: LatitudeLongitude | null;
   validatedBy?: string;
   validatedAt?: number;
+  // "Solucionado" by an operator, while Waze may still list it. The browser then treats it as ended (useSharedState.ts).
+  solvedAt?: number;
+  solvedBy?: string;
   // Browser only (src/waze/eventGroups.ts): every report of the group this event stands for, itself included.
   memberIdentifiers?: string[];
   // Browser only: `memberIdentifiers` plus the remembered reports of the incident that already left the feed.
@@ -241,6 +244,14 @@ export interface RelocateRequest {
   action: "relocate";
   eventIdentifier: string;
   coordinates: LatitudeLongitude | null;
+  userName: string;
+}
+
+// Body of the "Solucionado" POST: every report of one incident is over, or (isSolved false) that is taken back.
+export interface SolveRequest {
+  action: "solve";
+  eventIdentifiers: string[];
+  isSolved: boolean;
   userName: string;
 }
 

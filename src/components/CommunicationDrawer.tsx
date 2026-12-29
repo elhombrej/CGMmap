@@ -29,6 +29,7 @@ interface CommunicationDrawerProps {
   controllers: OmniaController[];
   controllerMarks: ControllerMarks;
   trafficLightGroups: TrafficLightGroup[];
+  incidentEnds: Map<string, number | null>;
   onClose: () => void;
   onNotify: (message: string, isOk: boolean) => void;
 }
@@ -70,6 +71,7 @@ export function CommunicationDrawer(props: CommunicationDrawerProps): ReactEleme
           controllers={props.controllers}
           controllerMarks={props.controllerMarks}
           trafficLightGroups={props.trafficLightGroups}
+          incidentEnds={props.incidentEnds}
           onNotify={onNotify}
         />
       </div>

@@ -206,6 +206,27 @@ export function groupEvents(activeEvents: TrackedEvent[], isCombining: boolean, 
   return { events, hiddenIdentifiers };
 }
 
+// How long an incident that ended stays on the map, faded and saying "Solucionado" under the mouse.
+const ENDED_ON_MAP_MILLISECONDS: number = 30 * 60 * 1000;
+
+// The incidents that ended a short while ago, the last to end first. One of them with a report still in the feed is not
+// over (it is in `activeEvents`), and "No ubicable" ones are left out: there was nothing there to solve.
+export function selectEndedIncidents(endedEvents: TrackedEvent[], activeEvents: TrackedEvent[], now: number): TrackedEvent[] {
+  const ongoing: Set<string> = new Set(activeEvents.flatMap((trackedEvent: TrackedEvent) => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier)));
+  const endOf = (trackedEvent: TrackedEvent): number => trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
+  const incidents: TrackedEvent[] = [];
+  endedEvents
+    .filter((trackedEvent: TrackedEvent) => !ongoing.has(trackedEvent.identifier) && now - endOf(trackedEvent) < ENDED_ON_MAP_MILLISECONDS && trackedEvent.review?.status !== "not_found")
+    .map(atValidatedPoint)
+    .sort((first: TrackedEvent, second: TrackedEvent) => endOf(second) - endOf(first))
+    .forEach((trackedEvent: TrackedEvent) => {
+      const known: TrackedEvent | undefined = incidents.find((incident: TrackedEvent) => incident.kind === trackedEvent.kind && isSamePlace(incident, trackedEvent));
+      if (known) known.incidentIdentifiers!.push(trackedEvent.identifier);
+      else incidents.push({ ...trackedEvent, incidentIdentifiers: [trackedEvent.identifier] });
+    });
+  return incidents;
+}
+
 // Every report a shown event stands for (itself alone when it is not a group).
 export function memberIdentifiersOf(trackedEvent: TrackedEvent | undefined, identifier: string): string[] {
   return trackedEvent?.memberIdentifiers?.length ? trackedEvent.memberIdentifiers : [identifier];

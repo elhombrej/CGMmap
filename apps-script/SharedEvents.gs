@@ -71,6 +71,7 @@ function doPost(event) {
     if (request.action === "recordingAsk") return jsonOutput(askForRecordings(request));
     if (request.action === "recordingUpload") return jsonOutput(uploadRecording(request));
     if (request.action === "recordingDownload") return jsonOutput(downloadRecording(request));
+    if (request.action === "solve") return jsonOutput(saveSolvedEvents(request));
     if (request.action !== "review" && request.action !== "view" && request.action !== "comment" && request.action !== "relocate") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);
     if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });
@@ -112,6 +113,29 @@ function doPost(event) {
   }
 }
 
+// POST {"action":"solve", eventIdentifiers, isSolved}: an operator says that the incident is over ("Solucionado"), or takes
+// it back. Waze may list it for hours more, so `isActive` keeps saying what Waze says and the page looks at `solvedAt`.
+function saveSolvedEvents(request) {
+  const userName = String(request.userName || "").trim().slice(0, 40);
+  if (!userName) return { error: "Ingresá tu nombre antes de marcar un evento." };
+  const identifiers = (Array.isArray(request.eventIdentifiers) ? request.eventIdentifiers : []).map(String).slice(0, 50);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const events = readSharedEvents();
+    const targets = events.filter((item) => identifiers.indexOf(item.identifier) !== -1);
+    if (!targets.length) return { error: "Ese evento ya terminó en Waze." };
+    targets.forEach((item) => {
+      if (request.isSolved) { item.solvedAt = Date.now(); item.solvedBy = userName; }
+      else { delete item.solvedAt; delete item.solvedBy; }
+    });
+    saveSharedEvents(events, targets, []);
+    return { events: events, serverTime: Date.now() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // For an optional time-driven trigger (Triggers > Add trigger > refreshSharedEventsTrigger > every minute).
 function refreshSharedEventsTrigger() {
   CacheService.getScriptCache().remove(EVENT_TRACKED_AT_CACHE_KEY);
@@ -128,12 +152,15 @@ function refreshSharedEventsIfStale() {
   // request is already downloading, this poll skips the refresh and answers with the stored list at once.
   const wazeText = readFeed("waze", false);
   if (wazeText === null) return;
+  // An answer without its list of alerts says nothing about what ended: only a complete one can end an event.
+  const waze = JSON.parse(wazeText);
+  if (!Array.isArray(waze.alerts)) return console.warn("Waze answered without alerts: nothing changes");
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;   // another request is already refreshing
   try {
     if (Date.now() - Number(cache.get(EVENT_TRACKED_AT_CACHE_KEY) || 0) < EVENT_REFRESH_MS) return;
     const now = Date.now();
-    const alerts = (JSON.parse(wazeText).alerts || []).filter(isPriorityAlert);
+    const alerts = waze.alerts.filter(isPriorityAlert);
     const events = readSharedEvents();
     const byIdentifier = {};
     events.forEach((item) => { byIdentifier[item.identifier] = item; });

@@ -21,7 +21,7 @@
 // "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ControllerMark, ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { ControllerMark, ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, ReviewRequest, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 import { startBackgroundTimer } from "../backgroundTimer";
@@ -48,6 +48,8 @@ export interface SharedState {
   sendComment: (eventIdentifier: string, text: string) => Promise<boolean>;
   // Saves the corrected point of an incident (null goes back to Waze's point). Resolves to false when not saved.
   sendRelocation: (eventIdentifier: string, coordinates: LatitudeLongitude | null) => Promise<boolean>;
+  // "Solucionado" on every report of an incident, or taken back. Resolves to false when not saved.
+  sendSolved: (eventIdentifiers: string[], isSolved: boolean) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
   // Marks a controller On or Off, records that it was opened ("viewed"), or removes its mark (null).
   sendControllerMark: (controllerIdentifier: string, state: ControllerMarkState | null) => void;
@@ -82,6 +84,11 @@ interface PendingView {
 function isSameReview(serverReview: EventReview | null | undefined, localReview: EventReview | null): boolean {
   if (!serverReview || !localReview) return !serverReview && !localReview;
   return serverReview.status === localReview.status && serverReview.reviewerName === localReview.reviewerName;
+}
+
+// An event that an operator marked "Solucionado" is over for the whole page, although Waze still lists it.
+function endSolved(trackedEvent: TrackedEvent): TrackedEvent {
+  return trackedEvent.solvedAt ? { ...trackedEvent, isActive: false, endedAt: Math.min(trackedEvent.solvedAt, trackedEvent.endedAt ?? Infinity) } : trackedEvent;
 }
 
 // `onNewEvents` receives the events that appeared since the previous poll, so App can show toasts and play a sound,
@@ -146,7 +153,8 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
   // Applies a fresh event list and tells App about events it has not seen before. Only events the backend
   // first saw in the last few minutes count as new, so a backend that is still warming up (or a page that
   // missed polls while asleep) does not raise alarms for old events.
-  const applyEvents = useCallback((events: TrackedEvent[], serverTime: number = Date.now()): void => {
+  const applyEvents = useCallback((serverEvents: TrackedEvent[], serverTime: number = Date.now()): void => {
+    const events: TrackedEvent[] = serverEvents.map(endSolved);
     // The state is polled every 5 seconds and mostly has not changed. Keeping the same array when the content is
     // identical lets React and the map skip re-rendering the popup and rebuilding every pin on each poll.
     const nextEvents: TrackedEvent[] = overlayPendingReviews(events);
@@ -389,8 +397,22 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     }
   }, [applyEvents, reportError]);
 
+  const sendSolved = useCallback(async (eventIdentifiers: string[], isSolved: boolean): Promise<boolean> => {
+    const request: SolveRequest = { action: "solve", eventIdentifiers, isSolved, userName: userNameReference.current };
+    try {
+      const response: ReviewResponse = await postApiJson<ReviewResponse>(request);
+      if (response.error) reportError(response.error);
+      else if (response.events) applyEvents(response.events, response.serverTime);
+      return !response.error;
+    } catch (error) {
+      reportError("No se pudo guardar: " + (error instanceof Error ? error.message : String(error)));
+      return false;
+    }
+  }, [applyEvents, reportError]);
+
   return {
     sendComment,
+    sendSolved,
     sendRelocation,
     connectionState,
     wazeSnapshot,

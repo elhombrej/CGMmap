@@ -3,8 +3,9 @@
 // changes on top. No React and no requests here. reportWord.ts and reportPdf.ts write the result as files.
 //
 // Every row comes from the map or from an operator. `isIncluded` says whether a row of the map goes in by itself:
-//   accidents         marked "Visto" (opened ones without a decision are only offered; "No ubicable" is left out), with the
-//                     direction they block, which starts as the one Waze gives
+//   accidents         marked "Visto" and still active in Waze, with the direction they block, which starts as the one Waze
+//                     gives. One that ended leaves by itself and is only offered, marked "Solucionado", unless an operator
+//                     added it by hand. Opened ones without a decision are only offered; "No ubicable" is left out
 //   observations      nothing goes in by itself. Stopped vehicles are offered here, and "Agregar al reporte" in the detail
 //                     of a congestion, an accident or a stopped vehicle (AddToReportButton.tsx) puts them in from the map
 //   traffic lights    controllers that Omnia has off or flashing at the time of the delivery, the ones marked "Apagado",
@@ -120,6 +121,8 @@ export interface ReportCandidate {
   source: string;
   isIncluded: boolean;
   startedAt: number;
+  // When the incident left Waze, or null while it is active and for what does not come from Waze.
+  endedAt: number | null;
 }
 
 // One row of the document. `isCustom` rows were written by an operator and have no candidate behind them.
@@ -128,6 +131,7 @@ export interface ReportRow {
   place: string;
   detail: string;
   source: string;
+  endedAt: number | null;
   isCustom: boolean;
 }
 
@@ -194,13 +198,28 @@ function groupIncidents(events: Record<string, DayReportEvent>, now: number): In
   return groups;
 }
 
+// The document is still being corrected and sent for a while after its hour: what ends meanwhile leaves it too. Past that
+// it stays as it was delivered.
+const ENDS_COUNT_AFTER_DELIVERY_MILLISECONDS: number = 30 * 60000;
+
+// When the incident ended, or null while any of its reports is active or if it ended after `lastEnd`. `ends` is what
+// the map knows now, by row key, with null for active: the day only has the reports someone opened, another one can keep
+// the incident going, and a "Solucionado" reaches the map first.
+function incidentEnd({ keys, members }: IncidentGroup, ends: Map<string, number | null>, lastEnd: number): number | null {
+  if (keys.some((key: string) => ends.get(eventRowKey(key)) === null)) return null;
+  const endedAt: number = Math.max(...members.map((member: DayReportEvent, index: number) => member.endedAt ?? ends.get(eventRowKey(keys[index])) ?? Infinity));
+  return endedAt <= lastEnd ? endedAt : null;
+}
+
 // The events whose corners the document needs, so the component can look them up.
 export function eventPlaces(events: Record<string, DayReportEvent>): Array<{ coordinates: LatitudeLongitude; street: string }> {
   return Object.values(events).map(({ coordinates, street }: DayReportEvent) => ({ coordinates, street }));
 }
 
-function incidentCandidates(report: DayReportResponse, locationOf: (coordinates: LatitudeLongitude, street: string) => StreetLocation | null, now: number): ReportCandidate[] {
-  return groupIncidents(report.events, now).flatMap(({ keys, first, members }: IncidentGroup): ReportCandidate[] => {
+function incidentCandidates(report: DayReportResponse, locationOf: (coordinates: LatitudeLongitude, street: string) => StreetLocation | null, ends: Map<string, number | null>, lastEnd: number, now: number): ReportCandidate[] {
+  return groupIncidents(report.events, now).flatMap((group: IncidentGroup): ReportCandidate[] => {
+    const { keys, first, members } = group;
+    const endedAt: number | null = incidentEnd(group, ends, lastEnd);
     const review = members.flatMap((member: DayReportEvent) => (member.review ? [member.review] : [])).sort((one, other) => other.reviewedAt - one.reviewedAt)[0];
     if (review?.status === "not_found") return [];
     const openedBy: string = members.find((member: DayReportEvent) => member.openedBy)?.openedBy ?? "";
@@ -214,8 +233,9 @@ function incidentCandidates(report: DayReportResponse, locationOf: (coordinates:
       place: isAccident ? place : `Vehículo detenido en ${place}`,
       detail: isAccident ? directionDetail(directionFromHeading(members.find((member: DayReportEvent) => typeof member.heading === "number")?.heading ?? null)) : "",
       source: [clockLabel(first.startedAt), first.label, review ? `Visto por ${review.reviewerName}` : `Abierto por ${openedBy}, sin marcar`, comment].filter(Boolean).join(" · "),
-      isIncluded: isAccident && Boolean(review),
+      isIncluded: isAccident && Boolean(review) && endedAt === null,
       startedAt: first.startedAt,
+      endedAt,
     }];
   });
 }
@@ -261,6 +281,7 @@ function trafficLightCandidates(report: DayReportResponse, { controllers, marks,
       source: [`Controlador ${controller.number}`, `${status.label.toLowerCase()} ${span}`, isMarkedOn ? `marcado encendido por ${mark.userName}` : isMarkedOff ? `marcado apagado por ${mark.userName}` : ""].filter(Boolean).join(" · "),
       isIncluded: isMarkedOff || (status.isWhole && wasDownAtCutoff && !isMarkedOn),
       startedAt: controller.since,
+      endedAt: null,
     }];
   });
 
@@ -279,6 +300,7 @@ function trafficLightCandidates(report: DayReportResponse, { controllers, marks,
       source: [`Planilla ${clockLabel(newest.reportedAt)}`, newest.reason, seen ? `Visto por ${seen.by}` : "sin confirmar"].filter(Boolean).join(" · "),
       isIncluded: Boolean(seen) && SHEET_DOWN_PATTERN.test(newest.reason),
       startedAt: newest.reportedAt,
+      endedAt: null,
     });
   });
   return candidates;
@@ -289,18 +311,19 @@ export function buildCandidates(
   report: DayReportResponse,
   trafficLights: TrafficLightInputs,
   locationOf: (coordinates: LatitudeLongitude, street: string) => StreetLocation | null,
+  ends: Map<string, number | null>,
   delivery: Delivery,
   now: number,
 ): ReportCandidate[] {
   const cutoff: number = Math.min(now, deliveryTime(delivery, now));
-  return [...trafficLightCandidates(report, trafficLights, cutoff, dayStartOf(now)), ...incidentCandidates(report, locationOf, now)]
+  return [...trafficLightCandidates(report, trafficLights, cutoff, dayStartOf(now)), ...incidentCandidates(report, locationOf, ends, deliveryTime(delivery, now) + ENDS_COUNT_AFTER_DELIVERY_MILLISECONDS, now)]
     .filter((candidate: ReportCandidate) => candidate.startedAt <= cutoff)
     .sort((first: ReportCandidate, second: ReportCandidate) => first.startedAt - second.startedAt);
 }
 
 export interface SectionRows {
   rows: ReportRow[];
-  // What the map has and the document does not, to add with a click.
+  // What the map has and the document does not, to add with a click; what already ended goes last.
   offered: ReportCandidate[];
 }
 
@@ -313,13 +336,15 @@ export function applyEdits(section: RowSection, candidates: ReportCandidate[], e
     known.add(candidate.key);
     const edit: DayReportEdit | undefined = edits[candidate.key];
     const isShown: boolean = edit?.state === "added" || (candidate.isIncluded && edit?.state !== "removed");
-    if (isShown) rows.push({ key: candidate.key, place: edit?.place ?? candidate.place, detail: edit?.detail ?? candidate.detail, source: candidate.source, isCustom: false });
-    else offered.push(candidate);
+    if (isShown) rows.push({ key: candidate.key, place: edit?.place ?? candidate.place, detail: edit?.detail ?? candidate.detail, source: candidate.source, endedAt: candidate.endedAt, isCustom: false });
+    // A corrected row that ended is offered with the operator's words.
+    else offered.push({ ...candidate, place: edit?.place ?? candidate.place, detail: edit?.detail ?? candidate.detail });
   });
   Object.entries(edits)
     .filter(([key, edit]: [string, DayReportEdit]) => edit.section === section && edit.state === "added" && !known.has(key))
     .sort(([firstKey], [secondKey]) => firstKey.localeCompare(secondKey))
-    .forEach(([key, edit]: [string, DayReportEdit]) => rows.push({ key, place: edit.place ?? "", detail: edit.detail ?? "", source: edit.userName ? `Agregado por ${edit.userName}` : "", isCustom: true }));
+    .forEach(([key, edit]: [string, DayReportEdit]) => rows.push({ key, place: edit.place ?? "", detail: edit.detail ?? "", source: edit.userName ? `Agregado por ${edit.userName}` : "", endedAt: null, isCustom: true }));
+  offered.sort((first: ReportCandidate, second: ReportCandidate) => Number(first.endedAt !== null) - Number(second.endedAt !== null));
   return { rows, offered };
 }
 
