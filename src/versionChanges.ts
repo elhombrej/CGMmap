@@ -1,0 +1,41 @@
+// What changed in each version of the map, written for the operators. The information button beside the version in the
+// top bar (src/components/TopBar.tsx) opens this list in src/components/VersionChangesDialog.tsx, and vite.config.ts
+// warns during the build when the version in package.json has no entry here.
+//
+// Every new version edits this file in the same commit that changes package.json:
+//   - A new feature version (2.74.0) adds an entry at the top.
+//   - A correction (2.74.1) updates the `version` and the `date` of the entry it corrects, and changes its text or adds
+//     a line only when the operators will notice the difference.
+//
+// The page and the repository are public: write short sentences in Spanish, in the operators' words, and leave out
+// addresses of servers, accounts, and anything about security or how the map works inside.
+
+export interface VersionChanges {
+  // The same number as in package.json.
+  version: string;
+  // The day it was published, as "2026-12-29".
+  date: string;
+  changes: string[];
+}
+
+// Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
+export const VERSION_CHANGES: VersionChanges[] = [
+  {
+    version: "2.73.0",
+    date: "2026-12-29",
+    changes: [
+      "Al lado de la versión, un botón muestra los cambios de cada una.",
+      "El mapa se actualiza solo: cuando hay una versión nueva, avisa y se recarga en un minuto. Si tenés cámaras de buses abiertas, espera a que las cierres.",
+    ],
+  },
+  {
+    version: "2.72.0",
+    date: "2026-12-29",
+    changes: [
+      "“Reporte de comunicación” tiene una pestaña nueva, “Documento”, con el reporte de tránsito de las 16:45 y las 17:30.",
+      "El documento es uno solo para todos los operadores y se descarga en Word o PDF.",
+      "Con “Agregar al reporte”, en Detalle, sumás un incidente al documento.",
+      "El panel del reporte se puede agrandar o achicar.",
+    ],
+  },
+];

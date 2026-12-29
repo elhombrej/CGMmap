@@ -5,9 +5,10 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
+import { VERSION_CHANGES, type VersionChanges } from "./src/versionChanges";
 
-// The app version shown in the top bar (src/components/TopBar.tsx) comes from package.json, so raising
-// "version" there before a release is the only step needed.
+// The app version shown in the top bar (src/components/TopBar.tsx) comes from package.json, so a
+// release raises "version" there and adds what changed to src/versionChanges.ts.
 const packageVersion: string = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 
 // Writes dist/version.json next to index.html. Open tabs read it (src/hooks/useAppUpdate.ts) to notice that a
@@ -20,11 +21,21 @@ const versionFilePlugin: Plugin = {
   },
 };
 
+// Reminds whoever builds a release to write its changes for the operators. A warning and not an error, so a forgotten entry
+// never stops a deploy.
+const versionChangesPlugin: Plugin = {
+  name: "version-changes",
+  apply: "build",
+  buildStart() {
+    if (!VERSION_CHANGES.some((entry: VersionChanges) => entry.version === packageVersion)) this.warn(`Version ${packageVersion} has no entry in src/versionChanges.ts`);
+  },
+};
+
 const apiServerAddress: string = `http://localhost:${process.env.API_PORT || 8787}`;
 
 export default defineConfig({
   base: process.env.PAGES_BASE || "/",
-  plugins: [react(), versionFilePlugin],
+  plugins: [react(), versionFilePlugin, versionChangesPlugin],
   define: { __APP_VERSION__: JSON.stringify(packageVersion) },
   server: {
     port: 5173,
