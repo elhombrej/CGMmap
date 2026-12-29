@@ -695,6 +695,11 @@ export function App(): ReactElement {
     () => new Map(trafficLights.groups.map((group: TrafficLightGroup) => [group.identifier, group])),
     [trafficLights.groups],
   );
+  // A corner leaves the map as soon as its rows are answered in the sheet: its popup closes with it.
+  useEffect(() => {
+    if (!trafficLights.loadedAt) return;
+    setSelection((previous) => (previous?.kind === "trafficLight" && !trafficLightGroupsByIdentifier.has(previous.identifier) ? null : previous));
+  }, [trafficLightGroupsByIdentifier, trafficLights.loadedAt]);
   const controllersByIdentifier: Map<string, OmniaController> = useMemo(
     () => new Map(controllerStatus.controllers.map((controller: OmniaController) => [controller.identifier, controller])),
     [controllerStatus.controllers],

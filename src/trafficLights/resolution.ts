@@ -1,6 +1,6 @@
-// Decides whether a traffic-light report still counts as open. The intake sheet is never written: besides its
-// own "Estado" column, a report is treated as solved when a fix recorded at the same corner is later than it,
-// or when an operator marked it here. Used by useTrafficLightReports.ts, which also stores and shares the marks.
+// Decides whether a traffic-light report still counts as open. The intake sheet is never written. A row with
+// anything in its status column is answered and leaves the map (isAnswered). A row still without one is treated as
+// solved when a fix recorded at the same corner is later than it, or when an operator marked it here. Used by useTrafficLightReports.ts, which also stores and shares the marks.
 
 // "new": nobody handled it yet. "in_progress": derived, waiting for works, power cut… "resolved": fixed.
 export type TrafficLightStatusKind = "new" | "in_progress" | "resolved";
@@ -23,11 +23,17 @@ export type TrafficLightMarks = Record<string, TrafficLightMark>;
 const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
 const DAY_MILLISECONDS: number = 24 * 3600000;
 
+// Whether the status column of the sheet has anything, whatever it says ("Solucionado…", "Controlador ok",
+// "Derivado…", even a lone "-"). An answered report leaves the map at once: only empty cells are shown.
+export function isAnswered(status: string): boolean {
+  return status.trim() !== "";
+}
+
 // The free-text status column -> the three states the map uses.
 export function classifyStatus(status: string): TrafficLightStatusKind {
   const text: string = status.toLowerCase().trim();
   if (/^(solucionad|funcionand|funcionan? ok|controlador ok|encendid|normal)/.test(text)) return "resolved";
-  return text && text !== "-" ? "in_progress" : "new";
+  return isAnswered(text) ? "in_progress" : "new";
 }
 
 // When a resolved row was fixed, read from texts such as "Solucionado 2/12, 9:14 h" or "Solucionado 9:06"
