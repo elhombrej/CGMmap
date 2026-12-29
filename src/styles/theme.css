@@ -562,7 +562,8 @@ button, input, select { font: inherit; color: inherit; }
 /* Two equal columns; a button left alone in the last row takes both. "Publicar en X" is one more cell, and its list opens
    across the whole width above the buttons. */
 .detail-panel .popup-actions.is-pinned { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.detail-panel .popup-actions.is-pinned .button { gap: 6px; padding: 6px 2px; letter-spacing: .04em; }
+/* In plain letters: "Marcar como no ubicable" has to fit half the width. */
+.detail-panel .popup-actions.is-pinned .button, .detail-panel .popup-actions.is-review .button { gap: 5px; padding: 6px 2px; font-size: 11px; letter-spacing: 0; text-transform: none; }
 .detail-panel .popup-actions.is-pinned .post-menu { display: contents; }
 .detail-panel .popup-actions.is-pinned .post-menu-list { grid-column: 1 / -1; order: -1; }
 .detail-panel .popup-actions.is-pinned > .button:last-child:nth-child(odd),
@@ -588,7 +589,6 @@ button, input, select { font: inherit; color: inherit; }
 .state-button { border-color: var(--state-color); color: var(--state-color); }
 .state-button:hover:not(:disabled) { border-color: var(--state-color); background: var(--state-color); color: var(--adg-bg); }
 .popup-actions.is-review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.detail-panel .popup-actions.is-review .button { gap: 6px; letter-spacing: .04em; }
 .state-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--state-color); background: var(--adg-muted); font-size: 13px; line-height: 1.5; }
 .state-line > .icon, .state-line > svg { flex: none; margin-top: 3px; color: var(--state-color); }
 .state-label { text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 500; color: var(--adg-muted-fg); }

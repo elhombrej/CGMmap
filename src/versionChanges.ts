@@ -21,7 +21,7 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.75.4",
+    version: "2.75.5",
     date: "2026-12-29",
     changes: [
       "Si vuelven a reportar en el mismo lugar algo que ya se había retirado, cuenta como un incidente nuevo: avisa otra vez y no arrastra las marcas anteriores.",
@@ -40,7 +40,7 @@ export const VERSION_CHANGES: VersionChanges[] = [
     version: "2.73.0",
     date: "2026-12-29",
     changes: [
-      "En Detalle, el botón “Retirado” avisa a todos que un siniestro o un vehículo detenido ya no está. En los semáforos de Waze, el botón es “Ya funciona”.",
+      "En Detalle, “Marcar como retirado” avisa a todos que un siniestro o un vehículo detenido ya no está. En los semáforos de Waze, el botón es “Ya funciona”.",
       "Si marcaste un siniestro o un vehículo detenido por error, tocá “Deshacer” en el mismo botón.",
       "Lo que Waze retira sale solo del mapa y del reporte.",
       "Lo que marcás a mano sale del reporte y queda más claro en el mapa durante 10 minutos, por si hay que deshacerlo.",
