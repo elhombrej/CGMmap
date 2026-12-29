@@ -213,8 +213,9 @@ export function groupEvents(activeEvents: TrackedEvent[], isCombining: boolean, 
   return { events, hiddenIdentifiers };
 }
 
-// How long an incident that ended stays on the map, faded and saying "Se retiró" under the mouse.
-const ENDED_ON_MAP_MILLISECONDS: number = 30 * 60 * 1000;
+// How long an incident that ended can still be opened in "Detalle", saying "Se retiró". The ones an operator marked are also
+// on the map meanwhile, faded (App.tsx).
+const ENDED_SHOWN_MILLISECONDS: number = 10 * 60 * 1000;
 
 // The incidents that ended a short while ago, the last to end first. One of them with a report still in the feed is not
 // over (it is in `activeEvents`), one with a new incident at the same place gives it the spot, and "No ubicable" ones are
@@ -225,7 +226,7 @@ export function selectEndedIncidents(endedEvents: TrackedEvent[], activeEvents: 
   const incidents: TrackedEvent[] = [];
   endedEvents
     .filter((trackedEvent: TrackedEvent) => !activeEvents.some((active: TrackedEvent) => active.kind === trackedEvent.kind && isSamePlace(active, trackedEvent)))
-    .filter((trackedEvent: TrackedEvent) => !ongoing.has(trackedEvent.identifier) && now - endOf(trackedEvent) < ENDED_ON_MAP_MILLISECONDS && trackedEvent.review?.status !== "not_found")
+    .filter((trackedEvent: TrackedEvent) => !ongoing.has(trackedEvent.identifier) && now - endOf(trackedEvent) < ENDED_SHOWN_MILLISECONDS && trackedEvent.review?.status !== "not_found")
     .map(atValidatedPoint)
     .sort((first: TrackedEvent, second: TrackedEvent) => endOf(second) - endOf(first))
     .forEach((trackedEvent: TrackedEvent) => {
