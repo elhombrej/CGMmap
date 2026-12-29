@@ -33,7 +33,7 @@ export interface UserSettings {
   wazeHiddenKinds: string[];
   // "Combinar reportes similares": several reports of one incident show as one (src/waze/eventGroups.ts).
   combineSimilarReports: boolean;
-  // "Avisar demoras": the Waze levels, 1 to 5, that bring a notice (src/waze/useSlowTrafficNotices.ts). Only 5 by default;
+  // "Avisar demoras": the Waze levels, 1 to 5, that bring a notice (src/waze/useSlowTrafficNotices.ts). Only 4 by default;
   // with none, no demora is announced.
   slowTrafficLevels: number[];
   // Folded sections of the notifications drawer under "Todo" (AlertsDrawer.tsx); all open at first.
@@ -98,6 +98,8 @@ export interface UserSettings {
   hasFoldedSections: boolean;
   // Set once peligros and clima were hidden by default in this browser (see loadSettings).
   hasHiddenHazardsAndWeather: boolean;
+  // Set once level 4 replaced level 5 as the one that notifies by default in this browser (see loadSettings).
+  hasLevelFourNotices: boolean;
 }
 
 const STORAGE_KEY: string = "cgm-map-settings-v2";
@@ -154,6 +156,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   detailStyle: "drawer",
   hasFoldedSections: true,
   hasHiddenHazardsAndWeather: true,
+  hasLevelFourNotices: true,
   ottoUpdateSeenAt: 0,
 };
 
@@ -170,7 +173,9 @@ function loadSettings(): UserSettings {
       if (!saved.hasFoldedSections) saved.collapsedSections = DEFAULT_COLLAPSED_SECTIONS;
       // Once too, for the kinds of Waze report that are now hidden by default.
       if (!saved.hasHiddenHazardsAndWeather) saved.wazeHiddenKinds = [...new Set([...(saved.wazeHiddenKinds ?? DEFAULT_HIDDEN_WAZE_KINDS), "hazard", "weather"])];
-      return { ...DEFAULT_SETTINGS, ...saved, hasSeenPaperMap: true, hasSeenTrafficLightLayer: true, hasFoldedSections: true, hasHiddenHazardsAndWeather: true };
+      // Level 5 alone was the default until 2.70.0 and is saved in every browser; any other choice was made by the operator.
+      if (!saved.hasLevelFourNotices && saved.slowTrafficLevels?.join() === "5") saved.slowTrafficLevels = DEFAULT_SLOW_TRAFFIC_LEVELS;
+      return { ...DEFAULT_SETTINGS, ...saved, hasSeenPaperMap: true, hasSeenTrafficLightLayer: true, hasFoldedSections: true, hasHiddenHazardsAndWeather: true, hasLevelFourNotices: true };
     }
   } catch {
     // Private window or blocked storage: use defaults.
