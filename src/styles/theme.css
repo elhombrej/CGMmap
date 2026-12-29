@@ -1227,6 +1227,11 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .report-page select { cursor: pointer; }
 .report-page select.is-missing { color: #b42318; font-weight: 600; }
 .report-page .report-minutes { font-weight: 700; }
+/* Only on screen, not in the files: the times fill in by themselves, unless someone typed one. */
+.report-automatic { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 500; }
+.report-typed { display: block; width: 100%; padding: 0; border: 0; background: none; color: #b42318; font: inherit; font-size: 10.5px; text-decoration: underline; cursor: pointer; }
+.report-times-note { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; font-size: 12.5px; line-height: 1.4; }
+.report-times-note > .icon { flex: none; margin-top: 2px; color: var(--adg-teal-ink); }
 .report-remove { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: #666; cursor: pointer; }
 .report-remove:hover { color: #db2424; }
 .report-row-source { margin: 1px 4px 2px; font-size: 11.5px; line-height: 1.3; text-align: center; color: #555; }

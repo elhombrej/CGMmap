@@ -6,7 +6,7 @@
 // of them changes, the others see within seconds. The travel times are those of the "Tiempos" tab (?src=ttreport): now
 // until the hour of the delivery, and from then on the ones of that hour.
 
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import type { ControllerMarks, DayReportEdit } from "../../shared/types";
 import { fetchApiText } from "../api";
 import { saveFile } from "../busCameras/videoSnapshot";
@@ -41,6 +41,8 @@ import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports"
 import { montevideoToday } from "../travelTimes/timeWindow";
 
 const CLOCK_MILLISECONDS: number = 15000;
+// How long a download waits for the latest travel times before it goes on with the ones on screen.
+const DOWNLOAD_WAIT_MILLISECONDS: number = 15000;
 const TRAVEL_TIMES_MILLISECONDS: number = 60000;
 
 interface ReportDocumentProps {
@@ -110,21 +112,27 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
   const isPastDeliveryTime: boolean = now >= deliveryTime(delivery, now);
   const today: string = montevideoToday(now);
 
-  // The travel times: every minute until the hour of the delivery, then once more with the ones of that hour.
+  // The travel times: every minute until the hour of the delivery, then once more with the ones of that hour. A download
+  // reads them again first. Null when they could not be read.
   const travelKey: string = `${today} ${delivery.name}`;
+  const loadTravelMinutes = useCallback(async (): Promise<Map<string, string> | null> => {
+    try {
+      const minutes: Map<string, string> = minutesByRoute(JSON.parse(await fetchApiText("ttreport", isPastDeliveryTime ? { until: delivery.name } : {})));
+      return minutes.size ? minutes : null;
+    } catch {
+      return null;
+    }
+  }, [isPastDeliveryTime, delivery.name]);
   useEffect(() => {
     if (!isShown) return undefined;
     let isCancelled: boolean = false;
     const load = async (): Promise<void> => {
-      try {
-        const minutes: Map<string, string> = minutesByRoute(JSON.parse(await fetchApiText("ttreport", isPastDeliveryTime ? { until: delivery.name } : {})));
-        if (isCancelled) return;
-        setTravelMinutes({ key: travelKey, minutes });
-        setTravelError(minutes.size === 0);
-        if (isPastDeliveryTime && minutes.size === TRAVEL_ROUTES.length) window.clearInterval(timer);
-      } catch {
-        if (!isCancelled) setTravelError(true);
-      }
+      const minutes: Map<string, string> | null = await loadTravelMinutes();
+      if (isCancelled) return;
+      setTravelError(!minutes);
+      if (!minutes) return;
+      setTravelMinutes({ key: travelKey, minutes });
+      if (isPastDeliveryTime && minutes.size === TRAVEL_ROUTES.length) window.clearInterval(timer);
     };
     const timer: number = window.setInterval(() => !document.hidden && void load(), TRAVEL_TIMES_MILLISECONDS);
     void load();
@@ -132,7 +140,7 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
       isCancelled = true;
       window.clearInterval(timer);
     };
-  }, [isShown, isPastDeliveryTime, delivery.name, travelKey]);
+  }, [isShown, isPastDeliveryTime, loadTravelMinutes, travelKey]);
 
   // The corners of every incident of the day, one after another; the ones already known answer at once.
   const events = report?.events;
@@ -161,7 +169,10 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
 
   // Keys only take letters, digits and a few signs (saveDayReportEdit in apps-script/DayReport.gs).
   const minutesKey = (route: TravelRoute): string => `time:${delivery.name}:${route.code.replace(/ /g, "-")}`;
-  const minutesOf = (route: TravelRoute): string => report?.edits[minutesKey(route)]?.detail ?? (travelMinutes?.key === travelKey ? travelMinutes.minutes.get(route.code) : undefined) ?? "";
+  const shownMinutes: Map<string, string> | null = travelMinutes?.key === travelKey ? travelMinutes.minutes : null;
+  // What an operator typed wins over Acyclica.
+  const typedMinutes = (route: TravelRoute): string | undefined => report?.edits[minutesKey(route)]?.detail;
+  const minutesOf = (route: TravelRoute, minutes: Map<string, string> | null = shownMinutes): string => typedMinutes(route) ?? minutes?.get(route.code) ?? "";
 
   const rewriteRow = (section: RowSection, row: ReportRow, change: Partial<Pick<DayReportEdit, "place" | "detail">>): void => {
     const previous: DayReportEdit | undefined = report?.edits[row.key];
@@ -179,19 +190,30 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
   const download = async (kind: "word" | "pdf"): Promise<void> => {
     if (!sections) return;
     const pairsOf = (section: RowSection): Array<[string, string]> => sections[section].rows.filter((row: ReportRow) => row.place.trim()).map((row: ReportRow) => [row.place, row.detail]);
+    setPreparing(kind);
+    // Those of a past delivery no longer change, so with all of them on screen there is nothing to read again.
+    const isSettled: boolean = isPastDeliveryTime && shownMinutes?.size === TRAVEL_ROUTES.length;
+    const latestMinutes: Map<string, string> | null = isSettled
+      ? shownMinutes
+      : await Promise.race([loadTravelMinutes(), new Promise<null>((resolve) => window.setTimeout(() => resolve(null), DOWNLOAD_WAIT_MILLISECONDS))]);
+    if (latestMinutes) {
+      setTravelMinutes({ key: travelKey, minutes: latestMinutes });
+      setTravelError(false);
+    }
     const content: ReportDocumentContent = {
       date: formatReportDate(today),
       time: delivery.name,
-      travelMinutes: TRAVEL_ROUTES.map((route: TravelRoute) => minutesOf(route) || "-"),
+      travelMinutes: TRAVEL_ROUTES.map((route: TravelRoute) => minutesOf(route, latestMinutes ?? shownMinutes) || "-"),
       trafficLights: pairsOf("trafficLights"),
       accidents: pairsOf("accidents"),
       observations: pairsOf("observations").map(([text]: [string, string]) => text),
     };
-    setPreparing(kind);
     try {
       const file: Blob = kind === "word" ? await (await import("../dayReport/reportWord")).buildReportWord(content) : await (await import("../dayReport/reportPdf")).buildReportPdf(content);
       saveFile(file, `${reportFileName(content)}.${kind === "word" ? "docx" : "pdf"}`);
-      onNotify(`Reporte de las ${delivery.name} descargado en ${kind === "word" ? "Word" : "PDF"}`, true);
+      const kindLabel: string = kind === "word" ? "Word" : "PDF";
+      if (latestMinutes) onNotify(`Reporte de las ${delivery.name} descargado en ${kindLabel}, con los últimos tiempos`, true);
+      else onNotify(`Descargado en ${kindLabel}, pero no se pudieron actualizar los tiempos de viaje: revisalos`, false);
     } catch (error) {
       console.warn("[day report] download failed:", error);
       onNotify("No se pudo armar el archivo", false);
@@ -305,6 +327,10 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
             <Icon name="download" size={14} /> PDF
           </button>
         </div>
+        <p className="report-times-note">
+          <Icon name="refresh-cw" size={14} />
+          <span>Los tiempos de viaje se cargan solos. Al descargar, el documento toma los últimos{isPastDeliveryTime ? ` hasta las ${delivery.name}` : ""}.</span>
+        </p>
         <div className={`status-line ${errorMessage ? "is-error" : report ? "is-ok" : ""}`}>{status}</div>
       </div>
       <div className="report-scroll">
@@ -318,7 +344,7 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
             <h4>Tiempos De Viaje</h4>
             <table>
               <colgroup><col style={{ width: "13%" }} /><col style={{ width: "28%" }} /><col style={{ width: "20%" }} /><col style={{ width: "25%" }} /><col style={{ width: "14%" }} /></colgroup>
-              <thead><tr><th aria-label="Dirección" /><th>Vía</th><th>Desde</th><th>Hacia</th><th>Tiempo</th></tr></thead>
+              <thead><tr><th aria-label="Dirección" /><th>Vía</th><th>Desde</th><th>Hacia</th><th>Tiempo<small className="report-automatic"><Icon name="refresh-cw" size={10} /> Automático</small></th></tr></thead>
               <tbody>
                 {TRAVEL_ROUTES.map((route: TravelRoute, index: number) => (
                   <tr key={route.code}>
@@ -329,8 +355,9 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
                     <td>{route.from}</td>
                     <td>{route.to}</td>
                     <td>
-                      {/* Emptied by hand, it goes back to the value of Acyclica. */}
+                      {/* Emptied by hand, it goes back to the value of Acyclica. The marks here are not in the files. */}
                       <EditableText className="report-minutes" value={minutesOf(route) || "-"} label={`Minutos de ${route.road}`} onChange={(text: string) => changeRow(minutesKey(route), text ? { state: "edited", section: "travelTimes", detail: text } : null)} />
+                      {typedMinutes(route) !== undefined && <button type="button" className="report-typed" title="Lo escribió un operador. Tocá para volver al automático" onClick={() => changeRow(minutesKey(route), null)}>Usar automático</button>}
                     </td>
                   </tr>
                 ))}
