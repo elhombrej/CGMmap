@@ -560,7 +560,14 @@ button, input, select { font: inherit; color: inherit; }
   position: sticky; bottom: 0; z-index: 1; margin: auto -14px -8px; padding: 8px 14px;
   background: var(--adg-bg); border-top: 1px solid var(--adg-border);
 }
-.detail-panel .popup-actions.is-pinned .post-menu { flex-direction: column-reverse; }
+/* Two equal columns; a button left alone in the last row takes both. "Publicar en X" is one more cell, and its list opens
+   across the whole width above the buttons. */
+.detail-panel .popup-actions.is-pinned { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.detail-panel .popup-actions.is-pinned .button { gap: 6px; padding: 6px 2px; letter-spacing: .04em; }
+.detail-panel .popup-actions.is-pinned .post-menu { display: contents; }
+.detail-panel .popup-actions.is-pinned .post-menu-list { grid-column: 1 / -1; order: -1; }
+.detail-panel .popup-actions.is-pinned > .button:last-child:nth-child(odd),
+.detail-panel .popup-actions.is-pinned > .post-menu:last-child:nth-child(odd) > .button { grid-column: 1 / -1; }
 .review-placeholder { min-height: 41px; }
 .review-button.is-confirm { border-color: var(--review-confirmed); color: var(--review-confirmed); }
 .review-button.is-confirm:hover, .review-button.is-confirm.is-selected { background: var(--review-confirmed); color: #fff; }

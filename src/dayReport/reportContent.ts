@@ -211,7 +211,7 @@ const ENDS_COUNT_AFTER_DELIVERY_MILLISECONDS: number = 30 * 60000;
 
 // When the incident ended, or null while any of its reports is active or if it ended after `lastEnd`. `ends` is what
 // the map knows now, by row key, with null for active: the day only has the reports someone opened, another one can keep
-// the incident going, and a "Marcar como retirado" reaches the map first.
+// the incident going, and a "Marcar retirado" reaches the map first.
 function incidentEnd({ keys, members }: IncidentGroup, ends: Map<string, number | null>, lastEnd: number): number | null {
   if (keys.some((key: string) => ends.get(eventRowKey(key)) === null)) return null;
   const endedAt: number = Math.max(...members.map((member: DayReportEvent, index: number) => member.endedAt ?? ends.get(eventRowKey(keys[index])) ?? Infinity));
