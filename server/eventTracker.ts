@@ -121,7 +121,7 @@ export class EventTracker {
     return this.listEvents();
   }
 
-  // "Marcar retirado" on every report of an incident, or taken back.
+  // "Retirado" on every report of an incident, or taken back.
   setSolved(eventIdentifiers: string[], isSolved: boolean, userName: string): TrackedEvent[] | null {
     const targets: TrackedEvent[] = this.listEvents().filter((trackedEvent: TrackedEvent) => eventIdentifiers.includes(trackedEvent.identifier));
     targets.forEach((target: TrackedEvent) => this.store({ ...target, solvedAt: isSolved ? Date.now() : undefined, solvedBy: isSolved ? userName : undefined }));

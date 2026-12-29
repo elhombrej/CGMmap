@@ -53,7 +53,7 @@ interface RememberedGroup {
   kind: TrackedEvent["kind"];
   members: Map<string, RememberedReport>;
   lastSeenAt: number;
-  // When an operator marked it as gone ("Marcar retirado"); no report from after that joins it.
+  // When an operator marked it as gone ("Retirado"); no report from after that joins it.
   solvedAt: number | null;
 }
 
@@ -219,14 +219,14 @@ const ENDED_SHOWN_MILLISECONDS: number = 10 * 60 * 1000;
 
 // The incidents that ended a short while ago, the last to end first. One of them with a report still in the feed is not
 // over (it is in `activeEvents`), one with a new incident at the same place gives it the spot, and "No ubicable" ones are
-// left out: there was nothing there to solve.
+// left out, as there was nothing there, unless an operator marked them as gone, which can be taken back.
 export function selectEndedIncidents(endedEvents: TrackedEvent[], activeEvents: TrackedEvent[], now: number): TrackedEvent[] {
   const ongoing: Set<string> = new Set(activeEvents.flatMap((trackedEvent: TrackedEvent) => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier)));
   const endOf = (trackedEvent: TrackedEvent): number => trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
   const incidents: TrackedEvent[] = [];
   endedEvents
     .filter((trackedEvent: TrackedEvent) => !activeEvents.some((active: TrackedEvent) => active.kind === trackedEvent.kind && isSamePlace(active, trackedEvent)))
-    .filter((trackedEvent: TrackedEvent) => !ongoing.has(trackedEvent.identifier) && now - endOf(trackedEvent) < ENDED_SHOWN_MILLISECONDS && trackedEvent.review?.status !== "not_found")
+    .filter((trackedEvent: TrackedEvent) => !ongoing.has(trackedEvent.identifier) && now - endOf(trackedEvent) < ENDED_SHOWN_MILLISECONDS && (trackedEvent.review?.status !== "not_found" || Boolean(trackedEvent.solvedAt)))
     .map(atValidatedPoint)
     .sort((first: TrackedEvent, second: TrackedEvent) => endOf(second) - endOf(first))
     .forEach((trackedEvent: TrackedEvent) => {

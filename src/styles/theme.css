@@ -487,7 +487,6 @@ button, input, select { font: inherit; color: inherit; }
 .post-note.is-required { --note-color: #059669; }
 .post-note.is-optional { --note-color: #ea580c; }
 .button.is-solve { border-color: #1a7f45; background: #1a7f45; color: #fff; }
-.post-note.is-ended { --note-color: #1a7f45; margin-bottom: 8px; }
 .post-menu { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; }
 .post-menu > .button.is-posted { border-color: #059669; color: #059669; }
 .post-menu > .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -546,7 +545,7 @@ button, input, select { font: inherit; color: inherit; }
 .detail-panel .relocation-block > .grow { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .detail-panel .relocation-actions { margin-top: 0; }
 .detail-panel .relocation-actions .text-link { letter-spacing: .05em; }
-.detail-panel .viewers-line, .detail-panel .review-banner { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
+.detail-panel .state-line, .detail-panel .viewers-line, .detail-panel .review-banner { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
 .detail-panel .popup-actions { gap: 6px 8px; margin-top: 8px; }
 .detail-panel .popup-actions .button { padding: 6px 4px; letter-spacing: .08em; }
 .detail-panel .review-placeholder { min-height: 30px; }
@@ -569,18 +568,31 @@ button, input, select { font: inherit; color: inherit; }
 .detail-panel .popup-actions.is-pinned > .button:last-child:nth-child(odd),
 .detail-panel .popup-actions.is-pinned > .post-menu:last-child:nth-child(odd) > .button { grid-column: 1 / -1; }
 .review-placeholder { min-height: 41px; }
+/* The marks of a controller (ControllerMarkSection in FeaturePopup.tsx). */
 .review-button.is-confirm { border-color: var(--review-confirmed); color: var(--review-confirmed); }
 .review-button.is-confirm:hover, .review-button.is-confirm.is-selected { background: var(--review-confirmed); color: #fff; }
 .review-button.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }
 .review-button.is-not-found:hover, .review-button.is-not-found.is-selected { background: var(--review-not-found); color: #fff; }
 .viewers-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--review-viewed); background: var(--adg-muted); font-size: 13px; line-height: 1.5; }
 .viewers-line > .icon, .viewers-line > svg { flex: none; margin-top: 3px; color: var(--review-viewed); }
-.viewers-label { text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 500; color: var(--adg-muted-fg); }
 .viewers-line strong { font-weight: 600; }
 .review-banner { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-left: 3px solid; background: var(--adg-muted); }
 .review-banner.is-confirmed { border-color: var(--review-confirmed); }
 .review-banner.is-not-found { border-color: var(--review-not-found); }
 .review-banner strong { font-weight: 600; }
+/* The marks of an incident (StateLine and StateButton in FeaturePopup.tsx): one look, one colour each. */
+.state-line, .state-button { --state-color: var(--review-viewed); }
+.state-line.is-confirmed, .state-button.is-confirmed { --state-color: var(--review-confirmed); }
+.state-line.is-not_found, .state-button.is-not_found { --state-color: var(--review-not-found); }
+.state-line.is-retired, .state-button.is-retired { --state-color: var(--adg-teal-ink); }
+.state-button { border-color: var(--state-color); color: var(--state-color); }
+.state-button:hover:not(:disabled) { border-color: var(--state-color); background: var(--state-color); color: var(--adg-bg); }
+.popup-actions.is-review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.detail-panel .popup-actions.is-review .button { gap: 6px; letter-spacing: .04em; }
+.state-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--state-color); background: var(--adg-muted); font-size: 13px; line-height: 1.5; }
+.state-line > .icon, .state-line > svg { flex: none; margin-top: 3px; color: var(--state-color); }
+.state-label { text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 500; color: var(--adg-muted-fg); }
+.state-line strong { font-weight: 600; }
 .text-link { border: 0; background: none; padding: 0; cursor: pointer; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-teal-ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Travel-times drawer (wide right panel) ---------- */
