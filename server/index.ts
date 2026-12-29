@@ -21,6 +21,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import { handleDayReportRequest, readDayReport } from "./dayReport.js";
 import { handleRecordingRequest } from "./recordings.js";
 import { SharedCache } from "./sharedCache.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
@@ -237,8 +238,12 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
     // Reporte de comunicación (handleCommunicationReport in TravelTimes.gs): a fresh answer each minute.
     if (source === "ttreport") {
       const minuteKey: number = Math.floor(Date.now() / 60000);
-      return sendBody(response, 200, await fetchWithSharedCache(`feed:ttreport:${minuteKey}`, "src=ttreport", 60000), "application/json");
+      const until: string = requestUrl.searchParams.get("until") || "";
+      const query: string = /^\d{2}:\d{2}$/.test(until) ? `src=ttreport&until=${until}` : "src=ttreport";
+      return sendBody(response, 200, await fetchWithSharedCache(`feed:${query}:${minuteKey}`, query, 60000), "application/json");
     }
+    // The day behind the "Reporte de tránsito" document (DayReport.gs).
+    if (source === "dayreport") return sendJson(response, readDayReport(eventTracker.listEvents()));
     // Acyclica route diagnostics (see listAcyclicaRoutes and probeAcyclicaRoutes in Code.gs): passed straight through.
     if (source === "ttroutes" || source === "ttprobe") {
       const forwardedParameters: URLSearchParams = new URLSearchParams(requestUrl.searchParams);
@@ -290,6 +295,8 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
     if (parsedBody.action === "controllerMark") return sendJson(response, saveControllerMark(parsedBody as ControllerMarkRequest));
+    const dayReportAnswer: unknown = handleDayReportRequest(parsedBody);
+    if (dayReportAnswer !== undefined) return sendJson(response, dayReportAnswer);
     const recordingAnswer: unknown = handleRecordingRequest(parsedBody);
     if (recordingAnswer !== undefined) return sendJson(response, recordingAnswer);
     reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest;

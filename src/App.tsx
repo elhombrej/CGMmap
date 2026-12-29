@@ -51,6 +51,7 @@ import { useVideoNotices, type VideoNotice } from "./busCameras/useVideoNotices"
 import { useIncidentApproaches, type ApproachingCameraBus, type IncidentApproaches } from "./busCameras/useIncidentApproaches";
 import { useIncidentRecordings, type IncidentRecordings as IncidentRecordingsData } from "./busCameras/useIncidentRecordings";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
+import type { ReportEditing } from "./components/AddToReportButton";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
 import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
@@ -70,6 +71,7 @@ import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./senso
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
+import { useControllerDayLog, useDayReport } from "./dayReport/useDayReport";
 import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor, controllerStatusTextColor } from "./map/mapLayers";
 import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
@@ -141,7 +143,7 @@ function playBeep(): void {
 }
 
 // The drawers that open on the right. Only one is open at a time, so they never cover each other.
-type RightPanel = "alerts" | "travelTimes" | "communication" | "planCheck";
+type RightPanel = "alerts" | "travelTimes" | "planCheck";
 
 // How often what is older than an hour is deleted from the recordings of the bus cameras.
 const RECORDINGS_CLEANUP_MILLISECONDS: number = 5 * 60000;
@@ -155,6 +157,8 @@ const isNarrowScreen = (): boolean => window.matchMedia("(max-width: 760px)").ma
 
 // With the bus cameras open, the left panel closes when the map would be narrower than this.
 const MINIMUM_MAP_WIDTH: number = 250;
+// With the report open, what is left of the map before a drawer of a fixed width has to close.
+const MINIMUM_MAP_STRIP: number = 90;
 
 const NO_CONTROLLERS: OmniaController[] = [];
 
@@ -164,7 +168,9 @@ export function App(): ReactElement {
   const [rightPanel, setRightPanel] = useState<RightPanel | null>(null);
   const isAlertsDrawerOpen: boolean = rightPanel === "alerts";
   const isTravelTimesOpen: boolean = rightPanel === "travelTimes";
-  const isCommunicationOpen: boolean = rightPanel === "communication";
+  // "Reporte de comunicación" can be resized, so like the bus cameras it is its own drawer: to their right, and to the
+  // left of the ones with a fixed width, which can be open beside it.
+  const [isCommunicationOpen, setIsCommunicationOpen] = useState<boolean>(false);
   const isPlanCheckOpen: boolean = rightPanel === "planCheck";
   // The bus cameras are their own drawer too, so the notifications open beside them without stopping the videos.
   // This says whether the operator has it open; `isBusCamerasOpen` below, whether it also has something to show.
@@ -174,6 +180,12 @@ export function App(): ReactElement {
   // Opens a drawer, or closes it when it is already the open one.
   const toggleRightPanel = useCallback((panel: RightPanel): void => {
     setRightPanel((previous: RightPanel | null) => (previous === panel ? null : panel));
+    // The two wide tables do not fit beside the report.
+    if (panel !== "alerts") setIsCommunicationOpen(false);
+  }, []);
+  const toggleCommunication = useCallback((): void => {
+    setIsCommunicationOpen((previous: boolean) => !previous);
+    setRightPanel((previous: RightPanel | null) => (previous === "alerts" ? previous : null));
   }, []);
   // The Omnia drawer is separate from the right drawers above, so it can be open together with any of them
   // (notifications, travel times…); it sits to the left of that one. The top bar's Omnia button toggles it.
@@ -413,6 +425,8 @@ export function App(): ReactElement {
   // Omnia is always read (through the CGM Conector): controllers out of "On" show and announce whatever the
   // "Controladores Omnia" switch says; the switch only adds the ones in "On".
   const controllerStatus = useControllerStatus(true, handleControllerChanges);
+  // Keeps the day's controllers off or flashing for the "Reporte de tránsito" document.
+  useControllerDayLog(controllerStatus);
   // Antel / UTE service numbers shown in the controller popup (private, fetched behind the sign-in).
   const serviceDirectory = useServiceDirectory();
 
@@ -962,6 +976,7 @@ export function App(): ReactElement {
     const width: number = settingsReference.current.busDrawerWidth;
     updateSettings({ busCamerasPerRow: camerasPerRow, busDrawerWidth: camerasPerRow === 2 ? Math.max(width, TWO_CAMERAS_DRAWER_WIDTH) : width });
   }, [updateSettings]);
+  const changeReportDrawerWidth = useCallback((width: number): void => updateSettings({ reportDrawerWidth: width }), [updateSettings]);
   const changeBusDrawerWidth = useCallback((width: number): void => updateSettings({ busDrawerWidth: width }), [updateSettings]);
 
   // A click on the bare map with "Líneas de transporte" on: open the drawer at once, then fill in the routes the
@@ -1240,6 +1255,11 @@ export function App(): ReactElement {
     ) : null),
     [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, isRecordingListOpen, changeRecordingListOpen],
   );
+  // The shared "Reporte de tránsito" document, read while it or something that can be added to it is open.
+  const dayReport = useDayReport(isCommunicationOpen || selection?.kind === "line" || selectedIncident !== undefined, settings.userName, notify);
+  const reportEdits = dayReport.report?.edits;
+  const changeReportRow = dayReport.changeRow;
+  const reportEditing: ReportEditing = useMemo(() => ({ edits: reportEdits ?? {}, changeRow: changeReportRow }), [reportEdits, changeReportRow]);
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
     if (selection.kind === "alert" || selection.kind === "event") {
@@ -1264,10 +1284,11 @@ export function App(): ReactElement {
           onOpenSource={openSource}
           onRemoveWazeFaults={removeWazeFaults}
           busList={detailBusList}
+          reportEditing={reportEditing}
         />
       );
     }
-    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
+    if (selection.kind === "line") return <LinePopup reportEditing={reportEditing} line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "trafficLight") return <TrafficLightPopup busList={detailBusList} group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
@@ -1284,7 +1305,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey]);
+  }, [selection, transportHit, alertsByIdentifier, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1518,18 +1539,33 @@ export function App(): ReactElement {
 
   // `drawer-wide` widens the right drawer for the travel-times table (theme.css moves the map edge with it).
   const isDetailOpen: boolean = isDetailDrawerStyle && Boolean(selection && selectionCoordinates);
-  // Makes room for the map when another drawer opens beside the bus cameras. It runs when a drawer opens or changes
-  // width, not when the operator opens the left panel, which stays open then.
+  // The drawers of a fixed width that are open, the one opened first first.
+  const fixedDrawersReference = useRef<string[]>([]);
+  // Makes room for the map when another drawer opens beside the bus cameras or the report. It runs when a drawer opens or
+  // changes width, not when the operator opens the left panel, which stays open then.
   useEffect(() => {
-    if (!isBusCamerasOpen || isNarrowScreen()) return;
+    const closeFixedDrawer: Record<string, () => void> = {
+      right: () => setRightPanel(null),
+      omnia: () => setIsOmniaDrawerOpen(false),
+      via: () => setIsViaPublicaOpen(false),
+      detail: () => setSelection(null),
+    };
+    const openFixedDrawers: string[] = [rightPanel ? "right" : "", isOmniaDrawerOpen ? "omnia" : "", isViaPublicaOpen ? "via" : "", isDetailOpen ? "detail" : ""].filter(Boolean);
+    const remembered: string[] = fixedDrawersReference.current.filter((name: string) => openFixedDrawers.includes(name));
+    fixedDrawersReference.current = [...remembered, ...openFixedDrawers.filter((name: string) => !remembered.includes(name))];
+    if ((!isBusCamerasOpen && !isCommunicationOpen) || isNarrowScreen()) return;
     const openPanels: HTMLElement[] = [...document.querySelectorAll<HTMLElement>(".app-shell .side-panel:not(.is-hidden)")];
     const takenWidth: number = openPanels.reduce((total: number, panel: HTMLElement) => total + panel.offsetWidth, 0);
     if (window.innerWidth - takenWidth < MINIMUM_MAP_WIDTH) setIsSidebarOpen(false);
-  }, [isBusCamerasOpen, rightPanel, isDetailOpen, isOmniaDrawerOpen, isViaPublicaOpen, settings.busDrawerWidth]);
-  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isBusCamerasOpen ? "has-bus-cameras" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", hasConnector && isViaPublicaOpen ? "has-via" : "", isTravelTimesOpen || isCommunicationOpen || isPlanCheckOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
+    // The cameras come first, then the report, then the rest: without room for all, the fixed drawer that was opened
+    // first closes. This runs again after it, in case one more has to.
+    const sidebarWidth: number = document.querySelector<HTMLElement>(".app-shell .side-panel.left:not(.is-hidden)")?.offsetWidth ?? 0;
+    if (isCommunicationOpen && window.innerWidth - (takenWidth - sidebarWidth) < MINIMUM_MAP_STRIP) closeFixedDrawer[fixedDrawersReference.current[0]]?.();
+  }, [isBusCamerasOpen, isCommunicationOpen, rightPanel, isDetailOpen, isOmniaDrawerOpen, isViaPublicaOpen, settings.busDrawerWidth, settings.reportDrawerWidth]);
+  const shellClasses: string = ["app-shell", isSidebarOpen ? "has-sidebar" : "", rightPanel ? "has-drawer" : "", isBusCamerasOpen ? "has-bus-cameras" : "", isOmniaDrawerOpen && controllerStatus.loadedAt ? "has-omnia" : "", hasConnector && isViaPublicaOpen ? "has-via" : "", isCommunicationOpen ? "has-report" : "", isTravelTimesOpen || isPlanCheckOpen ? "drawer-wide" : "", isDetailOpen ? "has-detail" : ""].join(" ");
 
   return (
-    <div className={shellClasses} style={{ ["--bus-drawer-width" as string]: `${settings.busDrawerWidth}px` }}>
+    <div className={shellClasses} style={{ ["--bus-drawer-width" as string]: `${settings.busDrawerWidth}px`, ["--report-drawer-width" as string]: `${settings.reportDrawerWidth}px` }}>
       <TopBar
         cameras={cameras}
         trackedEvents={trackedEvents}
@@ -1644,7 +1680,7 @@ export function App(): ReactElement {
         isTravelTimesOpen={isTravelTimesOpen}
         onToggleTravelTimes={() => toggleRightPanel("travelTimes")}
         isCommunicationOpen={isCommunicationOpen}
-        onToggleCommunication={() => toggleRightPanel("communication")}
+        onToggleCommunication={toggleCommunication}
         isPlanCheckOpen={isPlanCheckOpen}
         onTogglePlanCheck={() => toggleRightPanel("planCheck")}
         viaPublicaCount={viaPublica.works.length}
@@ -1705,7 +1741,17 @@ export function App(): ReactElement {
       />
 
       <TravelTimesDrawer isOpen={isTravelTimesOpen} userName={settings.userName} onClose={() => closeRightPanel("travelTimes")} onNotify={notify} />
-      <CommunicationDrawer isOpen={isCommunicationOpen} onClose={() => closeRightPanel("communication")} onNotify={notify} />
+      <CommunicationDrawer
+        isOpen={isCommunicationOpen}
+        width={settings.reportDrawerWidth}
+        onChangeWidth={changeReportDrawerWidth}
+        dayReport={dayReport}
+        controllers={controllerStatus.controllers}
+        controllerMarks={sharedState.controllerMarks}
+        trafficLightGroups={trafficLights.groups}
+        onClose={() => setIsCommunicationOpen(false)}
+        onNotify={notify}
+      />
       <PlanCheckDrawer isOpen={isPlanCheckOpen} operatorName={operatorFirstName} controllers={controllerStatus.controllers} onClose={() => closeRightPanel("planCheck")} onNotify={notify} />
 
       <BusCamerasDrawer

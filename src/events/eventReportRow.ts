@@ -53,7 +53,7 @@ export interface ReportChoices {
 
 // Degrees (0 = north, 90 = east) -> one of the sheet's directions, using the diagonal ones ("Norte y Este")
 // for headings between two cardinal points.
-function directionFromHeading(heading: number | null): string {
+export function directionFromHeading(heading: number | null): string {
   if (heading === null) return "";
   const names: string[] = ["Norte", "Norte y Este", "Este", "Sur y Este", "Sur", "Sur y Oeste", "Oeste", "Norte y Oeste"];
   return names[Math.round((((heading % 360) + 360) % 360) / 45) % 8];

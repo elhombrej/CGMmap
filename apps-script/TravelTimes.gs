@@ -210,9 +210,14 @@ const TT_REPORT_ROUTES = [
 ];
 const TT_REPORT_MINUTES = 10;
 
-function handleCommunicationReport() {
+// ?until=HH:MM (Montevideo time, today) asks for the 10 minutes before that time once it has passed: the document of a
+// delivery keeps the travel times of its hour (src/components/ReportDocument.tsx).
+function handleCommunicationReport(event) {
   const minuteMs = 60000;
-  const firstMinute = Math.floor(Date.now() / minuteMs) * minuteMs - TT_REPORT_MINUTES * minuteMs;
+  const untilMatch = /^(\d{2}):(\d{2})$/.exec(String((event && event.parameter.until) || ""));
+  const dayStart = Date.parse(localToday() + "T00:00:00Z") - TT_OFFSET_MINUTES * minuteMs;
+  const until = untilMatch ? dayStart + (Number(untilMatch[1]) * 60 + Number(untilMatch[2])) * minuteMs : Infinity;
+  const firstMinute = Math.floor(Math.min(Date.now(), until) / minuteMs) * minuteMs - TT_REPORT_MINUTES * minuteMs;
   const cacheKey = "ttreport:" + firstMinute;
   const cached = readCache(cacheKey);
   if (cached) return cached;

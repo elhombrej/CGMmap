@@ -39,7 +39,10 @@ function handleSharedState(event) {
   // A failed Waze download must not hide the stored events and reviews: they are answered anyway.
   try { refreshSharedEventsIfStale(); } catch (error) { console.warn("event refresh failed: " + error.message); }
   const userName = String(event.parameter.user || "").trim().slice(0, 40);
-  return { events: readSharedEvents(), controllerMarks: readControllerMarks(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
+  const events = readSharedEvents();
+  // Keeps for the day the ones an operator opened or marked (DayReport.gs).
+  try { syncDayReportEvents(events, 60000); } catch (error) { console.warn("day report sync failed: " + error.message); }
+  return { events: events, controllerMarks: readControllerMarks(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
 }
 
 // POST {"action":"review", ...} stores a "Visto" / "No ubicable" decision.
@@ -60,6 +63,8 @@ function doPost(event) {
     if (request.action === "diagnosticLog") return jsonOutput(handleDiagnosticLog(request));   // DiagnosticLog.gs
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
     if (request.action === "controllerMark") return jsonOutput(saveControllerMark(request));   // ControllerMarks.gs
+    if (request.action === "dayReportControllers") return jsonOutput(saveDayReportControllers(request));   // DayReport.gs
+    if (request.action === "dayReportEdit") return jsonOutput(saveDayReportEdit(request));
     // Recordings of incidents (Recordings.gs)
     if (request.action === "recordingSync") return jsonOutput(syncRecordings(request));
     if (request.action === "recordingClaim") return jsonOutput(claimRecording(request));
@@ -145,6 +150,7 @@ function refreshSharedEventsIfStale() {
         iconName: kind === "accident" ? "car-front" : "car", color: PRIORITY_COLORS[kind],
         street: alert.street || "", city: alert.city || "", description: alert.reportDescription || "",
         coordinates: [Number(alert.location.y), Number(alert.location.x)],
+        heading: isFinite(parseFloat(alert.magvar)) ? Number(alert.magvar) : null,
         publishedAt: Number(alert.pubMillis) || 0,
         firstSeenAt: previous ? previous.firstSeenAt : now, lastSeenAt: now,
         isActive: true, endedAt: null, review: previous ? previous.review : null,

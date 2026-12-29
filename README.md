@@ -144,7 +144,14 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 The sidebar tiles open their own right drawers, which load their information as soon as they are opened:
 
 - **Tiempos de viaje:** the minutes to publish and the raw Acyclica table.
-- **Reporte de comunicación:** six routes, one value per minute for the last 10 minutes.
+- **Reporte de comunicación:** two tabs in a drawer that can be resized.
+  - **Tiempos:** six routes, one value per minute for the last 10 minutes.
+  - **Documento:** the daily "Reporte de tránsito" for the 16:45 and 17:30 deliveries, one document shared by
+    everybody, downloaded as Word or PDF (`src/dayReport/`). Date, time and travel times fill in by themselves.
+    Controllers that are off or flashing and accidents marked "Visto" go in alone; the rest of the day is offered to
+    add with a click, and congestions and stopped vehicles have "Agregar al reporte" in "Detalle".
+    The day's events, controllers and edits are Script Properties `dr:<day>:...` (`apps-script/DayReport.gs`), read
+    with `?src=dayreport` and deleted on a later day. The controllers come from browsers with the CGM Conector.
 - **Validar planes** (needs CGM Conector and an open Omnia session): the signal plan each corner of the
   operators' sheet was running at 08:00 or 17:00 today, against the expected one. The corners and expected
   plans are in `src/planCheck/expectedPlans.ts`; edit that file when the sheet changes. "Copiar columna"

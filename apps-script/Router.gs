@@ -7,6 +7,7 @@
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
 //   ControllerMarks.gs - On / Off / opened marks of the Omnia controllers, kept until someone changes them
+//   DayReport.gs     - the day's incidents, controllers and shared edits of the "Reporte de tránsito" document
 //   Recordings.gs    - passes the recordings of incidents from one computer to another; keeps none of them
 //   DiagnosticLog.gs - the dev site's log, kept 6 hours
 //   ServiceNumbers.gs - Antel / UTE service numbers per controller, read from a private sheet
@@ -24,7 +25,8 @@
 // Usage from the page: <web app url>?src=waze | kml | bus | tt&day=YYYY-MM-DD[&refresh=1]
 //                     (kml&refresh=1 downloads My Maps again instead of using the cached copy)
 //                     <web app url>?src=sensors    Acyclica sensors in Montevideo (last report of each)
-//                     <web app url>?src=ttreport   Reporte de comunicacion (6 routes, last 10 minutes)
+//                     <web app url>?src=ttreport[&until=HH:MM]   Reporte de comunicacion (6 routes, last 10 minutes, or the 10 before that time today)
+//                     <web app url>?src=dayreport  what the "Reporte de tránsito" document is made of
 //                     <web app url>?src=semaforos  traffic-light reports of the last 7 days
 //                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
 //                     <web app url>?src=servicenumbers  Antel / UTE service numbers of each controller (private sheet)
@@ -34,6 +36,7 @@
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
 //                     POST <web app url> {"action":"view","eventIdentifier":"…","userName":"…"}   someone opened the event
 //                     POST <web app url> {"action":"controllerMark","controllerIdentifier":"…","state":"on"|"off"|"viewed"|null,"userName":"…"}
+//                     POST <web app url> {"action":"dayReportControllers"|"dayReportEdit",…}   see DayReport.gs
 //                     POST <web app url> {"action":"recordingSync"|"recordingClaim"|"recordingAsk"|"recordingUpload"|"recordingDownload",…}   see Recordings.gs
 //                     POST <web app url> {"action":"diagnosticLog","entries":["…"]}   the dev site's log
 //                     POST <web app url> {"action":"readDiagnosticLog","readKey":"…"}   reads it (own key, no token)
@@ -46,7 +49,7 @@ function doGet(event) {
     try { return textOutput(handleTravelTimes(event)); } catch (error) { return textOutput("ERROR: " + error.message); }
   }
   if (sourceName === "ttreport") {   // Reporte de comunicacion: last 10 minutes, 1-minute values
-    try { return textOutput(handleCommunicationReport()); } catch (error) { return textOutput("ERROR: " + error.message); }
+    try { return textOutput(handleCommunicationReport(event)); } catch (error) { return textOutput("ERROR: " + error.message); }
   }
   if (sourceName === "sensors") {   // Acyclica sensors in Montevideo with their last report time
     try { return textOutput(handleSensors()); } catch (error) { return textOutput("ERROR: " + error.message); }
@@ -63,6 +66,9 @@ function doGet(event) {
   }
   if (sourceName === "state") {   // shared review state for the React map (see "Shared events" below)
     try { return jsonOutput(handleSharedState(event)); } catch (error) { return jsonOutput({ error: error.message }); }
+  }
+  if (sourceName === "dayreport") {   // what the "Reporte de tránsito" document is made of (DayReport.gs)
+    try { return textOutput(JSON.stringify(handleDayReport())); } catch (error) { return textOutput("ERROR: " + error.message); }
   }
   if (sourceName === "storage") {   // how full Script Properties are (sizes only)
     try { return jsonOutput(handleStorageReport()); } catch (error) { return jsonOutput({ error: error.message }); }
