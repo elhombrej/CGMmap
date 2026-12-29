@@ -3,8 +3,8 @@
 // warns during the build when the version in package.json has no entry here.
 //
 // Every new version edits this file in the same commit that changes package.json:
-//   - A new feature version (2.74.0) adds an entry at the top.
-//   - A correction (2.74.1) updates the `version` and the `date` of the entry it corrects, and changes its text or adds
+//   - A new feature version (2.75.0) adds an entry at the top.
+//   - A correction (2.75.1) updates the `version` and the `date` of the entry it corrects, and changes its text or adds
 //     a line only when the operators will notice the difference.
 //
 // The page and the repository are public: write short sentences in Spanish, in the operators' words, and leave out
@@ -21,7 +21,7 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.73.0",
+    version: "2.74.0",
     date: "2026-12-29",
     changes: [
       "Al lado de la versión, un botón muestra los cambios de cada una.",

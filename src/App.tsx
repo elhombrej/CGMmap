@@ -58,6 +58,7 @@ import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
+import { KeepTrafficUpdatedDialog } from "./components/KeepTrafficUpdatedDialog";
 import { OttoUpdateDialog } from "./components/OttoUpdateDialog";
 import { VersionChangesDialog } from "./components/VersionChangesDialog";
 import { SwitchSpotlight } from "./components/SwitchSpotlight";
@@ -908,6 +909,10 @@ export function App(): ReactElement {
   useEffect(() => {
     if (isSignedInToOtto && !settings.ottoUpdateSeenAt) closeOttoUpdate();
   }, [isSignedInToOtto, settings.ottoUpdateSeenAt, closeOttoUpdate]);
+  // The message about marking incidents as "Solucionado", once per browser. Whoever has not seen the OTTO announcement when
+  // the page opens gets it on the next visit, so there are never two messages in a row.
+  const [hadSeenOttoUpdate] = useState<boolean>(() => Boolean(settings.ottoUpdateSeenAt));
+  const isKeepTrafficUpdatedOpen: boolean = hadSeenOttoUpdate && !settings.keepTrafficUpdatedSeenAt;
   // Its button, and the reminder in "Recientes": unfolds the sign-in form under "Buses OTTO" in the left panel, with the switch on.
   const goToBusCameraSignIn = useCallback((): void => {
     const { collapsedSections, openSwitchOptions } = settingsReference.current;
@@ -1867,6 +1872,7 @@ export function App(): ReactElement {
         />
       )}
       {isPointingToOtto && <SwitchSpotlight switchKeys={import.meta.env.DEV ? ["cameraBuses", "waze"] : ["cameraBuses"]} onEnd={() => setIsPointingToOtto(false)} />}
+      {!isNameDialogOpen && isKeepTrafficUpdatedOpen && <KeepTrafficUpdatedDialog onClose={() => updateSettings({ keepTrafficUpdatedSeenAt: Date.now() })} />}
       {isVersionChangesOpen && <VersionChangesDialog onClose={closeVersionChanges} />}
       {/* Once per browser, after the name is in. */}
       {!isNameDialogOpen && isOttoUpdateOpen && (
