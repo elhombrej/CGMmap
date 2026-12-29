@@ -1,5 +1,5 @@
 // The bar across the top of the app, in the style of the SharePoint suite bar: the panel toggle and the
-// app name on the left, the one search box in the middle (src/components/GlobalSearch.tsx), and the
+// app name and its version, with the button that opens the changes of each one, on the left, the one search box in the middle (src/components/GlobalSearch.tsx), and the
 // Omnia button, the bus cameras button, the alerts bell and the operator's name on the right. src/App.tsx renders it above the map and owns the
 // state it shows; the sidebar and the alerts drawer open and close from here.
 
@@ -31,6 +31,8 @@ interface TopBarProps {
   onToggleOmnia: () => void;
   userName: string;
   onEditName: () => void;
+  // Opens the changes of each version (VersionChangesDialog.tsx).
+  onOpenVersionChanges: () => void;
 }
 
 export function TopBar(props: TopBarProps): ReactElement {
@@ -51,6 +53,9 @@ export function TopBar(props: TopBarProps): ReactElement {
           {/* The dev site (https://elhombrej.github.io/CGMmap/dev/, built from the "dev" branch) says so, so nobody works on it by mistake. */}
           {import.meta.env.VITE_SITE_LABEL && <span className="top-bar-site-label">{import.meta.env.VITE_SITE_LABEL}</span>}
         </span>
+        <button type="button" className="top-bar-version-changes" onClick={props.onOpenVersionChanges} title="Ver los cambios de cada versión" aria-label="Ver los cambios de cada versión">
+          <Icon name="info" size={16} />
+        </button>
       </div>
 
       <GlobalSearch

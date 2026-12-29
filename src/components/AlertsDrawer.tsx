@@ -556,7 +556,7 @@ function EventRow({ trackedEvent, isUnread, isLastOpened, now, onOpen }: EventRo
           {trackedEvent.isActive ? (
             <span className="tag is-active">Activo</span>
           ) : (
-            <span className="tag">Terminó {formatTimeAgo(trackedEvent.endedAt ?? trackedEvent.lastSeenAt, now)}</span>
+            <span className="tag is-finished" title="Ya no está activo en Waze">Se retiró {formatTimeAgo(trackedEvent.endedAt ?? trackedEvent.lastSeenAt, now)}</span>
           )}
           {review ? (
             <span className={`tag ${review.status === "confirmed" ? "is-confirmed" : "is-not-found"}`}>

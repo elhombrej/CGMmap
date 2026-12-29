@@ -144,7 +144,21 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 The sidebar tiles open their own right drawers, which load their information as soon as they are opened:
 
 - **Tiempos de viaje:** the minutes to publish and the raw Acyclica table.
-- **Reporte de comunicación:** six routes, one value per minute for the last 10 minutes.
+- **"Se retiró":** an accident or stopped vehicle that leaves Waze goes off the map and the report at once. One that an
+  operator marks with the button in "Detalle" (`action: "solve"`, shared, with "Deshacer") leaves the report and stays
+  faded on the map for 10 minutes, so it can be taken back. A later Waze report there is a new incident, with its own
+  notice, unless Waze only dropped it for less than 10 minutes. In a Waze report of a traffic light the button is "Ya
+  funciona": it takes the fault off everyone's map.
+- **Reporte de comunicación:** two tabs in a drawer that can be resized and opens on the first one.
+  - **Documento:** the daily "Reporte de tránsito" for the 16:45 and 17:30 deliveries, one document shared by
+    everybody, downloaded as Word or PDF (`src/dayReport/`). Date, time and travel times fill in by themselves, and a
+    download reads the latest travel times first.
+    Controllers that are off or flashing and accidents marked "Visto" and still active in Waze go in alone, and leave
+    when they end, unless an operator added them; the rest of the day is offered to
+    add with a click, and congestions and stopped vehicles have "Agregar al reporte" in "Detalle", Monday to Friday until 18:00.
+    The day's events, controllers and edits are Script Properties `dr:<day>:...` (`apps-script/DayReport.gs`), read
+    with `?src=dayreport` and deleted on a later day. The controllers come from browsers with the CGM Conector.
+  - **Tiempos:** six routes, one value per minute for the last 10 minutes.
 - **Validar planes** (needs CGM Conector and an open Omnia session): the signal plan each corner of the
   operators' sheet was running at 08:00 or 17:00 today, against the expected one. The corners and expected
   plans are in `src/planCheck/expectedPlans.ts`; edit that file when the sheet changes. "Copiar columna"
@@ -168,7 +182,11 @@ Pushing to `main` deploys both halves, each by its own workflow in `.github/work
   operators use; `dev` updates a separate test deployment the dev site calls, so a backend change can be tried
   there first. The web app URLs never change.
 
-Nothing to do by hand. To check a backend deploy, open the repository's Actions tab > "Deploy Apps Script", or run
+Before a release, raise the version (`npm version <number> --no-git-tag-version`) and add what changed to
+`src/versionChanges.ts`, in Spanish and in the operators' words: the button beside the version in the top bar shows that
+list. The build warns when the version has no entry.
+
+Nothing else to do by hand. To check a backend deploy, open the repository's Actions tab > "Deploy Apps Script", or run
 `clasp deployments` from `apps-script/`: the newest version's description is the commit message.
 
 The old single-file page is kept at `/legacy/` (`public/legacy/index.html`).

@@ -19,7 +19,7 @@ import { isWazeTrafficLightFault } from "../trafficLights/incidentSources";
 import { OverlapFan, type FanPin } from "./overlapFan";
 import { HoverSpread } from "./hoverSpread";
 import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS, controllerStatusColor, BASE_MAPS, CAMERA_COLOR, DEFAULT_BASE_MAP, cameraTooltipMarkup, createPinMarker, createControllerMarker, createSensorMarker, createTrafficLightMarker, tooltipMarkup, type BaseMap, type PinRingState} from "./mapLayers";
-import { copyPlainText, describeEvent, firstNameOf, formatTimeAgo } from "../format";
+import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import { findStreetName } from "../geocoding/streetLookup";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
@@ -65,6 +65,8 @@ export interface FocusRequest {
 interface MapViewProps {
   wazeSnapshot: WazeSnapshot | null;
   trackedEvents: TrackedEvent[];
+  // Accidents and stopped vehicles that ended a short while ago (selectEndedIncidents).
+  endedIncidents: TrackedEvent[];
   cameras: CameraFeature[];
   // The place picked in the address search, drawn as a pin (and the street line for a whole street).
   pickedPlace: ResolvedPlace | null;
@@ -593,9 +595,17 @@ export function MapView(props: MapViewProps): ReactElement {
       if (alert.priorityKind || isWazeTrafficLightFault(alert)) fanPins.push({ marker, color: alert.color });
       else reportMarkers.push(marker);
     });
+    props.endedIncidents.forEach((incident: TrackedEvent) => {
+      const ringState: PinRingState = incident.review?.status ?? ((incident.viewers ?? []).length > 0 ? "viewed" : null);
+      const marker: L.Marker = createPinMarker(incident.coordinates, incident.iconName, incident.color, "priority", ringState, 1, true);
+      marker.bindTooltip(tooltipMarkup(describeEvent(incident), `Se retiró · ${formatClockTime(incident.endedAt ?? incident.lastSeenAt)}`), { direction: "top", offset: [0, -14], className: "rich-tooltip" });
+      marker.on("click", () => onSelectReference.current({ kind: "event", identifier: incident.identifier }));
+      wazeGroup.addLayer(marker);
+      fanPins.push({ marker, color: incident.color });
+    });
     overlapFanReference.current?.registerPins("waze", fanPins);
     hoverSpreadReference.current?.registerPins("waze", reportMarkers);
-  }, [props.wazeSnapshot, props.showWaze, ringStateByIdentifier]);
+  }, [props.wazeSnapshot, props.endedIncidents, props.showWaze, ringStateByIdentifier]);
 
   // "Reubicar": one draggable pin, dropped where the incident really is. Only its first position is read from
   // props (it follows the operator's drag by itself), so a drop does not rebuild it under the pointer.

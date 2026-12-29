@@ -13,10 +13,12 @@
 // A group shows as its earliest report (its start time is the first report's), with "N reportes" on the pin,
 // in the drawer and in the popup. Marking it "Visto" / "No ubicable" marks every report of the group.
 //
-// Keep-alive: a group is remembered for 3 hours after its last report leaves the feed. Waze drops and
-// re-sends reports all the time (a driver says "ya no está", another reports it again a minute later with a new
-// identifier); a new report that matches a remembered group joins it instead of being announced as new, so
-// toasts, sound and notices only come when a group is created (`selectNewIncidents`, called by App.tsx).
+// Keep-alive: Waze drops and re-sends reports all the time (a driver says "ya no está", another reports it again a
+// minute later with a new identifier). A new report that matches a group whose last report left the feed less than 10
+// minutes ago joins it instead of being announced as new, so toasts, sound and notices only come when a group is created
+// (`selectNewIncidents`, called by App.tsx). After that, or once an operator marked it as gone, the incident is
+// over: the next report there is a new one, announced and without the old marks. The same identifier sent again is always
+// the same incident, and groups are remembered for 3 hours for that.
 // It also keeps what operators did on the reports that ended (review, comments, who opened it, read in the drawer).
 //
 // Waze traffic-light faults (not tracked events) are merged by `mergeTrafficLightFaults`: reports within 60 m of
@@ -34,6 +36,8 @@ const SAME_STREET_RADIUS_METERS: number = 500;
 // How long an incident is remembered after its last report left the feed. The backend must keep ended events at least
 // this long (EVENT_RETENTION_MS in apps-script/SharedEvents.gs), or a reload of the page forgets them sooner.
 const GROUP_GRACE_MILLISECONDS: number = 3 * 60 * 60 * 1000;
+// A new report this long after the last one left the feed is another incident (also in src/dayReport/reportContent.ts).
+export const INCIDENT_GAP_MILLISECONDS: number = 10 * 60 * 1000;
 // No report joins a group farther than this from the report that created it.
 const MAXIMUM_SPREAD_METERS: number = 1000;
 const TRAFFIC_LIGHT_RADIUS_METERS: number = 60;
@@ -49,6 +53,8 @@ interface RememberedGroup {
   kind: TrackedEvent["kind"];
   members: Map<string, RememberedReport>;
   lastSeenAt: number;
+  // When an operator marked it as gone ("Retirado"); no report from after that joins it.
+  solvedAt: number | null;
 }
 
 const rememberedGroups: RememberedGroup[] = [];
@@ -89,7 +95,7 @@ function groupOf(identifier: string): RememberedGroup | undefined {
 // along an avenue does not grow without end.
 function matchingGroup(trackedEvent: TrackedEvent, startedAt: number): RememberedGroup | undefined {
   return rememberedGroups.find((group: RememberedGroup) => {
-    if (startedAt - group.lastSeenAt > GROUP_GRACE_MILLISECONDS || group.kind !== trackedEvent.kind) return false;
+    if (startedAt - group.lastSeenAt > INCIDENT_GAP_MILLISECONDS || (group.solvedAt !== null && startedAt > group.solvedAt) || group.kind !== trackedEvent.kind) return false;
     const members: RememberedReport[] = [...group.members.values()];
     if (distanceMeters(members[0].coordinates, trackedEvent.coordinates) > MAXIMUM_SPREAD_METERS) return false;
     return members.some((member: RememberedReport) => isSamePlace(member, trackedEvent));
@@ -107,9 +113,10 @@ function placeInGroup(trackedEvent: TrackedEvent, seenAt: number): boolean {
     // For a report already in the group this also follows a corrected point.
     group.members.set(trackedEvent.identifier, report);
     group.lastSeenAt = Math.max(group.lastSeenAt, seenAt);
+    group.solvedAt = trackedEvent.solvedAt ?? null;
     return true;
   }
-  rememberedGroups.push({ kind: trackedEvent.kind, members: new Map([[trackedEvent.identifier, report]]), lastSeenAt: seenAt });
+  rememberedGroups.push({ kind: trackedEvent.kind, members: new Map([[trackedEvent.identifier, report]]), lastSeenAt: seenAt, solvedAt: trackedEvent.solvedAt ?? null });
   return false;
 }
 
@@ -204,6 +211,30 @@ export function groupEvents(activeEvents: TrackedEvent[], isCombining: boolean, 
     });
   });
   return { events, hiddenIdentifiers };
+}
+
+// How long an incident that ended can still be opened in "Detalle", saying "Se retiró". The ones an operator marked are also
+// on the map meanwhile, faded (App.tsx).
+const ENDED_SHOWN_MILLISECONDS: number = 10 * 60 * 1000;
+
+// The incidents that ended a short while ago, the last to end first. One of them with a report still in the feed is not
+// over (it is in `activeEvents`), one with a new incident at the same place gives it the spot, and "No ubicable" ones are
+// left out, as there was nothing there, unless an operator marked them as gone, which can be taken back.
+export function selectEndedIncidents(endedEvents: TrackedEvent[], activeEvents: TrackedEvent[], now: number): TrackedEvent[] {
+  const ongoing: Set<string> = new Set(activeEvents.flatMap((trackedEvent: TrackedEvent) => incidentIdentifiersOf(trackedEvent, trackedEvent.identifier)));
+  const endOf = (trackedEvent: TrackedEvent): number => trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
+  const incidents: TrackedEvent[] = [];
+  endedEvents
+    .filter((trackedEvent: TrackedEvent) => !activeEvents.some((active: TrackedEvent) => active.kind === trackedEvent.kind && isSamePlace(active, trackedEvent)))
+    .filter((trackedEvent: TrackedEvent) => !ongoing.has(trackedEvent.identifier) && now - endOf(trackedEvent) < ENDED_SHOWN_MILLISECONDS && (trackedEvent.review?.status !== "not_found" || Boolean(trackedEvent.solvedAt)))
+    .map(atValidatedPoint)
+    .sort((first: TrackedEvent, second: TrackedEvent) => endOf(second) - endOf(first))
+    .forEach((trackedEvent: TrackedEvent) => {
+      const known: TrackedEvent | undefined = incidents.find((incident: TrackedEvent) => incident.kind === trackedEvent.kind && isSamePlace(incident, trackedEvent));
+      if (known) known.incidentIdentifiers!.push(trackedEvent.identifier);
+      else incidents.push({ ...trackedEvent, incidentIdentifiers: [trackedEvent.identifier] });
+    });
+  return incidents;
 }
 
 // Every report a shown event stands for (itself alone when it is not a group).

@@ -78,7 +78,9 @@ export interface UserSettings {
   openBusCameras: CameraBus[];
   // Width of the bus cameras drawer, in pixels (dragged by its edge).
   busDrawerWidth: number;
-  // How many cameras go side by side in that drawer.
+  // Width of the "Reporte de comunicación" drawer, in pixels (dragged by its edge too).
+  reportDrawerWidth: number;
+  // How many cameras go side by side in the bus cameras drawer.
   busCamerasPerRow: 1 | 2;
   watchAccidents: boolean;
   watchStopped: boolean;
@@ -94,6 +96,8 @@ export interface UserSettings {
   // When the OTTO update announcement was closed in this browser (OttoUpdateDialog), which is also the time of the
   // reminder in "Recientes"; 0 until then.
   ottoUpdateSeenAt: number;
+  // When this browser saw the message about marking incidents that are gone (KeepTrafficUpdatedDialog.tsx); 0 until then.
+  keepTrafficUpdatedSeenAt: number;
   // Set once this browser's sidebar sections were folded to the default of only "Capas" open.
   hasFoldedSections: boolean;
   // Set once peligros and clima were hidden by default in this browser (see loadSettings).
@@ -145,6 +149,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showsRecordingList: false,
   openBusCameras: [],
   busDrawerWidth: 380,
+  reportDrawerWidth: 720,
   busCamerasPerRow: 1,
   watchAccidents: true,
   watchStopped: true,
@@ -158,6 +163,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   hasHiddenHazardsAndWeather: true,
   hasLevelFourNotices: true,
   ottoUpdateSeenAt: 0,
+  keepTrafficUpdatedSeenAt: 0,
 };
 
 // Reads the saved settings, falling back to defaults when storage is empty, blocked or corrupt.

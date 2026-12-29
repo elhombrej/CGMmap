@@ -25,6 +25,8 @@ import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeA
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
+import { describePlace, directionDetail, eventRowKey, lineRowKey } from "../dayReport/reportContent";
+import { AddToReportButton, type ReportEditing } from "./AddToReportButton";
 import { PostMenuList } from "./PostMenuList";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
@@ -228,18 +230,64 @@ function DetailTable({ rows }: { rows: Array<[string, ReactNode]> }): ReactEleme
   );
 }
 
-// Who opened this event, in the order they first opened it. Shared through the backend like the reviews.
-function ViewersLine({ viewers }: { viewers: EventViewer[] }): ReactElement | null {
-  if (viewers.length === 0) return null;
+// ---- The shared states of an accident or stopped vehicle ----
+// All of them look the same and stay in the same place: one StateLine that says who did it and when, and one StateButton
+// per mark, which turns into "Deshacer" where it is.
+
+type MarkName = "confirmed" | "not_found" | "retired";
+
+// `label` is the state in the line; `action` is what the button does.
+const MARKS: Record<MarkName, { label: string; action: string; iconName: string }> = {
+  confirmed: { label: "Visto", action: "Marcar como visto", iconName: "eye" },
+  not_found: { label: "No ubicable", action: "Marcar como no ubicable", iconName: "eye-off" },
+  retired: { label: "Retirado", action: "Marcar como retirado", iconName: "check" },
+};
+
+interface StateButtonProps {
+  mark: MarkName;
+  isMarked: boolean;
+  isDisabled: boolean;
+  onToggle: () => void;
+}
+
+function StateButton({ mark, isMarked, isDisabled, onToggle }: StateButtonProps): ReactElement {
+  const { label, action, iconName } = MARKS[mark];
   return (
-    <div className="viewers-line">
-      <Icon name="eye" size={14} />
+    <button
+      type="button"
+      className={`button state-button is-${mark}`}
+      disabled={isDisabled}
+      title={isMarked ? `Quitar la marca “${label}” para todos` : `${action} para todos`}
+      // The second click of a double click would take the mark back at once.
+      onClick={(clickEvent) => clickEvent.detail <= 1 && onToggle()}
+    >
+      <Icon name={isMarked ? "undo" : iconName} size={14} /> {isMarked ? "Deshacer" : action}
+    </button>
+  );
+}
+
+// The last thing that happened to the incident: "Abierto por" (everyone who opened it, in order), then "Visto por" or
+// "No ubicable por", then "Retirado por", or "Se retiró de Waze" when nobody marked it.
+function StateLine({ trackedEvent }: { trackedEvent: TrackedEvent }): ReactElement | null {
+  const { review, viewers = [], solvedBy } = trackedEvent;
+  const endedAt: number = trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
+  const mark: MarkName | null = !trackedEvent.isActive ? "retired" : review ? review.status : null;
+  if (!mark && viewers.length === 0) return null;
+  const people: Array<{ userName: string; at: number }> = !trackedEvent.isActive
+    ? solvedBy ? [{ userName: solvedBy, at: trackedEvent.solvedAt ?? endedAt }] : []
+    : review
+      ? [{ userName: review.reviewerName, at: review.reviewedAt }]
+      : viewers.map((viewer: EventViewer) => ({ userName: viewer.userName, at: viewer.viewedAt }));
+  return (
+    <div className={`state-line is-${mark ?? "opened"}`}>
+      <Icon name={mark ? MARKS[mark].iconName : "eye"} size={14} />
       <span>
-        <span className="viewers-label">Abierto por</span>{" "}
-        {viewers.map((viewer: EventViewer, viewerIndex: number) => (
-          <span key={viewer.userName}>
-            {viewerIndex > 0 && ", "}
-            <strong title={viewer.userName}>{firstNameOf(viewer.userName)}</strong> <span className="muted">{formatClockTime(viewer.viewedAt)}</span>
+        <span className="state-label">{people.length ? `${mark ? MARKS[mark].label : "Abierto"} por` : "Se retiró de Waze"}</span>{" "}
+        {people.length === 0 && <span className="muted">{formatClockTime(endedAt)}</span>}
+        {people.map(({ userName, at }, index: number) => (
+          <span key={userName}>
+            {index > 0 && ", "}
+            <strong title={userName}>{firstNameOf(userName)}</strong> <span className="muted">{formatClockTime(at)}</span>
           </span>
         ))}
       </span>
@@ -253,51 +301,20 @@ interface ReviewSectionProps {
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
 }
 
-// The shared "Visto / No ubicable" block. Once reviewed it shows who did it, and anyone can undo it.
+// "Marcar como visto" and "Marcar como no ubicable". The other one changes the mark. An incident marked "Retirado" keeps them in place, off.
 function ReviewSection({ trackedEvent, isOnline, onReview }: ReviewSectionProps): ReactElement {
   // Same height as the two review buttons, so the drawer does not jump when the shared state arrives.
   if (!trackedEvent) return <div className="popup-actions review-placeholder small muted">Cargando estado compartido…</div>;
-  const review = trackedEvent.review;
-  if (review) {
-    const isConfirmed: boolean = review.status === "confirmed";
-    return (
-      <>
-        <div className={`review-banner ${isConfirmed ? "is-confirmed" : "is-not-found"}`}>
-          <Icon name={isConfirmed ? "eye" : "eye-off"} size={18} />
-          <div>
-            <div>
-              <strong>{isConfirmed ? "Visto" : "No ubicable"}</strong> por <span title={review.reviewerName}>{firstNameOf(review.reviewerName)}</span>
-            </div>
-            <div className="small muted">
-              {formatClockTime(review.reviewedAt)} · {formatTimeAgo(review.reviewedAt)}
-            </div>
-          </div>
-        </div>
-        <div className="popup-actions">
-          <button className="text-link" disabled={!isOnline} onClick={() => onReview(trackedEvent.identifier, null)}>
-            Deshacer
-          </button>
-          <span style={{ flex: 1 }} />
-          <button
-            className="text-link"
-            disabled={!isOnline}
-            onClick={() => onReview(trackedEvent.identifier, isConfirmed ? "not_found" : "confirmed")}
-          >
-            Cambiar a {isConfirmed ? "no ubicable" : "visto"}
-          </button>
-        </div>
-      </>
-    );
-  }
+  const isRetired: boolean = !trackedEvent.isActive && Boolean(trackedEvent.solvedBy);
+  const renderButton = (status: ReviewStatus): ReactElement => {
+    const isMarked: boolean = !isRetired && trackedEvent.review?.status === status;
+    return <StateButton mark={status} isMarked={isMarked} isDisabled={!isOnline || isRetired} onToggle={() => onReview(trackedEvent.identifier, isMarked ? null : status)} />;
+  };
   return (
     <>
-      <div className="popup-actions">
-        <button className="button review-button is-confirm" disabled={!isOnline} onClick={() => onReview(trackedEvent.identifier, "confirmed")}>
-          <Icon name="eye" size={16} /> Visto
-        </button>
-        <button className="button review-button is-not-found" disabled={!isOnline} onClick={() => onReview(trackedEvent.identifier, "not_found")}>
-          <Icon name="eye-off" size={16} /> No ubicable
-        </button>
+      <div className="popup-actions is-review">
+        {renderButton("confirmed")}
+        {renderButton("not_found")}
       </div>
       {!isOnline && <p className="small" style={{ color: "var(--adg-danger)", margin: "8px 0 0" }}>Sin conexión con el servidor.</p>}
     </>
@@ -317,6 +334,8 @@ interface AlertPopupProps {
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
+  // "Retirado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
+  onSolve: (trackedEvent: TrackedEvent, isSolved: boolean) => void;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   // Set by App when a work of the "vía pública" list is close to this report.
@@ -337,6 +356,7 @@ interface AlertPopupProps {
   onSaveRelocation?: () => void;
   onCancelRelocation?: () => void;
   onResetRelocation?: (identifier: string) => void;
+  reportEditing: ReportEditing;
 }
 
 // "¿El punto es incorrecto?": the operator drags the incident's pin to where it really is (the map shows a draggable
@@ -399,7 +419,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -410,12 +430,14 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
   const viewers: EventViewer[] = trackedEvent?.viewers ?? [];
   const ringState: PinRingState = trackedEvent?.review?.status ?? (viewers.length > 0 ? "viewed" : null);
+  // Marked by an operator. What Waze drops by itself cannot be taken back.
+  const isRetired: boolean = Boolean(trackedEvent && !trackedEvent.isActive && trackedEvent.solvedBy);
   // Combined reports (src/waze/eventGroups.ts): how many Waze reports this one stands for.
   const reportCount: number = trackedEvent?.memberIdentifiers?.length ?? alert?.reportCount ?? 1;
   const eyebrow: string = (trackedEvent
     ? trackedEvent.isActive
       ? `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · activo`
-      : `Terminó ${formatTimeAgo(trackedEvent.endedAt ?? trackedEvent.lastSeenAt)}`
+      : `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · se retiró`
     : "Reporte Waze") + (reportCount > 1 ? ` · ${reportCount} reportes` : "");
   return (
     <div className="popup">
@@ -440,7 +462,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="waze" onOpen={onOpenSource} />
-      {isPriority && trackedEvent && trackedEvent.isActive && (
+      {isPriority && trackedEvent && (trackedEvent.isActive || isRetired) && (
         <RelocationBlock trackedEvent={trackedEvent} relocation={relocation} onStart={onStartRelocation} onSave={onSaveRelocation} onCancel={onCancelRelocation} onReset={onResetRelocation} />
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
@@ -455,7 +477,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
           </span>
         </div>
       )}
-      {isPriority && <ViewersLine viewers={viewers} />}
+      {isPriority && trackedEvent && <StateLine trackedEvent={trackedEvent} />}
       {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
       {busList}
       <div className="popup-actions is-pinned">
@@ -472,7 +494,22 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
             });
           }}
         />
+        {trackedEvent && (trackedEvent.isActive || isRetired) && (
+          <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
+        )}
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+        {isPriority && (
+          <AddToReportButton
+            reportEditing={reportEditing}
+            rowKeys={(trackedEvent?.incidentIdentifiers ?? [source.identifier]).map(eventRowKey)}
+            isIncluded={isCrash && trackedEvent?.review?.status === "confirmed" && trackedEvent.isActive}
+            onNotify={onNotify}
+            buildRow={async () => {
+              const place: string = describePlace(await settledLocation(source.coordinates, source.street, location), source.street);
+              return isCrash ? { section: "accidents", place, detail: directionDetail(choices.direction) } : { section: "observations", place: `Vehículo detenido en ${place}${choices.direction ? `, dirección ${choices.direction}` : ""}` };
+            }}
+          />
+        )}
         {(alert?.priorityKind ?? trackedEvent?.kind) && (
           <PostButtons
             presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
@@ -481,13 +518,15 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
           />
         )}
         {/* Like the sheet's reports: Waze drivers rarely report a fixed light again, so the pin would stay for
-            hours. Removing takes the corner's Waze faults off every operator's map. */}
+            hours. "Ya funciona" takes the corner's Waze faults off every operator's map. */}
         {alert && onRemoveWazeFaults && trafficLightSources && (
           <button
-            className="text-link"
+            type="button"
+            className="button is-solve"
+            title="Lo saca del mapa para todos"
             onClick={() => onRemoveWazeFaults([alert.identifier, ...trafficLightSources.wazeFaults.map((fault: WazeAlertFeature) => fault.identifier)])}
           >
-            Quitar del mapa
+            <Icon name="check" size={14} /> Ya funciona
           </button>
         )}
       </div>
@@ -539,9 +578,10 @@ interface LinePopupProps {
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   hasPoliceNearby?: boolean;
+  reportEditing: ReportEditing;
 }
 
-export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
+export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false, reportEditing }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
   const streetLookup: StreetLocationState = useStreetLocation(middlePoint, line?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -555,6 +595,17 @@ export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby =
         <>
           <div className="popup-actions is-pinned">
             <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+            <AddToReportButton
+              reportEditing={reportEditing}
+              rowKeys={[lineRowKey(line.identifier)]}
+              isIncluded={false}
+              onNotify={onNotify}
+              buildRow={async () => ({
+                section: "observations",
+                // Waze's level 5 is a blocked street.
+                place: `${line.jam?.level === 5 ? "Tránsito cortado" : "Tránsito enlentecido"} en ${describePlace(await settledLocation(middlePoint, line.street, location), line.street)}${choices.direction ? `, dirección ${choices.direction}` : ""}`,
+              })}
+            />
             <PostButtons
               presets={SLOW_TRAFFIC_PRESETS}
               values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}

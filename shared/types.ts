@@ -93,6 +93,8 @@ export interface TrackedEvent {
   city: string;
   description: string;
   coordinates: LatitudeLongitude;
+  // Direction the reporting driver was travelling (WazeAlertFeature); missing in events stored before this field existed.
+  heading?: number | null;
   publishedAt: number;
   firstSeenAt: number;
   lastSeenAt: number;
@@ -107,6 +109,9 @@ export interface TrackedEvent {
   validatedCoordinates?: LatitudeLongitude | null;
   validatedBy?: string;
   validatedAt?: number;
+  // "Retirado" by an operator, while Waze may still list it. The browser then treats it as ended (useSharedState.ts).
+  solvedAt?: number;
+  solvedBy?: string;
   // Browser only (src/waze/eventGroups.ts): every report of the group this event stands for, itself included.
   memberIdentifiers?: string[];
   // Browser only: `memberIdentifiers` plus the remembered reports of the incident that already left the feed.
@@ -138,6 +143,69 @@ export interface ControllerMarkResponse {
   controllerMarks?: ControllerMarks;
   serverTime?: number;
   error?: string;
+}
+
+// ---- The "Reporte de tránsito" document (apps-script/DayReport.gs, src/dayReport/) ----
+
+// An accident or stopped vehicle that an operator opened or marked today, kept until the day ends.
+export interface DayReportEvent {
+  kind: PriorityEventKind;
+  label: string;
+  street: string;
+  description: string;
+  coordinates: LatitudeLongitude;
+  // Direction the reporting driver was travelling, as in WazeAlertFeature; missing or null when unknown.
+  heading?: number | null;
+  startedAt: number;
+  endedAt: number | null;
+  // An operator marked it as gone: a later report there is another incident.
+  isSolved?: boolean;
+  review: EventReview | null;
+  // The first operator who opened it, "" when nobody did.
+  openedBy: string;
+  // The newest comment of the operators, "" without any.
+  comment: string;
+}
+
+// A controller that Omnia reported off or flashing today. `until` is null while it still is.
+export interface DayReportController {
+  number: string;
+  corner: string;
+  status: string;
+  since: number;
+  until: number | null;
+}
+
+export type DayReportSection = "trafficLights" | "accidents" | "observations" | "travelTimes";
+
+// What the operators changed in one row of the document. "added" and "removed" put the row in or out, "edited" only
+// rewrites it. `place` and `detail` are there only when an operator wrote or chose them.
+export interface DayReportEdit {
+  state: "added" | "removed" | "edited";
+  section: DayReportSection;
+  place?: string;
+  detail?: string;
+  userName?: string;
+  editedAt?: number;
+}
+
+// Answer to GET ?src=dayreport and to the edit POST. Each group goes by key (event, controller or row).
+export interface DayReportResponse {
+  day: string;
+  events: Record<string, DayReportEvent>;
+  controllers: Record<string, DayReportController>;
+  edits: Record<string, DayReportEdit>;
+  serverTime: number;
+  error?: string;
+}
+
+// Body of the edit POST; a null edit forgets what was changed in that row.
+export interface DayReportEditRequest {
+  action: "dayReportEdit";
+  day: string;
+  key: string;
+  edit: DayReportEdit | null;
+  userName: string;
 }
 
 // Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.
@@ -178,6 +246,14 @@ export interface RelocateRequest {
   action: "relocate";
   eventIdentifier: string;
   coordinates: LatitudeLongitude | null;
+  userName: string;
+}
+
+// Body of the "Retirado" POST: every report of one incident is over, or (isSolved false) that is taken back.
+export interface SolveRequest {
+  action: "solve";
+  eventIdentifiers: string[];
+  isSolved: boolean;
   userName: string;
 }
 
