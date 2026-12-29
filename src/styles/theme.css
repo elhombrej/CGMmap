@@ -337,6 +337,7 @@ button, input, select { font: inherit; color: inherit; }
   border: 1px solid var(--adg-border); color: var(--adg-muted-fg); white-space: nowrap;
 }
 .tag.is-active { border-color: var(--adg-teal); color: var(--adg-teal-ink); }
+.tag.is-finished { border-color: #1a7f45; background: #1a7f45; color: #fff; }
 .tag.is-confirmed { border-color: var(--review-confirmed); color: var(--review-confirmed); }
 .tag.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }
 .tag.is-viewed { border-color: var(--review-viewed); color: #2a7fb8; }
@@ -485,6 +486,8 @@ button, input, select { font: inherit; color: inherit; }
 .post-note .icon { color: var(--note-color); flex: none; margin-top: 1px; }
 .post-note.is-required { --note-color: #059669; }
 .post-note.is-optional { --note-color: #ea580c; }
+.button.is-solve { border-color: #1a7f45; background: #1a7f45; color: #fff; }
+.post-note.is-ended { --note-color: #1a7f45; margin-bottom: 8px; }
 .post-menu { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; }
 .post-menu > .button.is-posted { border-color: #059669; color: #059669; }
 .post-menu > .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -1212,6 +1215,10 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .report-add:hover, .report-add.is-open { border-style: solid; border-color: #287c8a; }
 .report-offers { margin-top: 8px; border: 1px solid #c9c9c9; font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
 .report-offer { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid #e6e6e6; background: #fff; color: #000; font-size: 13px; line-height: 1.35; text-align: left; cursor: pointer; }
+/* An accident or stopped vehicle that left Waze: it stays a while on the map, still and faded, and full under the mouse. */
+.map-pin.is-ended { opacity: .5; animation: none; }
+.map-pin.is-ended:hover { opacity: 1; }
+.report-ended { display: inline-block; margin-right: 5px; padding: 0 5px; background: #1a7f45; color: #fff; font-size: 11px; font-weight: 600; }
 .report-offer:last-child { border-bottom: 0; }
 .report-offer:hover { background: #eef7f9; }
 .report-offer .icon { color: #287c8a; }

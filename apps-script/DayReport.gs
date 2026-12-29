@@ -110,11 +110,17 @@ function syncDayReportEvents(events, maximumAgeMilliseconds) {
       coordinates: item.validatedCoordinates || item.coordinates,
       // Kept once known: an older version of the script, still in use on the other deployment, stores events without it.
       heading: typeof item.heading === "number" ? item.heading : previous && typeof previous.heading === "number" ? previous.heading : null,
-      startedAt: item.publishedAt || item.firstSeenAt, endedAt: item.endedAt || null,
+      startedAt: item.publishedAt || item.firstSeenAt, endedAt: item.solvedAt || item.endedAt || null,
       review: item.review || null, openedBy: viewers.length ? viewers[0].userName : "",
       comment: comments.length ? comments[comments.length - 1].text : ""
     };
     if (JSON.stringify(previous) !== JSON.stringify(entry)) changed[item.identifier] = entry;
+  });
+  // An event forgotten before its end was noted (no page was open meanwhile) ended too.
+  const present = {};
+  events.forEach((item) => { present[item.identifier] = true; });
+  Object.keys(known).forEach((identifier) => {
+    if (!present[identifier] && !known[identifier].endedAt) changed[identifier] = Object.assign({}, known[identifier], { endedAt: now });
   });
   if (!Object.keys(changed).length) return;
   const saved = changeDayReport(3000, (report, put) => { Object.keys(changed).forEach((key) => put("e", key, changed[key])); });

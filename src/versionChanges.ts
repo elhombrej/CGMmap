@@ -29,6 +29,15 @@ export const VERSION_CHANGES: VersionChanges[] = [
     ],
   },
   {
+    version: "2.73.0",
+    date: "2026-12-29",
+    changes: [
+      "En Detalle, el botón “Solucionado” marca para todos un siniestro, un vehículo detenido o un semáforo de Waze que ya está resuelto.",
+      "Si marcaste un siniestro o un vehículo detenido por error, tocá “Deshacer”.",
+      "Lo que ya no está en Waze queda como “Solucionado” solo: se ve más claro en el mapa durante 30 minutos y sale del reporte.",
+    ],
+  },
+  {
     version: "2.72.0",
     date: "2026-12-29",
     changes: [
