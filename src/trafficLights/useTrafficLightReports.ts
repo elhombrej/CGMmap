@@ -1,8 +1,9 @@
 // Traffic-light reports from the public intake sheet, for the "Semáforos" layer. Polls Apps Script
-// (?src=semaforos, apps-script/TrafficLights.gs) every POLL_MINUTES, even with the map layer off (notices always arrive), places each typed
+// (?src=semaforos, apps-script/TrafficLights.gs) every POLL_MILLISECONDS, even with the map layer off (notices always arrive), places each typed
 // location on the map (placeValidation.ts), groups the reports of the same corner, and calls `onNewReports`
 // with the reports it has not seen before (only today's and last night's, and never the ones already solved),
 // so src/App.tsx can show a toast, play the sound and send a browser notice. The reports already notified are remembered in localStorage, so a reload does not repeat them.
+// Only rows with an empty status cell count: a row with anything there is left out of all of this on the next poll.
 // MapView draws `groups`; the Sidebar lists `unplaced` with a link to fix each cell. Whether a report is still
 // open is decided in resolution.ts; operator marks (solved, removed) are kept in localStorage and shared
 // through Apps Script (apps-script/TrafficLights.gs). The sheet itself is never written.
@@ -12,7 +13,7 @@ import type { LatitudeLongitude } from "../../shared/types";
 import { fetchApiText, postApiJson } from "../api";
 import { normalizePlaceText, placeTrafficLightLocations, type ValidatedPlace } from "./placeValidation";
 import { WAZE_FAULT_KEY_PREFIX } from "./incidentSources";
-import { classifyStatus, mergeMarks, parseFixTime, type TrafficLightMarks, type TrafficLightMarkState, type TrafficLightStatusKind } from "./resolution";
+import { classifyStatus, isAnswered, mergeMarks, parseFixTime, type TrafficLightMarks, type TrafficLightMarkState, type TrafficLightStatusKind } from "./resolution";
 
 // The Google Sheet the reports are typed into (TL_SHEET_ID in apps-script/TrafficLights.gs). The sidebar's
 // "Semáforos" options open it in a new tab.
@@ -53,7 +54,7 @@ export interface TrafficLightReport extends RawTrafficLightReport {
   seen: { by: string; at: number } | null;
 }
 
-// Every report of one corner, newest first. The newest open report decides the state of the pin; none open means green.
+// Every unanswered report of one corner, newest first. The newest open report decides the state of the pin; none open means green.
 export interface TrafficLightGroup {
   identifier: string;
   coordinates: LatitudeLongitude;
@@ -65,7 +66,7 @@ export interface TrafficLightGroup {
 
 export interface TrafficLightState {
   groups: TrafficLightGroup[];
-  // Today's and last night's reports whose sheet row is not solved, newest first, for the alerts drawer. They
+  // Today's and last night's reports whose sheet row is not answered, newest first, for the alerts drawer. They
   // stay listed (green) when solved here, until the sheet is updated or an operator removes them.
   recentOpenReports: TrafficLightReport[];
   // Reports of the last 7 days removed by an operator, so they can be brought back.
@@ -81,7 +82,11 @@ export interface TrafficLightState {
   errorMessage: string;
 }
 
-const POLL_MINUTES: number = 3;
+// An answered row must leave the map quickly: this plus TL_CACHE_SECONDS (apps-script/TrafficLights.gs) is the longest wait.
+const POLL_MILLISECONDS: number = 30000;
+// The same unanswered places are asked to the address service again only after this long: a text gets few tries
+// (MAXIMUM_LOOKUP_ATTEMPTS in placeValidation.ts), and they must outlast a short failure of the service.
+const LOOKUP_RETRY_MILLISECONDS: number = 3 * 60000;
 const NOTIFIED_STORAGE_KEY: string = "cgm-traffic-light-notified-v1";
 const MARKS_STORAGE_KEY: string = "cgm-traffic-light-marks-v1";
 // Only reports from today (Montevideo time) and from the previous night, starting at this hour, are announced.
@@ -95,9 +100,6 @@ export function notificationWindowStart(now: number): number {
   const todayMidnightUtc: number = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - MONTEVIDEO_OFFSET_MILLISECONDS;
   return todayMidnightUtc - (24 - PREVIOUS_NIGHT_START_HOUR) * 3600000;
 }
-// A fixed traffic light stays on the map (muted) this long after its last report, then disappears.
-const RESOLVED_VISIBLE_MILLISECONDS: number = 12 * 3600000;
-
 // The corner a place belongs to (points closer than about 11 m count as the same corner). The alerts drawer
 // uses it to open the right pin for a report.
 export function trafficLightGroupIdentifier(coordinates: LatitudeLongitude): string {
@@ -142,7 +144,7 @@ function readStoredMarks(): TrafficLightMarks {
 }
 
 // Groups placed reports by corner (trafficLightGroupIdentifier).
-function groupReports(reports: TrafficLightReport[], now: number): TrafficLightGroup[] {
+function groupReports(reports: TrafficLightReport[]): TrafficLightGroup[] {
   const groups: Map<string, TrafficLightGroup> = new Map();
   reports.forEach((report: TrafficLightReport) => {
     const place: ValidatedPlace | null = report.place;
@@ -160,8 +162,6 @@ function groupReports(reports: TrafficLightReport[], now: number): TrafficLightG
       const newestOpen: TrafficLightReport | undefined = reportsNewestFirst.find((report) => report.statusKind !== "resolved");
       return { ...group, place, reports: reportsNewestFirst, statusKind: newestOpen?.statusKind ?? "resolved", latestAt: reportsNewestFirst[0].reportedAt };
     })
-    // A green corner stays while a sheet row there is still pending; once the sheet is up to date it expires.
-    .filter((group: TrafficLightGroup) => group.statusKind !== "resolved" || group.reports.some((report) => report.solvedNote) || now - group.latestAt < RESOLVED_VISIBLE_MILLISECONDS)
     .sort((first, second) => second.latestAt - first.latestAt);
 }
 
@@ -214,24 +214,32 @@ export function useTrafficLightReports(
     let isCancelled: boolean = false;
     // True while new places are being looked up, so a slow round is not started twice by the next poll.
     let isLookingUp: boolean = false;
-    // Builds the state from the reports and the places known so far.
-    const publish = (answer: TrafficLightResponse, places: Map<string, ValidatedPlace>, isLookingUpPlaces: boolean): TrafficLightReport[] => {
+    // The places asked for in the last round and when it started (LOOKUP_RETRY_MILLISECONDS).
+    let lastLookUp: { missingTexts: string; at: number } = { missingTexts: "", at: 0 };
+    // The newest answer and every place known so far. A slow round of look-ups draws with these, not with the
+    // answer it started from, so it cannot bring back a pin that a later poll already removed.
+    let latestAnswer: TrafficLightResponse | null = null;
+    const knownPlaces: Map<string, ValidatedPlace> = new Map();
+    // Builds the state from the newest answer and the places known so far.
+    const publish = (answer: TrafficLightResponse, newPlaces: Map<string, ValidatedPlace>, isLookingUpPlaces: boolean): TrafficLightReport[] => {
+      newPlaces.forEach((place: ValidatedPlace, key: string) => knownPlaces.set(key, place));
       const sheetUrl: string = `https://docs.google.com/spreadsheets/d/${answer.sheetId}/edit#gid=${answer.sheetGid}`;
       const now: number = Date.now();
       const sheetReports: TrafficLightReport[] = answer.reports.map((report: RawTrafficLightReport) => {
-        const place: ValidatedPlace | null = places.get(normalizePlaceText(report.locationText)) ?? null;
+        const place: ValidatedPlace | null = knownPlaces.get(normalizePlaceText(report.locationText)) ?? null;
         return { ...report, statusKind: classifyStatus(report.status), solvedNote: "", place, cellUrl: `${sheetUrl}&range=E${report.row}`, seen: null };
       });
       marksReference.current = mergeMarks(marksReference.current, answer.marks ?? {});
       const resolved = resolveReports(sheetReports, marksReference.current);
-      const reports: TrafficLightReport[] = resolved.filter((report) => !report.isRemoved);
+      // Answered rows are left out only here: resolveReports still needs their fix times.
+      const reports: TrafficLightReport[] = resolved.filter((report) => !report.isRemoved && !isAnswered(report.status));
       redrawReference.current = () => {
-        if (!isCancelled) publish(answer, places, isLookingUpPlaces);
+        if (!isCancelled) publish(answer, knownPlaces, isLookingUpPlaces);
       };
       const windowStart: number = notificationWindowStart(now);
       setState({
-        groups: groupReports(reports, now),
-        recentOpenReports: reports.filter((report: TrafficLightReport) => report.reportedAt >= windowStart && classifyStatus(report.status) !== "resolved"),
+        groups: groupReports(reports),
+        recentOpenReports: reports.filter((report: TrafficLightReport) => report.reportedAt >= windowStart),
         removedKeys: resolved.filter((report) => report.isRemoved).map((report) => report.key),
         removedWazeFaultKeys: Object.entries(marksReference.current).filter(([key, mark]) => key.startsWith(WAZE_FAULT_KEY_PREFIX) && mark.state === "hidden").map(([key]) => key),
         unplaced: reports.filter((report: TrafficLightReport) => !report.place?.coordinates && report.statusKind !== "resolved"),
@@ -248,11 +256,15 @@ export function useTrafficLightReports(
     const poll = async (): Promise<void> => {
       try {
         const answer: TrafficLightResponse = JSON.parse(await fetchApiText("semaforos", {}, 60000));
+        if (isCancelled || (latestAnswer && answer.generatedAt < latestAnswer.generatedAt)) return;
+        latestAnswer = answer;
         const texts: string[] = answer.reports.map((report) => report.locationText);
-        const knownPlaces: Map<string, ValidatedPlace> = await placeTrafficLightLocations(texts, false);
+        const storedPlaces: Map<string, ValidatedPlace> = await placeTrafficLightLocations(texts, false);
         if (isCancelled) return;
-        const willLookUp: boolean = isLookingUp || knownPlaces.size < new Set(texts.map(normalizePlaceText)).size;
-        const reports: TrafficLightReport[] = publish(answer, knownPlaces, willLookUp);
+        const missingTexts: string = [...new Set(texts.map(normalizePlaceText))].filter((key: string) => !storedPlaces.has(key)).sort().join("|");
+        const shouldLookUp: boolean =
+          !isLookingUp && missingTexts !== "" && (missingTexts !== lastLookUp.missingTexts || Date.now() - lastLookUp.at >= LOOKUP_RETRY_MILLISECONDS);
+        const reports: TrafficLightReport[] = publish(answer, storedPlaces, isLookingUp || shouldLookUp);
         const notifiedKeys: Set<string> | null = readNotifiedKeys();
         // Announced: not announced before in this browser, from today or last night, and not already fixed.
         const windowStart: number = notificationWindowStart(Date.now());
@@ -275,13 +287,14 @@ export function useTrafficLightReports(
           // Storage blocked: the next poll may announce them again.
         }
         if (freshReports.length) onNewReportsReference.current(freshReports);
-        if (!isLookingUp && knownPlaces.size < new Set(texts.map(normalizePlaceText)).size) {
+        if (shouldLookUp) {
           isLookingUp = true;
+          lastLookUp = { missingTexts, at: Date.now() };
           try {
             const allPlaces: Map<string, ValidatedPlace> = await placeTrafficLightLocations(texts, true, (placesSoFar) => {
-              if (!isCancelled) publish(answer, placesSoFar, true);
+              if (!isCancelled) publish(latestAnswer ?? answer, placesSoFar, true);
             });
-            if (!isCancelled) publish(answer, allPlaces, false);
+            if (!isCancelled) publish(latestAnswer ?? answer, allPlaces, false);
           } finally {
             isLookingUp = false;
           }
@@ -291,7 +304,7 @@ export function useTrafficLightReports(
       }
     };
     void poll();
-    const timer: number = window.setInterval(() => void poll(), POLL_MINUTES * 60000);
+    const timer: number = window.setInterval(() => void poll(), POLL_MILLISECONDS);
     return () => {
       isCancelled = true;
       window.clearInterval(timer);

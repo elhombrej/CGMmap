@@ -1,5 +1,5 @@
 // Traffic-light reports ("semáforos") from the public intake sheet, for the map's "Semáforos" layer and its
-// notifications (src/trafficLights/useTrafficLightReports.ts polls ?src=semaforos every few minutes).
+// notifications (src/trafficLights/useTrafficLightReports.ts polls ?src=semaforos every 30 seconds).
 //
 // The sheet is read as CSV through its public export link, so no extra permission is needed. Only the last
 // TL_DAYS days are returned, and the reporter's phone number is never sent, because this web app is public.
@@ -9,7 +9,8 @@
 const TL_SHEET_ID = "1xi3EnM3cn1gVgeW-dErr05r7ayNTgDb7l-jRSnp49-Q";
 const TL_SHEET_GID = "0";
 const TL_DAYS = 7;
-const TL_CACHE_SECONDS = 120;
+// Short, so a row answered in the sheet leaves the map within a minute (the map asks every 30 seconds).
+const TL_CACHE_SECONDS = 25;
 const TL_MARKS_PROPERTY = "tl_marks";
 const TL_MAXIMUM_MARKS = 70;
 
@@ -75,7 +76,8 @@ function readTrafficLightSheet() {
       locationText,
       reason,
       entryType: String(row[TL_COLUMNS.entryType] || "").trim(),
-      status: status === "-" ? "" : status,
+      // As typed, "-" included: the map shows only the rows with this cell empty.
+      status,
       notifiedBy: String(row[TL_COLUMNS.notifiedBy] || "").trim(),
     });
   });

@@ -33,6 +33,12 @@ Pins and buses grow and lines thicken under the mouse. Lines take it from 10 px 
 that are too close together move apart while the mouse rests on them, only at the maximum zoom (`src/map/hoverSpread.ts`); accidents, traffic lights
 and the other important pins fold into a bubble instead (`src/map/overlapFan.ts`).
 
+## Traffic lights from the sheet
+
+The map shows a row of the intake sheet only while its "SEMÁFORO: solucionado - status actual" cell is empty. With anything
+written there, even "-", its pin, its notice and its row in the drawer go within about a minute
+(`src/trafficLights/useTrafficLightReports.ts`). A corner stays while another of its rows is still empty.
+
 ## Bus cameras
 
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
