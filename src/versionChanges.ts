@@ -21,6 +21,13 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.76.0",
+    date: "2026-12-29",
+    changes: [
+      "Con el mapa alejado al máximo, las cámaras se ocultan; al acercar un poco, aparecen. Se cambia en “Capas”, en las opciones de “Cámaras”.",
+    ],
+  },
+  {
     version: "2.75.6",
     date: "2026-12-29",
     changes: [

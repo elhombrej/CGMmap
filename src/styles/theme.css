@@ -391,6 +391,8 @@ button, input, select { font: inherit; color: inherit; }
 .detail-far .map-pin.is-report { transform: scale(.45); opacity: .75; box-shadow: none; }
 .detail-far .map-pin.is-camera { transform: scale(.55); box-shadow: none; }
 .detail-far .map-pin.is-report svg, .detail-far .map-pin.is-camera svg { visibility: hidden; }
+/* The farthest zoom shows the whole city without cameras (both classes come from MapView.tsx). */
+.is-farthest.hides-cameras-farthest .leaflet-marker-icon:has(> .map-pin.is-camera) { display: none; }
 /* Under the mouse every pin grows, whatever the zoom. */
 .leaflet-marker-icon:hover .map-pin.is-camera { transform: scale(1.5); opacity: 1; }
 .leaflet-marker-icon:hover .map-pin.is-report { transform: scale(1.35); opacity: 1; }

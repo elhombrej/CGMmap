@@ -1675,6 +1675,7 @@ export function App(): ReactElement {
         trafficLightGroups={settings.showTrafficLights ? trafficLights.groups : []}
         onCameraClick={(camera: CameraFeature) => void copyCameraName(camera)}
         showCameras={settings.showCameras}
+        hideCamerasWhenFarthest={settings.hideCamerasWhenFarthest}
         showWaze={settings.showWaze}
         baseMapName={settings.baseMapName}
         initialView={settings.mapView}
