@@ -56,6 +56,7 @@ export class EventTracker {
           city: alert.city,
           description: alert.description,
           coordinates: alert.coordinates,
+          heading: alert.heading,
           publishedAt: alert.publishedAt,
           firstSeenAt: previous?.firstSeenAt ?? now,
           lastSeenAt: now,

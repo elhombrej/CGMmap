@@ -25,6 +25,8 @@ import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeA
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
+import { describePlace, directionDetail, eventRowKey, lineRowKey } from "../dayReport/reportContent";
+import { AddToReportButton, type ReportEditing } from "./AddToReportButton";
 import { PostMenuList } from "./PostMenuList";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
@@ -337,6 +339,7 @@ interface AlertPopupProps {
   onSaveRelocation?: () => void;
   onCancelRelocation?: () => void;
   onResetRelocation?: (identifier: string) => void;
+  reportEditing: ReportEditing;
 }
 
 // "¿El punto es incorrecto?": the operator drags the incident's pin to where it really is (the map shows a draggable
@@ -399,7 +402,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -473,6 +476,18 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, operatorFi
           }}
         />
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+        {isPriority && (
+          <AddToReportButton
+            reportEditing={reportEditing}
+            rowKeys={(trackedEvent?.incidentIdentifiers ?? [source.identifier]).map(eventRowKey)}
+            isIncluded={isCrash && trackedEvent?.review?.status === "confirmed"}
+            onNotify={onNotify}
+            buildRow={async () => {
+              const place: string = describePlace(await settledLocation(source.coordinates, source.street, location), source.street);
+              return isCrash ? { section: "accidents", place, detail: directionDetail(choices.direction) } : { section: "observations", place: `Vehículo detenido en ${place}${choices.direction ? `, dirección ${choices.direction}` : ""}` };
+            }}
+          />
+        )}
         {(alert?.priorityKind ?? trackedEvent?.kind) && (
           <PostButtons
             presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
@@ -539,9 +554,10 @@ interface LinePopupProps {
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   hasPoliceNearby?: boolean;
+  reportEditing: ReportEditing;
 }
 
-export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
+export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false, reportEditing }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
   const streetLookup: StreetLocationState = useStreetLocation(middlePoint, line?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -555,6 +571,17 @@ export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby =
         <>
           <div className="popup-actions is-pinned">
             <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+            <AddToReportButton
+              reportEditing={reportEditing}
+              rowKeys={[lineRowKey(line.identifier)]}
+              isIncluded={false}
+              onNotify={onNotify}
+              buildRow={async () => ({
+                section: "observations",
+                // Waze's level 5 is a blocked street.
+                place: `${line.jam?.level === 5 ? "Tránsito cortado" : "Tránsito enlentecido"} en ${describePlace(await settledLocation(middlePoint, line.street, location), line.street)}${choices.direction ? `, dirección ${choices.direction}` : ""}`,
+              })}
+            />
             <PostButtons
               presets={SLOW_TRAFFIC_PRESETS}
               values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}

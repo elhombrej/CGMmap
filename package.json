@@ -1,7 +1,7 @@
 {
   "name": "cgm-map",
   "private": true,
-  "version": "2.71.1",
+  "version": "2.72.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
@@ -15,6 +15,7 @@
     "package:extension-store": "mkdir -p dist && rm -f dist/cgm-conector-store.zip && cd extension && zip -qr -X ../dist/cgm-conector-store.zip . -x '.*'"
   },
   "dependencies": {
+    "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
     "leaflet": "^1.9.4",
     "mediabunny": "^1.66.8",
