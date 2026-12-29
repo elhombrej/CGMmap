@@ -557,7 +557,7 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
         {SLOW_TRAFFIC_LEVELS.map(({ level, label }) => (
           <ToggleRow key={level} label={label} isChecked={chosenLevels.includes(level)} onChange={() => toggleLevel(level)} />
         ))}
-        <p className="small muted switch-note">Cada demora avisa una sola vez. Se recuerda como un incidente: lo que esté en la misma calle a menos de 500 m es la misma demora, aunque se mueva, se corte en partes o cambie de nivel, hasta 3 horas después de que Waze la deje de enviar. Los niveles 1 a 4 avisan con un minuto o más de retraso.</p>
+        <p className="small muted switch-note">Cada demora avisa una sola vez. Las calles que se tocan son un solo incidente, como los cortes de una feria, y también lo que esté en la misma calle a menos de 500 m. Aunque se mueva, crezca o cambie de nivel, no avisa de nuevo hasta 3 horas después de que Waze la deje de enviar. Los niveles 1 a 4 avisan con un minuto o más de retraso.</p>
       </SwitchGroup>
       <div style={{ marginTop: 10 }}>
         <ToggleRow label="Combinar reportes similares" isChecked={settings.combineSimilarReports} onChange={(isChecked) => updateSettings({ combineSimilarReports: isChecked })} />
