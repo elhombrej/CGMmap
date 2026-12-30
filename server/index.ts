@@ -23,6 +23,7 @@ import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { handleDayReportRequest, readDayReport } from "./dayReport.js";
 import { handleRecordingRequest } from "./recordings.js";
+import { handleTravelTimesHistoryRequest, readTravelTimesHistory } from "./travelTimesHistory.js";
 import { SharedCache } from "./sharedCache.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
 
@@ -244,6 +245,8 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
     }
     // The day behind the "Reporte de tránsito" document (DayReport.gs).
     if (source === "dayreport") return sendJson(response, readDayReport(eventTracker.listEvents()));
+    // The history of the travel times saved in "Configuración" (TravelTimesHistory.gs).
+    if (source === "tthistory") return sendBody(response, 200, readTravelTimesHistory(), "application/json");
     // Acyclica route diagnostics (see listAcyclicaRoutes and probeAcyclicaRoutes in Code.gs): passed straight through.
     if (source === "ttroutes" || source === "ttprobe") {
       const forwardedParameters: URLSearchParams = new URLSearchParams(requestUrl.searchParams);
@@ -297,6 +300,8 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     if (parsedBody.action === "controllerMark") return sendJson(response, saveControllerMark(parsedBody as ControllerMarkRequest));
     const dayReportAnswer: unknown = handleDayReportRequest(parsedBody);
     if (dayReportAnswer !== undefined) return sendJson(response, dayReportAnswer);
+    const historyAnswer: unknown = handleTravelTimesHistoryRequest(parsedBody);
+    if (historyAnswer !== undefined) return sendJson(response, historyAnswer);
     const recordingAnswer: unknown = handleRecordingRequest(parsedBody);
     if (recordingAnswer !== undefined) return sendJson(response, recordingAnswer);
     reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest | SolveRequest;

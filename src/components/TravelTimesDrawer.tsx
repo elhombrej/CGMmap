@@ -2,12 +2,13 @@
 // sidebar (src/components/Sidebar.tsx), and App keeps it mounted so both tabs keep their results when the
 // drawer is closed and reopened.
 //
-// Two tabs:
+// Three tabs:
 // - "Para publicar" (PublishList.tsx, shown first): the minutes ready to publish on each VMS sign, calculated
 //   like column X of the workbook, plus "Copiar reporte" in the layout of its "Reporte Final" sheet.
 // - "Tabla Acyclica" (this file): the raw Acyclica table, one value every 15 minutes, for the routes of one
 //   shift: "Mañana" (the 7 morning points) or "Tarde" (the 14 evening VMS signs). Both "Para publicar" and
 //   this tab have their own Mañana / Tarde switch; the shifts are defined in src/travelTimes/shifts.ts.
+// - "Configuración" (TravelTimesSettings.tsx): updates the history behind "Para publicar" from the workbook.
 //
 // The tab in sight loads on its own when the drawer is opened or the tab is chosen (src/useWhenShown.ts), so
 // "Buscar" and "Calcular" are only needed after changing the form. Every day asked for costs one Apps
@@ -22,6 +23,7 @@ import { Icon } from "../icons";
 import { formatClockTime } from "../format";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
 import { PublishList } from "./PublishList";
+import { TravelTimesSettings } from "./TravelTimesSettings";
 import { fetchApiText, friendlyLoadError } from "../api";
 import { useWhenShown } from "../useWhenShown";
 import {
@@ -46,7 +48,9 @@ interface LoadStatus {
   isError: boolean;
 }
 
-type DrawerTab = "publish" | "table";
+type DrawerTab = "publish" | "table" | "settings";
+
+const TITLE_BY_TAB: Record<DrawerTab, string> = { publish: "Listos para publicar.", table: "Strength en mm:ss.", settings: "Configuración." };
 
 // One end of the searched range: a Montevideo day and a 15-minute slot of it.
 interface RangeEnd {
@@ -265,7 +269,7 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
           <div className="grow">
             <div className="eyebrow">Acyclica · cada 15 min</div>
             <h2 className="split-title">
-              Tiempos de viaje. <em>{activeTab === "publish" ? "Listos para publicar." : "Strength en mm:ss."}</em>
+              Tiempos de viaje. <em>{TITLE_BY_TAB[activeTab]}</em>
             </h2>
           </div>
           <button className="icon-button" onClick={onClose} title="Cerrar" aria-label="Cerrar tiempos de viaje" style={{ color: "inherit" }}>
@@ -279,10 +283,16 @@ export function TravelTimesDrawer({ isOpen, userName, onClose, onNotify }: Trave
         <button type="button" role="tab" aria-selected={activeTab === "table"} className={activeTab === "table" ? "is-on" : ""} onClick={() => setActiveTab("table")}>
           Tabla Acyclica
         </button>
+        <button type="button" role="tab" aria-selected={activeTab === "settings"} className={activeTab === "settings" ? "is-on" : ""} onClick={() => setActiveTab("settings")}>
+          Configuración
+        </button>
       </div>
-      {/* Both tabs stay mounted so switching keeps their results; the hidden one is just not shown. */}
+      {/* The tabs stay mounted so switching keeps their results; the hidden ones are just not shown. */}
       <div className="travel-tab-body" hidden={activeTab !== "publish"}>
         <PublishList isShown={isOpen && activeTab === "publish"} userName={userName} onNotify={onNotify} />
+      </div>
+      <div className="travel-tab-body" hidden={activeTab !== "settings"}>
+        <TravelTimesSettings isShown={isOpen && activeTab === "settings"} userName={userName} onNotify={onNotify} />
       </div>
       <div className="travel-tab-body" hidden={activeTab !== "table"}>
       <div className="travel-head">

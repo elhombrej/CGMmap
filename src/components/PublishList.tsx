@@ -12,8 +12,8 @@
 //
 // How it works: "Calcular" loads one day of Acyclica times (one ?src=tt call,
 // the same source as the "Tabla Acyclica" tab, with the routes of both shifts),
-// loads the historic summary (src/travelTimes/publishReference.json, built from
-// the workbook), and runs calculateTravelTimes from
+// loads the history in use (src/travelTimes/publishReferenceStore.ts: the last one
+// saved in "Configuración", or the one published with the map), and runs calculateTravelTimes from
 // src/travelTimes/publishCalculator.ts for every route of the shift. Switching
 // the shift afterwards recalculates from the same loaded day. "Copiar reporte"
 // copies the shift's rows from its report start to its end in the layout of the
@@ -37,6 +37,7 @@ import {
   type PublishRoute,
   type TravelTimeRow,
 } from "../travelTimes/publishCalculator";
+import { loadHistoryInUse, type HistoryInUse } from "../travelTimes/publishReferenceStore";
 import { copyTableForExcel, type ExcelCell } from "../travelTimes/excelClipboard";
 import { currentShiftName, routeLabel, SHIFT_NAMES, SHIFTS, type ShiftName } from "../travelTimes/shifts";
 
@@ -79,13 +80,6 @@ interface LoadStatus {
 
 // Spanish weekday names exactly as the workbook's pivots use them (index 0 is Sunday).
 const WEEKDAY_NAMES: string[] = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-
-// The summary is about 100 KB, so it is loaded with the first calculation instead of with the page.
-let referencePromise: Promise<PublishReference> | null = null;
-function loadPublishReference(): Promise<PublishReference> {
-  referencePromise ??= import("../travelTimes/publishReference.json").then((module) => module.default as unknown as PublishReference);
-  return referencePromise;
-}
 
 // "16:30" -> slot number of the day (66), matching the index of the Acyclica table's values.
 function slotNumberFromLabel(label: string): number {
@@ -208,17 +202,18 @@ export function PublishList({ isShown, userName, onNotify }: PublishListProps): 
     setIsLoading(true);
     setStatus({ message: "Cargando Acyclica y el histórico…", isError: false });
     try {
-      const reference: PublishReference = await loadPublishReference();
-      let table: TravelTimeTable | undefined = pastDayTablesReference.current.get(requestedDay);
-      if (!table) {
-        table = JSON.parse(await fetchApiText("tt", { day: requestedDay })) as TravelTimeTable;
-        if (requestedDay < today) pastDayTablesReference.current.set(requestedDay, table);
-      }
+      const rememberedTable: TravelTimeTable | undefined = pastDayTablesReference.current.get(requestedDay);
+      const [historyInUse, table]: [HistoryInUse, TravelTimeTable] = await Promise.all([
+        loadHistoryInUse(),
+        rememberedTable ?? fetchApiText("tt", { day: requestedDay }).then((text: string) => JSON.parse(text) as TravelTimeTable),
+      ]);
+      const reference: PublishReference = historyInUse.reference;
+      if (requestedDay < today) pastDayTablesReference.current.set(requestedDay, table);
       const calculated: PublishResult = calculateAllRoutes(reference, table, requestedDay, requestedShift);
       setLoaded({ day: requestedDay, reference, table });
       const blockedCount: number = calculated.routeResults.filter((routeResult: RouteResult) => isBlockedValue(routeResult.rows[calculated.focusSlotIndex]?.published ?? null)).length;
       setStatus({
-        message: `${calculated.weekday} · datos de Acyclica de ${formatClockTime(table.generatedAt)} · histórico al ${reference.historyThrough}` + (blockedCount ? ` · ${blockedCount} sin publicar` : ""),
+        message: `${calculated.weekday} · datos de Acyclica de ${formatClockTime(table.generatedAt)} · histórico al ${reference.historyThrough}` + (historyInUse.isUnconfirmed ? " (no se pudo consultar si hay uno más nuevo)" : "") + (blockedCount ? ` · ${blockedCount} sin publicar` : ""),
         isError: false,
       });
     } catch (error) {

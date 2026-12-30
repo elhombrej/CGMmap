@@ -45,8 +45,15 @@ promedio".
 
 ## Update the history
 
-With a newer copy of the workbook, run the four commands below and commit
-`publishReference.json`. The extraction reads the whole history sheet and stops
+Operators do it in the map: "Tiempos de viaje", "Configuración", drop a copy of
+the workbook. `../src/travelTimes/historyWorkbook.ts` reads it in the browser and
+`../apps-script/TravelTimesHistory.gs` keeps it for everyone. It takes the place
+of `publishReference.json`, which stays as the start and as the list of routes.
+`npx tsx test/readWorkbook.ts "<copy>.xlsb"` checks that reader against
+`publishReference.json` (both from the same copy).
+
+To change `publishReference.json` itself, with a newer copy of the workbook, run the
+four commands below and commit it. The extraction reads the whole history sheet and stops
 if the pivot tables were not refreshed after new days were added.
 
 | Copy of the workbook | History |
