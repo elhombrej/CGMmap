@@ -38,6 +38,8 @@ export interface UserSettings {
   // "Avisar demoras": the Waze levels, 1 to 5, that bring a notice (src/waze/useSlowTrafficNotices.ts). Only 4 by default;
   // with none, no demora is announced.
   slowTrafficLevels: number[];
+  // "Solo calles con ómnibus" (on by default): demoras notify only on streets with bus routes (src/waze/useBusStreetNotices.ts).
+  slowTrafficBusStreetsOnly: boolean;
   // Folded sections of the notifications drawer under "Todo" (AlertsDrawer.tsx); all open at first.
   collapsedDrawerSections: string[];
   // Switch rows of the sidebar whose options are open (by switch key, see SwitchWithOptions in Sidebar.tsx).
@@ -133,6 +135,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   wazeHiddenKinds: DEFAULT_HIDDEN_WAZE_KINDS,
   combineSimilarReports: true,
   slowTrafficLevels: DEFAULT_SLOW_TRAFFIC_LEVELS,
+  slowTrafficBusStreetsOnly: true,
   collapsedDrawerSections: [],
   openSwitchOptions: [],
   showSensors: false,

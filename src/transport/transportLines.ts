@@ -179,6 +179,22 @@ export async function fetchTransportRoutePaths(coordinates: LatitudeLongitude, r
   });
 }
 
+// The codes of the route variants that pass by a point, for src/waze/useBusStreetNotices.ts. The first try asks only for
+// the code, because the drawings of all the routes of an avenue are heavy; if the server does not take that, the second
+// asks for everything.
+export async function fetchTransportVariantCodes(coordinates: LatitudeLongitude, reachMeters: number = 25): Promise<string[]> {
+  const url: string = transportInfoUrlForPoint(coordinates, reachMeters, 300);
+  const readCodes = async (address: string): Promise<string[]> => {
+    const response: Response = await fetch(address, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`El servidor de la IM respondió ${response.status}`);
+    const body: { features?: TransportRouteFeature[] } = await response.json();
+    const codes: string[] = (body.features ?? []).map(({ properties }: TransportRouteFeature) => String(properties?.cod_variante ?? properties?.cod_varian ?? "").trim());
+    if (codes.length && !codes.some(Boolean)) throw new Error("los recorridos llegaron sin código");
+    return [...new Set(codes.filter(Boolean))];
+  };
+  return readCodes(`${url}&propertyName=cod_variante`).catch(() => readCodes(url));
+}
+
 // Whether this browser can reach the IM's GeoServer, which only resolves inside the Intendencia's network. A
 // no-cors request is enough: it settles when the server answers (the body stays unreadable) and fails when the
 // name does not resolve or the connection is refused. App hides the "Líneas de transporte" switch when it fails.

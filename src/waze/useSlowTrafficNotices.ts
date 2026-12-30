@@ -1,6 +1,7 @@
 // "Avisar demoras" (Waze options of the left sidebar): notices of the congestion lines and the drivers' traffic reports
 // of the Waze feed, for the levels chosen there (settings.slowTrafficLevels, only 4 by default). src/App.tsx passes what
-// is inside the operator's area, only what runs close to a camera counts, announces the new notices, and hands the list to "Recientes" in
+// is inside the operator's area, only what runs close to a camera counts, and by default only on streets with buses
+// (src/waze/useBusStreetNotices.ts). App announces the new notices, and hands the list to "Recientes" in
 // src/components/AlertsDrawer.tsx.
 //
 // Waze cuts one queue in several lines, gives it new identifiers as it grows, and drivers report it on top. A street
@@ -74,8 +75,9 @@ export interface SlowTraffic {
   // Middle of the line, or the point of the report.
   coordinates: LatitudeLongitude;
   points: LatitudeLongitude[];
-  // Only an incident with some part close to a camera is announced. The rest is here because it may join two parts.
-  isNearCamera: boolean;
+  // Close to a camera and, with "Solo calles con ómnibus", on a street with buses. Only an incident with some part like
+  // this is announced. The rest is here because it may join two parts.
+  canBeAnnounced: boolean;
 }
 
 export interface SlowTrafficNotice extends SlowTraffic {
@@ -121,7 +123,7 @@ function describeLine({ level, delaySeconds, speedKmh }: NonNullable<WazeLineFea
 // The slow traffic of the feed with one of the chosen levels, the worst first and the lines before the reports, which
 // say less.
 export function findSlowTraffic(alerts: WazeAlertFeature[], lines: WazeLineFeature[], levels: number[], isNearCamera: (coordinates: LatitudeLongitude) => boolean): SlowTraffic[] {
-  const slowLines: Array<Omit<SlowTraffic, "isNearCamera">> = lines
+  const slowLines: Array<Omit<SlowTraffic, "canBeAnnounced">> = lines
     .filter(({ jam }: WazeLineFeature) => jam && levels.includes(jam.level) && (jam.level >= BLOCKED_LEVEL || jam.delaySeconds >= MINIMUM_DELAY_SECONDS))
     .sort((first: WazeLineFeature, second: WazeLineFeature) => second.jam!.level - first.jam!.level || second.jam!.delaySeconds - first.jam!.delaySeconds || first.identifier.localeCompare(second.identifier))
     .map((line: WazeLineFeature) => ({
@@ -135,7 +137,7 @@ export function findSlowTraffic(alerts: WazeAlertFeature[], lines: WazeLineFeatu
       points: line.coordinates,
     }));
   const levelOfReport = (alert: WazeAlertFeature): number => REPORT_LEVELS[alert.alertSubtype] ?? UNKNOWN_REPORT_LEVEL;
-  const reports: Array<Omit<SlowTraffic, "isNearCamera">> = alerts
+  const reports: Array<Omit<SlowTraffic, "canBeAnnounced">> = alerts
     .filter((alert: WazeAlertFeature) => alert.alertType === "JAM" && levels.includes(levelOfReport(alert)))
     .map((alert: WazeAlertFeature) => ({
       selection: { kind: "alert", identifier: alert.identifier },
@@ -147,7 +149,7 @@ export function findSlowTraffic(alerts: WazeAlertFeature[], lines: WazeLineFeatu
       coordinates: alert.coordinates,
       points: [alert.coordinates],
     }));
-  return [...slowLines, ...reports].map((slow) => ({ ...slow, isNearCamera: pathAlong(slow.points).some(isNearCamera) }));
+  return [...slowLines, ...reports].map((slow) => ({ ...slow, canBeAnnounced: pathAlong(slow.points).some(isNearCamera) }));
 }
 
 // Points along a line every PATH_STEP_METERS at most, so two lines are compared by where they run and not only by the
@@ -227,10 +229,10 @@ function extendDemora(demora: RememberedDemora, identifiers: string[], parts: In
   };
 }
 
-// The notice of a group: its worst piece among those close to a camera, which is also what a click opens, and the names of
+// The notice of a group: its worst piece among those that can be announced, which is also what a click opens, and the names of
 // its other streets.
 function noticeOfGroup(group: SlowPiece[], key: string, createdAt: number): SlowTrafficNotice {
-  const { slow }: SlowPiece = group.find((piece: SlowPiece) => piece.slow.isNearCamera) ?? group[0];
+  const { slow }: SlowPiece = group.find((piece: SlowPiece) => piece.slow.canBeAnnounced) ?? group[0];
   const otherStreets: string[] = [];
   group.forEach(({ slow: { street } }: SlowPiece) => {
     if (street && ![slow.street, ...otherStreets].some((known: string) => known && areStreetsSimilar(known, street))) otherStreets.push(street);
@@ -247,7 +249,7 @@ export function updateSlowTrafficNotices(slowTraffic: SlowTraffic[], remembered:
   const groupsByKey: Map<string, SlowPiece[]> = new Map();
   const addedKeys: Set<string> = new Set();
   groupPieces(slowTraffic)
-    .filter((group: SlowPiece[]) => group.some((piece: SlowPiece) => piece.slow.isNearCamera))
+    .filter((group: SlowPiece[]) => group.some((piece: SlowPiece) => piece.slow.canBeAnnounced))
     .forEach((group: SlowPiece[]) => {
       const identifiers: string[] = group.map((piece: SlowPiece) => piece.slow.selection.identifier);
       const matches: RememberedDemora[] = demoras.filter((demora: RememberedDemora) =>

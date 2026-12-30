@@ -70,6 +70,7 @@ import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAM
 import { eventRowKey } from "./dayReport/reportContent";
 import { groupEvents, incidentIdentifiersOf, memberIdentifiersOf, mergeTrafficLightFaults, selectEndedIncidents, selectNewIncidents, type GroupedEvents } from "./waze/eventGroups";
 import { describeSlowTraffic, findSlowTraffic, SLOW_TRAFFIC_CAMERA_RADIUS_METERS, useSlowTrafficNotices, type SlowTraffic, type SlowTrafficNotice } from "./waze/useSlowTrafficNotices";
+import { useBusStreetNotices } from "./waze/useBusStreetNotices";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
@@ -204,11 +205,13 @@ export function App(): ReactElement {
   const [map, setMap] = useState<L.Map | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   // Whether the IM's GeoServer answers from this browser (only inside the IM network); the switch is hidden if not.
-  const [canUseTransportLines, setCanUseTransportLines] = useState<boolean>(false);
+  // Null until it is known.
+  const [canReachTransportLines, setCanReachTransportLines] = useState<boolean | null>(null);
+  const canUseTransportLines: boolean = canReachTransportLines === true;
   useEffect(() => {
     let isCancelled: boolean = false;
     void canReachTransportServer().then((isReachable: boolean) => {
-      if (!isCancelled) setCanUseTransportLines(isReachable);
+      if (!isCancelled) setCanReachTransportLines(isReachable);
     });
     return () => {
       isCancelled = true;
@@ -668,6 +671,7 @@ export function App(): ReactElement {
     () => (announcesSlowTraffic && hasWazeData ? findSlowTraffic(coveredAlerts, coveredLines, settings.slowTrafficLevels, isNearCameraForSlowTraffic) : null),
     [announcesSlowTraffic, hasWazeData, coveredAlerts, coveredLines, settings.slowTrafficLevels, isNearCameraForSlowTraffic],
   );
+  const announceableSlowTraffic: SlowTraffic[] | null = useBusStreetNotices(slowTraffic, settings.slowTrafficBusStreetsOnly, canReachTransportLines);
   const announceSlowTraffic = useCallback((newNotices: SlowTrafficNotice[]): void => {
     const currentSettings = settingsReference.current;
     const summary: string = newNotices.length === 1 ? describeSlowTraffic(newNotices[0]) : `${newNotices.length} demoras`;
@@ -685,7 +689,7 @@ export function App(): ReactElement {
       }
     }
   }, [showToast]);
-  const slowTrafficNotices: SlowTrafficNotice[] = useSlowTrafficNotices(slowTraffic, announceSlowTraffic);
+  const slowTrafficNotices: SlowTrafficNotice[] = useSlowTrafficNotices(announceableSlowTraffic, announceSlowTraffic);
 
   // Streets and corners of every accident and stopped vehicle are looked up as soon as it appears, two at a
   // time, so its drawer and its "Copiar información" / "Copiar fila" are ready when the operator opens it.
