@@ -3,8 +3,8 @@
 // changes on top. No React and no requests here. reportWord.ts and reportPdf.ts write the result as files.
 //
 // Every row comes from the map or from an operator. `isIncluded` says whether a row of the map goes in by itself:
-//   accidents         marked "Visto" and still active in Waze, with the direction they block, which starts as the one Waze
-//                     gives. One that ended leaves by itself and is only offered, marked "Se retiró", unless an operator
+//   accidents         marked "Visto" and still active in Waze, with what they block and in which direction. Both start like
+//                     the dropdowns of the incident's detail on the map (FeaturePopup.tsx) and are shared with them. One that ended leaves by itself and is only offered, marked "Se retiró", unless an operator
 //                     added it by hand. Opened ones without a decision are only offered; "No ubicable" is left out
 //   observations      nothing goes in by itself. Stopped vehicles are offered here, and "Agregar al reporte" in the detail
 //                     of a congestion, an accident or a stopped vehicle (AddToReportButton.tsx) puts them in from the map
@@ -13,7 +13,7 @@
 
 import type { ControllerMark, ControllerMarks, DayReportController, DayReportEdit, DayReportEvent, DayReportResponse, DayReportSection, LatitudeLongitude } from "../../shared/types";
 import type { OmniaController } from "../controllers/useControllerStatus";
-import { DIRECTION_OPTIONS, directionFromHeading } from "../events/eventReportRow";
+import { DEFAULT_OBSTRUCTION, DIRECTION_OPTIONS, directionFromHeading, type ReportChoices } from "../events/eventReportRow";
 import { distanceMeters } from "../map/geometry";
 import type { StreetLocation } from "../geocoding/streetLookup";
 import { SAME_INCIDENT_METERS } from "../trafficLights/incidentSources";
@@ -142,16 +142,60 @@ export interface ReportRow {
   isCustom: boolean;
 }
 
-// The choices of "Motivo" and "Afectación". "Motivo" is why the lights are off, which neither Omnia nor the sheet knows, so
-// an operator picks it or writes another one.
-export const DETAIL_OPTIONS: Record<"trafficLights" | "accidents", string[]> = {
-  trafficLights: ["UTE", "Falla de Antel", "Hurto de cables", "Siniestrado", "Corte programado", "Problema de cableado"],
-  accidents: [...DIRECTION_OPTIONS.map(directionDetail), "Corte total", "Sin afectación"],
+// The choices of "Motivo": why the lights are off, which neither Omnia nor the sheet knows, so an operator picks it or
+// writes another one.
+export const REASON_OPTIONS: string[] = ["UTE", "Falla de Antel", "Hurto de cables", "Siniestrado", "Corte programado", "Problema de cableado"];
+
+// "Afectación" of an accident is one sentence, "Obstruye 2 carriles al Norte", made of the two dropdowns that the map and
+// the document share. Only the sentence is stored (DayReportEdit.detail), so the files write it as it is.
+export const NO_OBSTRUCTION: string = "Sin afectación";
+
+// How each choice of "Tipo de obstrucción" (OBSTRUCTION_OPTIONS) starts the sentence, in the order of the list.
+export const OBSTRUCTION_SENTENCES: Record<string, string> = {
+  "Carril": "Obstruye 1 carril",
+  "Dos carriles": "Obstruye 2 carriles",
+  "Media calzada": "Obstruye media calzada",
+  "Corte total": "Corte total",
+  "Intersección": "Obstruye la intersección",
+  "Dársena de giro": "Obstruye la dársena de giro",
+  "Tránsito enlentecido": "Tránsito enlentecido",
+  [NO_OBSTRUCTION]: NO_OBSTRUCTION,
 };
 
-// "Este" -> "Dirección Este"; "" while unknown.
-export function directionDetail(direction: string): string {
-  return direction ? `Dirección ${direction}` : "";
+// "Norte" -> "al Norte"; "Sur y Norte" -> "al Sur y al Norte".
+export function towards(direction: string): string {
+  return `al ${direction.replace(" y ", " y al ")}`;
+}
+
+export function affectationDetail({ obstruction, direction }: ReportChoices): string {
+  const sentence: string | undefined = OBSTRUCTION_SENTENCES[obstruction];
+  if (!sentence) return direction ? `Dirección ${direction}` : "";
+  return direction && obstruction !== NO_OBSTRUCTION ? `${sentence} ${towards(direction)}` : sentence;
+}
+
+// Every sentence the dropdowns can make, to go back from a stored one to its two choices.
+const CHOICES_BY_DETAIL: Map<string, ReportChoices> = new Map(
+  ["", ...Object.keys(OBSTRUCTION_SENTENCES)].flatMap((obstruction: string) =>
+    ["", ...DIRECTION_OPTIONS]
+      .filter((direction: string) => !direction || obstruction !== NO_OBSTRUCTION)
+      .map((direction: string): [string, ReportChoices] => [affectationDetail({ obstruction, direction }), { obstruction, direction }]),
+  ),
+);
+
+// Undefined for a sentence that the dropdowns cannot make.
+export function affectationChoices(detail: string): ReportChoices | undefined {
+  return CHOICES_BY_DETAIL.get(detail);
+}
+
+// Whether "Afectación" is incomplete without a direction: the document then shows the direction in red and counts it in
+// "falta elegir".
+export function needsDirection(obstruction: string): boolean {
+  return obstruction !== NO_OBSTRUCTION;
+}
+
+export function isAffectationMissing(detail: string): boolean {
+  const choices: ReportChoices | undefined = affectationChoices(detail);
+  return choices !== undefined && (!choices.obstruction || (!choices.direction && needsDirection(choices.obstruction)));
 }
 
 // The keys of the rows that come from the map. Apps Script only takes letters, digits and a few signs in them.
@@ -239,7 +283,9 @@ function incidentCandidates(report: DayReportResponse, locationOf: (coordinates:
       key: keys.map(eventRowKey).find((key: string) => report.edits[key]) ?? eventRowKey(keys[0]),
       section: isAccident ? "accidents" : "observations",
       place: isAccident ? place : `Vehículo detenido en ${place}`,
-      detail: isAccident ? directionDetail(directionFromHeading(members.find((member: DayReportEvent) => typeof member.heading === "number")?.heading ?? null)) : "",
+      detail: isAccident
+        ? affectationDetail({ obstruction: DEFAULT_OBSTRUCTION, direction: directionFromHeading(members.find((member: DayReportEvent) => typeof member.heading === "number")?.heading ?? null) })
+        : "",
       source: [clockLabel(first.startedAt), first.label, review ? `Visto por ${review.reviewerName}` : `Abierto por ${openedBy}, sin marcar`, comment].filter(Boolean).join(" · "),
       isIncluded: isAccident && Boolean(review) && endedAt === null,
       startedAt: first.startedAt,

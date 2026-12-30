@@ -7,7 +7,7 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import type { ControllerMark, ControllerMarkState, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { ControllerMark, ControllerMarkState, DayReportEdit, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -25,7 +25,7 @@ import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeA
 import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
-import { describePlace, directionDetail, eventRowKey, lineRowKey } from "../dayReport/reportContent";
+import { affectationChoices, affectationDetail, describePlace, eventRowKey, lineRowKey } from "../dayReport/reportContent";
 import { AddToReportButton, type ReportEditing } from "./AddToReportButton";
 import { PostMenuList } from "./PostMenuList";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
@@ -115,6 +115,26 @@ function useReportChoices(source: ReportSource, identifier: string): [ReportChoi
   return [choices, (change: Partial<ReportChoices>) => setChoices((previous: ReportChoices) => ({ ...previous, ...change }))];
 }
 
+// The same choices for an accident, shared by every operator and with "Afectación" in the "Reporte de tránsito" document
+// (src/components/ReportDocument.tsx): both read and write the row's `detail`. Until someone picks, each shows Waze's
+// preset. `rowKeys` are the rows of the incident's reports and `ownKey` the one of the report on screen; without
+// `isShared` (stopped vehicles, plain reports) the choices stay in this popup.
+function useSharedReportChoices(source: ReportSource, identifier: string, isShared: boolean, rowKeys: string[], ownKey: string, reportEditing: ReportEditing, onNotify: (message: string, isOk: boolean) => void): [ReportChoices, (change: Partial<ReportChoices>) => void] {
+  const [ownChoices, changeOwnChoices] = useReportChoices(source, identifier);
+  if (!isShared) return [ownChoices, changeOwnChoices];
+  const key: string = rowKeys.find((rowKey: string) => reportEditing.edits[rowKey]) ?? ownKey;
+  const edit: DayReportEdit | undefined = reportEditing.edits[key];
+  const picked: ReportChoices | undefined = edit?.detail === undefined ? undefined : affectationChoices(edit.detail);
+  const choices: ReportChoices = picked ? { obstruction: picked.obstruction || ownChoices.obstruction, direction: picked.direction } : ownChoices;
+  const change = (changed: Partial<ReportChoices>): void => {
+    changeOwnChoices({ ...choices, ...changed });
+    if (!reportEditing.isLoaded) return onNotify("El cambio quedó solo en esta pantalla: todavía no se pudo leer el reporte", false);
+    // "edited" does not put the accident in the document; one that was added or removed stays so.
+    reportEditing.changeRow(key, { state: edit?.state ?? "edited", section: "accidents", place: edit?.place, detail: affectationDetail({ ...choices, ...changed }) });
+  };
+  return [choices, change];
+}
+
 // "Dirección" and "Tipo de obstrucción" as two rows of the detail table, each with a small dropdown holding the
 // incident sheet's options. "Dirección" can be left as "Sin dato" when Waze gave none.
 function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<ReportChoices>) => void): Array<[string, ReactNode]> {
@@ -131,7 +151,8 @@ function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<Rep
     [
       "Tipo de obstrucción",
       <select key="obstruction" className="select-input row-select" aria-label="Tipo de obstrucción" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
-        {OBSTRUCTION_OPTIONS.map((option: string) => (
+        {/* "Sin afectación" is only a choice of the report, and shows here when it was picked there. */}
+        {[...OBSTRUCTION_OPTIONS, ...(OBSTRUCTION_OPTIONS.includes(choices.obstruction) ? [] : [choices.obstruction])].map((option: string) => (
           <option key={option} value={option}>{option}</option>
         ))}
       </select>,
@@ -423,8 +444,9 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
-  const [choices, changeChoices] = useReportChoices({ alert, trackedEvent }, source?.identifier ?? "");
   const isCrash: boolean = (alert?.priorityKind ?? trackedEvent?.kind) === "accident";
+  const rowKeys: string[] = (trackedEvent?.incidentIdentifiers ?? [source?.identifier ?? ""]).map(eventRowKey);
+  const [choices, changeChoices] = useSharedReportChoices({ alert, trackedEvent }, source?.identifier ?? "", isCrash && trackedEvent !== undefined, rowKeys, eventRowKey(source?.identifier ?? ""), reportEditing, onNotify);
   const transportLineNames: string[] | null = useTransportLineNames(isCrash ? source?.coordinates : undefined);
   if (!source) return null;
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
@@ -501,12 +523,12 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         {isPriority && (
           <AddToReportButton
             reportEditing={reportEditing}
-            rowKeys={(trackedEvent?.incidentIdentifiers ?? [source.identifier]).map(eventRowKey)}
+            rowKeys={rowKeys}
             isIncluded={isCrash && trackedEvent?.review?.status === "confirmed" && trackedEvent.isActive}
             onNotify={onNotify}
             buildRow={async () => {
               const place: string = describePlace(await settledLocation(source.coordinates, source.street, location), source.street);
-              return isCrash ? { section: "accidents", place, detail: directionDetail(choices.direction) } : { section: "observations", place: `Vehículo detenido en ${place}${choices.direction ? `, dirección ${choices.direction}` : ""}` };
+              return isCrash ? { section: "accidents", place, detail: affectationDetail(choices) } : { section: "observations", place: `Vehículo detenido en ${place}${choices.direction ? `, dirección ${choices.direction}` : ""}` };
             }}
           />
         )}

@@ -45,18 +45,21 @@ function formatSheetTime(timestamp: number): string {
 export const OBSTRUCTION_OPTIONS: string[] = ["Corte total", "Media calzada", "Carril", "Dársena de giro", "Tránsito enlentecido", "Intersección", "Dos carriles"];
 export const DIRECTION_OPTIONS: string[] = ["Este", "Oeste", "Norte", "Sur", "Norte y Oeste", "Norte y Este", "Sur y Este", "Sur y Oeste", "Sur y Norte", "Este y Oeste"];
 
+// What an accident or a stopped vehicle starts with: Waze does not say how much of the street it takes.
+export const DEFAULT_OBSTRUCTION: string = "Carril";
+
 // What the operator picked in the popup; an empty direction means "unknown" and is copied empty.
 export interface ReportChoices {
   obstruction: string;
   direction: string;
 }
 
-// Degrees (0 = north, 90 = east) -> one of the sheet's directions, using the diagonal ones ("Norte y Este")
-// for headings between two cardinal points.
+// Degrees (0 = north, 90 = east) -> the closest of the four cardinal directions. The sheet's options with two
+// directions mean that both are obstructed, which one driver's heading cannot tell, so only the operator picks them.
 export function directionFromHeading(heading: number | null): string {
   if (heading === null) return "";
-  const names: string[] = ["Norte", "Norte y Este", "Este", "Sur y Este", "Sur", "Sur y Oeste", "Oeste", "Norte y Oeste"];
-  return names[Math.round((((heading % 360) + 360) % 360) / 45) % 8];
+  const names: string[] = ["Norte", "Este", "Sur", "Oeste"];
+  return names[Math.round((((heading % 360) + 360) % 360) / 90) % 4];
 }
 
 // Compass bearing from the first to the last point of a line, for the direction a jam runs.
@@ -70,9 +73,10 @@ function bearingOfLine(coordinates: LatitudeLongitude[]): number | null {
 }
 
 // The popup's starting values: the obstruction from the kind of report and the direction from Waze's heading
-// (or the direction the jam line runs).
+// (or the direction the jam line runs). An event that already left the feed has no alert, so its heading comes
+// from the shared tracked event, as in the daily report (src/dayReport/reportContent.ts).
 export function defaultReportChoices(source: ReportSource): ReportChoices {
-  const heading: number | null = source.line ? bearingOfLine(source.line.coordinates) : source.alert?.heading ?? null;
+  const heading: number | null = source.line ? bearingOfLine(source.line.coordinates) : source.alert?.heading ?? source.trackedEvent?.heading ?? null;
   return { obstruction: classify(source).obstruction, direction: directionFromHeading(heading) };
 }
 
@@ -80,9 +84,9 @@ export function defaultReportChoices(source: ReportSource): ReportChoices {
 function classify(source: ReportSource): { incident: string; obstruction: string } {
   if (source.line) return { incident: "Demora", obstruction: "Tránsito enlentecido" };
   const kind: string = source.alert?.priorityKind ?? source.trackedEvent?.kind ?? "";
-  if (kind === "accident") return { incident: "Siniestro", obstruction: "Carril" };
-  if (kind === "stopped") return { incident: "Vehículo detenido", obstruction: "Carril" };
-  return { incident: source.alert?.label ?? "", obstruction: "Carril" };
+  if (kind === "accident") return { incident: "Siniestro", obstruction: DEFAULT_OBSTRUCTION };
+  if (kind === "stopped") return { incident: "Vehículo detenido", obstruction: DEFAULT_OBSTRUCTION };
+  return { incident: source.alert?.label ?? "", obstruction: DEFAULT_OBSTRUCTION };
 }
 
 // Builds the row. `operatorFirstName` fills "Recibe" and "Registra"; `choices` are the popup's dropdowns

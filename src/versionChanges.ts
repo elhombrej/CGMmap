@@ -21,10 +21,19 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.81.0",
+    version: "2.82.0",
+    date: "2026-12-30",
+    changes: [
+      "En el reporte, la afectación de cada siniestro dice qué obstruye y hacia dónde, por ejemplo “Obstruye 2 carriles al Norte”. Son dos listas y ya vienen completas con lo que muestra el mapa.",
+      "La dirección y el tipo de obstrucción de un siniestro son los mismos en el mapa y en el reporte, para todos: si alguien los cambia en un lugar, cambian en el otro.",
+    ],
+  },
+  {
+    version: "2.81.1",
     date: "2026-12-30",
     changes: [
       "“Tiempos de viaje” tiene una pestaña nueva, “Configuración”: soltá ahí la planilla de tiempos de viaje (.xlsb) y el histórico se actualiza para todos.",
+      "En el detalle de un incidente, “Dirección” viene con una sola: Norte, Sur, Este u Oeste. Si afecta a dos, se elige de la lista. También aparece en los incidentes que Waze ya retiró.",
     ],
   },
   {
