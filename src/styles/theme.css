@@ -1229,6 +1229,7 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .report-page select { cursor: pointer; }
 .report-page select.is-missing { color: #b42318; font-weight: 600; }
 .report-page .report-minutes { font-weight: 700; }
+.report-page .report-other-reason { border-color: #8a8a8a; background: #fff; }
 /* Only on screen, not in the files: the times fill in by themselves, unless someone typed one. */
 .report-automatic { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 500; }
 .report-typed { display: block; width: 100%; padding: 0; border: 0; background: none; color: #b42318; font: inherit; font-size: 10.5px; text-decoration: underline; cursor: pointer; }

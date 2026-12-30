@@ -58,7 +58,7 @@ interface ReportDocumentProps {
 
 // A text of the page that turns into a field under the mouse. It is sent when the operator leaves it, so what others
 // change meanwhile does not interrupt the typing.
-function EditableText({ value, label, isMultiline, className, onChange }: { value: string; label: string; isMultiline?: boolean; className?: string; onChange: (text: string) => void }): ReactElement {
+function EditableText({ value, label, isMultiline, className, placeholder, isFocused, onChange }: { value: string; label: string; isMultiline?: boolean; className?: string; placeholder?: string; isFocused?: boolean; onChange: (text: string) => void }): ReactElement {
   const [draft, setDraft] = useState<string | null>(null);
   const finish = (): void => {
     if (draft !== null && draft.trim() !== value) onChange(draft.trim());
@@ -67,6 +67,8 @@ function EditableText({ value, label, isMultiline, className, onChange }: { valu
   const shared = {
     className,
     value: draft ?? value,
+    placeholder,
+    autoFocus: isFocused,
     "aria-label": label,
     title: "Clic para corregir",
     onChange: (change: { target: { value: string } }) => setDraft(change.target.value.replace(/\n/g, " ")),
@@ -74,6 +76,30 @@ function EditableText({ value, label, isMultiline, className, onChange }: { valu
     onKeyDown: (keyDown: { key: string; currentTarget: HTMLElement }) => keyDown.key === "Enter" && keyDown.currentTarget.blur(),
   };
   return isMultiline ? <textarea rows={1} {...shared} /> : <input type="text" {...shared} />;
+}
+
+const OTHER_REASON: string = "other";
+
+// "Motivo" of a traffic light: one of the list, or "Otro" with a field below to write it.
+function ReasonField({ value, label, onChange }: { value: string; label: string; onChange: (reason: string) => void }): ReactElement {
+  const options: string[] = DETAIL_OPTIONS.trafficLights;
+  // "Otro" was picked and nothing is written yet, so the value alone does not tell.
+  const [isWriting, setIsWriting] = useState<boolean>(false);
+  const isOther: boolean = value ? !options.includes(value) : isWriting;
+  const pick = (choice: string): void => {
+    setIsWriting(choice === OTHER_REASON);
+    onChange(choice === OTHER_REASON ? "" : choice);
+  };
+  return (
+    <>
+      <select className={value ? "" : "is-missing"} value={isOther ? OTHER_REASON : value} aria-label={label} onChange={(change) => pick(change.target.value)}>
+        <option value="">Elegir…</option>
+        {options.map((option: string) => <option key={option} value={option}>{option}</option>)}
+        <option value={OTHER_REASON}>Otro…</option>
+      </select>
+      {isOther && <EditableText isMultiline className="report-other-reason" value={value} label={`${label}, otro`} placeholder="Escribir el motivo" isFocused={isWriting} onChange={onChange} />}
+    </>
+  );
 }
 
 // Beside a row whose incident is no longer in Waze. Only for the operator: the files never have it.
@@ -223,6 +249,7 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
   };
 
   const renderDetail = (section: "trafficLights" | "accidents", row: ReportRow): ReactElement => {
+    if (section === "trafficLights") return <ReasonField value={row.detail} label={`Motivo de ${row.place}`} onChange={(reason: string) => rewriteRow(section, row, { detail: reason })} />;
     const options: string[] = row.detail && !DETAIL_OPTIONS[section].includes(row.detail) ? [row.detail, ...DETAIL_OPTIONS[section]] : DETAIL_OPTIONS[section];
     const name: string = SECTION_TITLES[section].header[1];
     return (
