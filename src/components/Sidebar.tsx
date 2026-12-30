@@ -556,6 +556,8 @@ function WazeOptions({ settings, updateSettings }: { settings: UserSettings; upd
       </SwitchGroup>
       <SwitchGroup groupKey="slowTrafficLevels" title="Avisar demoras" summary={levelSummary} settings={settings} updateSettings={updateSettings}>
         <p className="small muted switch-note">Elegí qué niveles de Waze avisan. Solo avisan las demoras a {SLOW_TRAFFIC_CAMERA_RADIUS_METERS} m o menos de una cámara; el resto se ve en el mapa sin avisar.</p>
+        <ToggleRow label="Solo calles con ómnibus" isChecked={settings.slowTrafficBusStreetsOnly} onChange={(isChecked) => updateSettings({ slowTrafficBusStreetsOnly: isChecked })} />
+        <p className="small muted switch-note">Avisa solo en las calles por donde pasan ómnibus, según los recorridos de la Intendencia. Apagado, avisa en todas. Fuera de la red de la Intendencia los recorridos no se pueden leer y también avisa en todas.</p>
         {SLOW_TRAFFIC_LEVELS.map(({ level, label }) => (
           <ToggleRow key={level} label={label} isChecked={chosenLevels.includes(level)} onChange={() => toggleLevel(level)} />
         ))}

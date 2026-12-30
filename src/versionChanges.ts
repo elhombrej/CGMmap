@@ -21,6 +21,13 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.77.0",
+    date: "2026-12-30",
+    changes: [
+      "Las demoras avisan solo en las calles por donde pasan ómnibus. En el mapa se siguen viendo todas. Se cambia en las opciones de “Waze”, en “Avisar demoras”.",
+    ],
+  },
+  {
     version: "2.76.0",
     date: "2026-12-29",
     changes: [
