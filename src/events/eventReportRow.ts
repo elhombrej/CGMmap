@@ -45,6 +45,9 @@ function formatSheetTime(timestamp: number): string {
 export const OBSTRUCTION_OPTIONS: string[] = ["Corte total", "Media calzada", "Carril", "Dársena de giro", "Tránsito enlentecido", "Intersección", "Dos carriles"];
 export const DIRECTION_OPTIONS: string[] = ["Este", "Oeste", "Norte", "Sur", "Norte y Oeste", "Norte y Este", "Sur y Este", "Sur y Oeste", "Sur y Norte", "Este y Oeste"];
 
+// What an accident or a stopped vehicle starts with: Waze does not say how much of the street it takes.
+export const DEFAULT_OBSTRUCTION: string = "Carril";
+
 // What the operator picked in the popup; an empty direction means "unknown" and is copied empty.
 export interface ReportChoices {
   obstruction: string;
@@ -81,9 +84,9 @@ export function defaultReportChoices(source: ReportSource): ReportChoices {
 function classify(source: ReportSource): { incident: string; obstruction: string } {
   if (source.line) return { incident: "Demora", obstruction: "Tránsito enlentecido" };
   const kind: string = source.alert?.priorityKind ?? source.trackedEvent?.kind ?? "";
-  if (kind === "accident") return { incident: "Siniestro", obstruction: "Carril" };
-  if (kind === "stopped") return { incident: "Vehículo detenido", obstruction: "Carril" };
-  return { incident: source.alert?.label ?? "", obstruction: "Carril" };
+  if (kind === "accident") return { incident: "Siniestro", obstruction: DEFAULT_OBSTRUCTION };
+  if (kind === "stopped") return { incident: "Vehículo detenido", obstruction: DEFAULT_OBSTRUCTION };
+  return { incident: source.alert?.label ?? "", obstruction: DEFAULT_OBSTRUCTION };
 }
 
 // Builds the row. `operatorFirstName` fills "Recibe" and "Registra"; `choices` are the popup's dropdowns

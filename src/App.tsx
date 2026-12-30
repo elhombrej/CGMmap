@@ -1314,7 +1314,7 @@ export function App(): ReactElement {
   const dayReport = useDayReport(isCommunicationOpen || selection?.kind === "line" || selectedIncident !== undefined, settings.userName, notify);
   const reportEdits = dayReport.report?.edits;
   const changeReportRow = dayReport.changeRow;
-  const reportEditing: ReportEditing = useMemo(() => ({ edits: reportEdits ?? {}, changeRow: changeReportRow }), [reportEdits, changeReportRow]);
+  const reportEditing: ReportEditing = useMemo(() => ({ edits: reportEdits ?? {}, isLoaded: reportEdits !== undefined, changeRow: changeReportRow }), [reportEdits, changeReportRow]);
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
     if (selection.kind === "alert" || selection.kind === "event") {

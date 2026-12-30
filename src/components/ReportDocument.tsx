@@ -12,18 +12,25 @@ import { fetchApiText } from "../api";
 import { saveFile } from "../busCameras/videoSnapshot";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import {
+  affectationChoices,
+  affectationDetail,
   applyEdits,
   buildCandidates,
   clockLabel,
   currentDelivery,
   DELIVERIES,
   deliveryTime,
-  DETAIL_OPTIONS,
   eventPlaces,
   formatReportDate,
+  isAffectationMissing,
   isDeliveryOpen,
   minutesByRoute,
+  needsDirection,
+  NO_OBSTRUCTION,
+  OBSTRUCTION_SENTENCES,
+  REASON_OPTIONS,
   reportFileName,
+  towards,
   TRAVEL_ROUTES,
   type Delivery,
   type DeliveryName,
@@ -35,6 +42,7 @@ import {
   type TravelRoute,
 } from "../dayReport/reportContent";
 import type { DayReport } from "../dayReport/useDayReport";
+import { DIRECTION_OPTIONS, type ReportChoices } from "../events/eventReportRow";
 import { knownLocation, lookUpLocation } from "../geocoding/streetLookup";
 import { Icon } from "../icons";
 import type { TrafficLightGroup } from "../trafficLights/useTrafficLightReports";
@@ -82,7 +90,7 @@ const OTHER_REASON: string = "other";
 
 // "Motivo" of a traffic light: one of the list, or "Otro" with a field below to write it.
 function ReasonField({ value, label, onChange }: { value: string; label: string; onChange: (reason: string) => void }): ReactElement {
-  const options: string[] = DETAIL_OPTIONS.trafficLights;
+  const options: string[] = REASON_OPTIONS;
   // "Otro" was picked and nothing is written yet, so the value alone does not tell.
   const [isWriting, setIsWriting] = useState<boolean>(false);
   const isOther: boolean = value ? !options.includes(value) : isWriting;
@@ -98,6 +106,29 @@ function ReasonField({ value, label, onChange }: { value: string; label: string;
         <option value={OTHER_REASON}>Otro…</option>
       </select>
       {isOther && <EditableText isMultiline className="report-other-reason" value={value} label={`${label}, otro`} placeholder="Escribir el motivo" isFocused={isWriting} onChange={onChange} />}
+    </>
+  );
+}
+
+// "Afectación" of an accident: what it blocks and in which direction, read together as one sentence. They are the same two
+// dropdowns as in the incident's detail on the map, and a change in either place reaches the other.
+function AffectationField({ value, place, onChange }: { value: string; place: string; onChange: (detail: string) => void }): ReactElement {
+  // A sentence the lists cannot make stays as one more choice until another is picked.
+  const known: ReportChoices | undefined = affectationChoices(value);
+  const choices: ReportChoices = known ?? { obstruction: value, direction: "" };
+  return (
+    <>
+      <select className={choices.obstruction ? "" : "is-missing"} value={choices.obstruction} aria-label={`Afectación de ${place}`} onChange={(change) => onChange(affectationDetail({ ...choices, obstruction: change.target.value }))}>
+        <option value="">Elegir…</option>
+        {!known && <option value={value}>{value}</option>}
+        {Object.entries(OBSTRUCTION_SENTENCES).map(([obstruction, sentence]: [string, string]) => <option key={obstruction} value={obstruction}>{sentence}</option>)}
+      </select>
+      {known && choices.obstruction !== NO_OBSTRUCTION && (
+        <select className={!choices.direction && needsDirection(choices.obstruction) ? "is-missing" : ""} value={choices.direction} aria-label={`Dirección de ${place}`} onChange={(change) => onChange(affectationDetail({ ...choices, direction: change.target.value }))}>
+          <option value="">Sin dirección</option>
+          {DIRECTION_OPTIONS.map((direction: string) => <option key={direction} value={direction}>{towards(direction)}</option>)}
+        </select>
+      )}
     </>
   );
 }
@@ -204,10 +235,15 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
     const previous: DayReportEdit | undefined = report?.edits[row.key];
     changeRow(row.key, { state: previous?.state === "added" ? "added" : "edited", section, place: previous?.place, detail: previous?.detail, ...change });
   };
-  const removeRow = (section: RowSection, row: ReportRow): void => changeRow(row.key, row.isCustom ? null : { state: "removed", section });
-  // A row that goes in by itself only needs its "removed" forgotten. Any other keeps its text, in case the map forgets it.
-  const addCandidate = (candidate: ReportCandidate): void =>
-    changeRow(candidate.key, candidate.isIncluded ? null : { state: "added", section: candidate.section, place: candidate.place, detail: candidate.detail });
+  const removeRow = (section: RowSection, row: ReportRow): void => changeRow(row.key, row.isCustom ? null : { state: "removed", section, detail: report?.edits[row.key]?.detail });
+  // A row that goes in by itself only needs its "removed" forgotten, but not the "Afectación" someone chose, which the map
+  // shows too. Any other keeps its text, in case the map forgets it.
+  const addCandidate = (candidate: ReportCandidate): void => {
+    const { key, section, place, detail } = candidate;
+    if (!candidate.isIncluded) return changeRow(key, { state: "added", section, place, detail });
+    const chosenDetail: string | undefined = report?.edits[key]?.detail;
+    changeRow(key, chosenDetail === undefined ? null : { state: "edited", section, detail: chosenDetail });
+  };
   const addOwnRow = (section: RowSection): void => {
     changeRow(`own:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, { state: "added", section, place: "", detail: "" });
     setOpenSection(null);
@@ -250,14 +286,7 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
 
   const renderDetail = (section: "trafficLights" | "accidents", row: ReportRow): ReactElement => {
     if (section === "trafficLights") return <ReasonField value={row.detail} label={`Motivo de ${row.place}`} onChange={(reason: string) => rewriteRow(section, row, { detail: reason })} />;
-    const options: string[] = row.detail && !DETAIL_OPTIONS[section].includes(row.detail) ? [row.detail, ...DETAIL_OPTIONS[section]] : DETAIL_OPTIONS[section];
-    const name: string = SECTION_TITLES[section].header[1];
-    return (
-      <select className={row.detail ? "" : "is-missing"} value={row.detail} aria-label={`${name} de ${row.place}`} onChange={(change) => rewriteRow(section, row, { detail: change.target.value })}>
-        <option value="">Elegir…</option>
-        {options.map((option: string) => <option key={option} value={option}>{option}</option>)}
-      </select>
-    );
+    return <AffectationField value={row.detail} place={row.place} onChange={(detail: string) => rewriteRow(section, row, { detail })} />;
   };
 
   const renderSection = (section: RowSection, { rows, offered }: SectionRows): ReactElement => {
@@ -321,7 +350,9 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
     );
   };
 
-  const missingDetails: number = sections ? (["trafficLights", "accidents"] as const).reduce((total: number, section) => total + sections[section].rows.filter((row: ReportRow) => !row.detail).length, 0) : 0;
+  const missingDetails: number = sections
+    ? sections.trafficLights.rows.filter((row: ReportRow) => !row.detail).length + sections.accidents.rows.filter((row: ReportRow) => isAffectationMissing(row.detail)).length
+    : 0;
   const status: string = errorMessage
     ? `No se pudo cargar el reporte: ${errorMessage}`
     : !report

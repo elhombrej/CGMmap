@@ -161,6 +161,8 @@ The sidebar tiles open their own right drawers, which load their information as 
     Controllers that are off or flashing and accidents marked "Visto" and still active in Waze go in alone, and leave
     when they end, unless an operator added them; the rest of the day is offered to
     add with a click, and congestions and stopped vehicles have "Agregar al reporte" in "Detalle", Monday to Friday until 18:00.
+    The "Afectación" of an accident says what it blocks and in which direction ("Obstruye 2 carriles al Norte"): the
+    same two dropdowns as in its "Detalle" on the map, filled in the same way and shared by everybody in both places.
     The "Motivo" of a traffic light starts empty: the operator picks it from a list or writes another one.
     The day's events, controllers and edits are Script Properties `dr:<day>:...` (`apps-script/DayReport.gs`), read
     with `?src=dayreport` and deleted on a later day. The controllers come from browsers with the CGM Conector.

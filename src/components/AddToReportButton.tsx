@@ -1,6 +1,7 @@
 // "Agregar al reporte" in the detail of a congestion, an accident or a stopped vehicle (FeaturePopup.tsx): puts it in the
 // shared "Reporte de tránsito" document (src/components/ReportDocument.tsx), and takes it out again. A congestion or a
-// stopped vehicle is a line of "Observaciones"; an accident goes to its own table with the direction it blocks.
+// stopped vehicle is a line of "Observaciones"; an accident goes to its own table with what it blocks and in
+// which direction (useSharedReportChoices in FeaturePopup.tsx).
 // Only shown in report time, Monday to Friday until 18:00; the document itself is always there.
 
 import type { ReactElement } from "react";
@@ -11,6 +12,8 @@ import { Icon } from "../icons";
 // The shared changes of the document and how to add one, from src/dayReport/useDayReport.ts through App.tsx.
 export interface ReportEditing {
   edits: Record<string, DayReportEdit>;
+  // False until the changes of the others were read: writing over a row before that could undo one of them.
+  isLoaded: boolean;
   changeRow: (key: string, edit: DayReportEdit | null) => void;
 }
 
@@ -36,7 +39,8 @@ export function AddToReportButton({ reportEditing, rowKeys, isIncluded, buildRow
 
   const toggle = async (): Promise<void> => {
     const row = await buildRow();
-    if (isInReport) changeRow(key, isIncluded ? { state: "removed", section: row.section } : null);
+    // Out of the report, an accident still keeps the "Afectación" that the map shows to everyone.
+    if (isInReport) changeRow(key, isIncluded || row.detail ? { state: isIncluded ? "removed" : "edited", section: row.section, detail: row.detail } : null);
     else changeRow(key, { state: "added", ...row });
     onNotify(isInReport ? "Quitado del reporte" : "Agregado al reporte", true);
   };

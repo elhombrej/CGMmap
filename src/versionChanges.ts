@@ -21,6 +21,14 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.82.0",
+    date: "2026-12-30",
+    changes: [
+      "En el reporte, la afectación de cada siniestro dice qué obstruye y hacia dónde, por ejemplo “Obstruye 2 carriles al Norte”. Son dos listas y ya vienen completas con lo que muestra el mapa.",
+      "La dirección y el tipo de obstrucción de un siniestro son los mismos en el mapa y en el reporte, para todos: si alguien los cambia en un lugar, cambian en el otro.",
+    ],
+  },
+  {
     version: "2.81.1",
     date: "2026-12-30",
     changes: [
