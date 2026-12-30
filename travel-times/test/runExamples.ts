@@ -8,7 +8,8 @@
 // 2. Frozen reports. Reporte Final and the two parcial reports keep what was
 //    published on 20 Oct, 30 Nov and 1 Dec 2026. These are checked with
 //    src/travelTimes/publishReference.json, the trimmed file the app ships,
-//    so the test also proves that trimming kept everything needed.
+//    so the test also proves that trimming kept everything needed. Copies of
+//    the workbook without those sheets have no reports, and this is skipped.
 //
 // 3. Morning shift. The workbook has no examples for the 7 morning points, so
 //    these checks cover what the app adds for them: the reference has their
@@ -242,24 +243,28 @@ function main(): void {
   });
 
   console.log("\nFrozen reports, using the app's publishReference.json");
-  const groups: Map<string, ReportRowFixture[]> = new Map();
-  examples.reports.forEach((row: ReportRowFixture) => {
-    const key: string = `${row.source}|${row.vms}|${row.weekday}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  });
-  const results: ReportCheck[] = [];
-  groups.forEach((rows: ReportRowFixture[]) => results.push(...checkReportGroup(rows, appReference)));
+  if (examples.reports.length === 0) {
+    console.log("  SKIPPED: this copy of the workbook has no report sheets");
+  } else {
+    const groups: Map<string, ReportRowFixture[]> = new Map();
+    examples.reports.forEach((row: ReportRowFixture) => {
+      const key: string = `${row.source}|${row.vms}|${row.weekday}`;
+      groups.set(key, [...(groups.get(key) ?? []), row]);
+    });
+    const results: ReportCheck[] = [];
+    groups.forEach((rows: ReportRowFixture[]) => results.push(...checkReportGroup(rows, appReference)));
 
-  const roundingMisses: ReportCheck[] = results.filter((result: ReportCheck) => result.roundingResult !== result.reportedMinutes);
-  const estimable: ReportCheck[] = results.filter((result: ReportCheck) => result.isEstimable);
-  const endToEndMisses: ReportCheck[] = estimable.filter((result: ReportCheck) => result.calculatedMinutes !== result.reportedMinutes);
-  console.log(`  ${roundingMisses.length === 0 ? "PASS" : "FAIL"} Rounding and limits: ${results.length - roundingMisses.length}/${results.length} reported estimates give the reported minutes`);
-  roundingMisses.slice(0, 10).forEach((result: ReportCheck) => console.log(`    ${result.label}: reported ${result.reportedMinutes}, rule gives ${String(result.roundingResult)}`));
-  console.log(`  ${endToEndMisses.length === 0 ? "PASS" : "FAIL"} Full calculation: ${estimable.length - endToEndMisses.length}/${estimable.length} slots give the reported minutes`);
-  endToEndMisses.slice(0, 10).forEach((result: ReportCheck) => console.log(`    ${result.label}: reported ${result.reportedMinutes}, calculated ${String(result.calculatedMinutes)}`));
-  const largestDifference: number = Math.max(0, ...estimable.map((result: ReportCheck) => Math.abs(result.estimateDifferenceSeconds ?? 0)));
-  console.log(`  Largest estimate difference vs report: ${largestDifference} s`);
-  hasFailure ||= roundingMisses.length > 0 || endToEndMisses.length > 0;
+    const roundingMisses: ReportCheck[] = results.filter((result: ReportCheck) => result.roundingResult !== result.reportedMinutes);
+    const estimable: ReportCheck[] = results.filter((result: ReportCheck) => result.isEstimable);
+    const endToEndMisses: ReportCheck[] = estimable.filter((result: ReportCheck) => result.calculatedMinutes !== result.reportedMinutes);
+    console.log(`  ${roundingMisses.length === 0 ? "PASS" : "FAIL"} Rounding and limits: ${results.length - roundingMisses.length}/${results.length} reported estimates give the reported minutes`);
+    roundingMisses.slice(0, 10).forEach((result: ReportCheck) => console.log(`    ${result.label}: reported ${result.reportedMinutes}, rule gives ${String(result.roundingResult)}`));
+    console.log(`  ${endToEndMisses.length === 0 ? "PASS" : "FAIL"} Full calculation: ${estimable.length - endToEndMisses.length}/${estimable.length} slots give the reported minutes`);
+    endToEndMisses.slice(0, 10).forEach((result: ReportCheck) => console.log(`    ${result.label}: reported ${result.reportedMinutes}, calculated ${String(result.calculatedMinutes)}`));
+    const largestDifference: number = Math.max(0, ...estimable.map((result: ReportCheck) => Math.abs(result.estimateDifferenceSeconds ?? 0)));
+    console.log(`  Largest estimate difference vs report: ${largestDifference} s`);
+    hasFailure ||= roundingMisses.length > 0 || endToEndMisses.length > 0;
+  }
 
   console.log(hasFailure ? "\nSome checks failed." : "\nAll checks passed.");
   process.exitCode = hasFailure ? 1 : 0;

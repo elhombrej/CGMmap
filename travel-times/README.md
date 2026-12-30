@@ -8,8 +8,9 @@ The calculation from the "Tiempos De Viaje Formatter" workbook (sheet
 
 - `../src/travelTimes/publishCalculator.ts`: the calculation the app runs.
 - `../src/travelTimes/publishReference.json`: what the calculation needs from
-  the workbook (limits, shift slots, historic average and variation), built by
-  `tools/buildPublishReference.ts`. It holds no operator names.
+  the workbook (limits, shift slots, historic average and variation, and the
+  first and last day of the history), built by `tools/buildPublishReference.ts`.
+  It holds no operator names.
 - `../src/travelTimes/shifts.ts`: the two shifts and their routes' paste order.
 - `../src/travelTimes/acyclicaPaste.ts`: reads the Acyclica copy an operator
   pastes into the app, to compare it with the app's own values.
@@ -42,6 +43,17 @@ one before. On the routes that have both, that is within 0.08 % at the median
 and 0.85 % at most; the list marks the route as "variación estimada del
 promedio".
 
+## Update the history
+
+With a newer copy of the workbook, run the four commands below and commit
+`publishReference.json`. The extraction reads the whole history sheet and stops
+if the pivot tables were not refreshed after new days were added.
+
+| Copy of the workbook | History |
+|---|---|
+| First copy | 2 June 2025 to 11 December 2025 |
+| "Diciembre (operador 1)" | 2 June 2025 to 4 December 2026 |
+
 ## Run the tests locally
 
 ```bash
@@ -53,13 +65,13 @@ npm test
 
 ## What the tests check
 
-1. **Live sheets.** The three Presentacion sheets as Excel last calculated
-   them. Every historic value, estimate and published minute must match
-   exactly.
+1. **Live sheets.** The Presentacion sheets (one or three, depending on the
+   copy) as Excel last calculated them. Every historic value, estimate and
+   published minute must match exactly.
 2. **Frozen reports.** Reporte Final and the two parcial reports. Each
    reported estimate must give the reported minutes, and the full calculation
-   is compared with what was published.
-3. **Morning shift.** The workbook has no morning examples, so this checks the
+   is compared with what was published. Skipped when the copy has no reports.
+3. **Morning shift.** Not every copy has a morning example, so this checks the
    morning routes have limits and a full history, give minutes inside their
    limits, and that a morning paste is read in the right order.
 4. **Paste reader.** Headers, bare pastes, swapped columns and a one-row offset.

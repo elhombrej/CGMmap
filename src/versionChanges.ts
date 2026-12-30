@@ -21,6 +21,13 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.79.0",
+    date: "2026-12-30",
+    changes: [
+      "Tiempos de viaje: los minutos a publicar usan el histórico actualizado, con datos hasta el 4 de diciembre de 2026. Antes llegaba hasta diciembre de 2025.",
+    ],
+  },
+  {
     version: "2.77.0",
     date: "2026-12-30",
     changes: [
