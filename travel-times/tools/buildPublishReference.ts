@@ -10,9 +10,10 @@
 // never copied, so the file is safe in the public repo.
 //
 // Two shifts:
-// - Vespertino: the 14 VMS signs of the workbook's paste table (its routeCodes).
-// - Matutino: the 7 morning points in MORNING_ROUTES below. The workbook has no
-//   paste table for them, so their workbook names are listed here by hand.
+// - Vespertino: the 14 VMS signs in EVENING_ROUTES below.
+// - Matutino: the 7 morning points in MORNING_ROUTES below.
+// Both are listed here by hand, with their exact workbook names, because not
+// every copy of the workbook has the paste table with the Acyclica codes.
 //
 // When the workbook has no variation for a route (its CalculosTablaVariacion
 // pivot leaves out "Total - Rambla - Entrada"), the variation of each slot is
@@ -33,16 +34,30 @@ interface ReferenceTablesFixture {
   vmsLimits: Array<VmsLimit & { shift: string }>;
   shiftSlots: Record<string, string[]>;
   errorMessage: string;
-  routeCodes: Record<string, string>;
+  // First and last day of the workbook's history, as "2026-12-04".
+  historyRange: { from: string; through: string };
 }
 
 const travelTimesFolder: string = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outputPath: string = join(travelTimesFolder, "..", "src", "travelTimes", "publishReference.json");
 
-// "2.1 A" (workbook header) becomes "2.1a" (Acyclica table code in the app).
-function toAppRouteCode(workbookHeader: string): string {
-  return workbookHeader.replace(/\s+/g, "").toLowerCase();
-}
+// The evening signs, in the workbook's paste order: app code and the VMS name the workbook's history and limits use.
+const EVENING_ROUTES: Array<{ routeCode: string; vms: string }> = [
+  { routeCode: "2.1a", vms: "2.1a Jackson - Comercio x Rambla" },
+  { routeCode: "2.1b", vms: "2.1b Jackson - Comercio x Sarmiento" },
+  { routeCode: "2.2a", vms: "2.2a Jackson - Coimbra x Rambla" },
+  { routeCode: "2.2b", vms: "2.2b Jackson - Coimbra x Sarmiento" },
+  { routeCode: "4.1a", vms: "4.1a Tres Cruces - Bv Batlle y Ordoñez por Av Italia" },
+  { routeCode: "4.1b", vms: "4.1b Tres Cruces - Bv Batlle y Ordoñez por 8 de Octubre" },
+  { routeCode: "4.2a", vms: "4.2a Tres Cruces - H Yrigoyen por Av Italia" },
+  { routeCode: "4.2b", vms: "4.2b Tres Cruces - Veracierto por 8 de Octubre" },
+  { routeCode: "5.1", vms: "VMS 5.1 Total - CM Ramirez - Agraciada -> Egipto" },
+  { routeCode: "5.2a", vms: "VMS 5.2a Parcial - Garzón - Av. Agraciada y Freire -> Batlle y Ordoñez" },
+  { routeCode: "5.2b", vms: "VMS 5.2b Total - Garzon - S -> N" },
+  { routeCode: "6.1", vms: "VMS 6.1 Total - Av. Agraciada - S -> N" },
+  { routeCode: "6.2", vms: "VMS 6.2 Total - Colon-Palacio Legislativo - Salida" },
+  { routeCode: "6.3", vms: "VMS 6.3 Total - Cerro-Palacio Legislativo - Salida" },
+];
 
 // The morning points, in the order the operator lists them: app code, the VMS name the workbook's history
 // and limits use (some end in a space, exactly as in the workbook), and the family shown in the list.
@@ -83,10 +98,9 @@ function main(): void {
       minimumMinutes: limit?.minimumMinutes ?? "N/D",
     };
   };
-  const eveningRoutes: PublishRoute[] = Object.entries(referenceTables.routeCodes).map(([workbookHeader, vmsName]: [string, string]) => {
-    const routeCode: string = toAppRouteCode(workbookHeader);
-    return buildRoute(routeCode, vmsName, `Ruta ${routeCode.split(".")[0]}`, "Vespertino");
-  });
+  const eveningRoutes: PublishRoute[] = EVENING_ROUTES.map((eveningRoute) =>
+    buildRoute(eveningRoute.routeCode, eveningRoute.vms, `Ruta ${eveningRoute.routeCode.split(".")[0]}`, "Vespertino"),
+  );
   const morningRoutes: PublishRoute[] = MORNING_ROUTES.map((morningRoute) => buildRoute(morningRoute.routeCode, morningRoute.vms, morningRoute.family, "Matutino"));
   const routes: PublishRoute[] = [...morningRoutes, ...eveningRoutes];
 
@@ -119,7 +133,8 @@ function main(): void {
 
   const reference: PublishReference = {
     source: "Tiempos De Viaje Formatter.xlsb (Tablas and the four Calculos pivot tables)",
-    builtAt: new Date().toISOString().slice(0, 10),
+    historyFrom: referenceTables.historyRange.from,
+    historyThrough: referenceTables.historyRange.through,
     errorMessage: referenceTables.errorMessage,
     shiftSlots,
     routes,

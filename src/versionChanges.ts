@@ -21,6 +21,27 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.81.0",
+    date: "2026-12-30",
+    changes: [
+      "“Tiempos de viaje” tiene una pestaña nueva, “Configuración”: soltá ahí la planilla de tiempos de viaje (.xlsb) y el histórico se actualiza para todos.",
+    ],
+  },
+  {
+    version: "2.80.0",
+    date: "2026-12-30",
+    changes: [
+      "En el reporte, el motivo de cada semáforo apagado se elige de una lista: UTE, Falla de Antel, Hurto de cables, Siniestrado, Corte programado o Problema de cableado. Con “Otro…” se escribe uno distinto.",
+    ],
+  },
+  {
+    version: "2.79.0",
+    date: "2026-12-30",
+    changes: [
+      "Tiempos de viaje: los minutos a publicar usan el histórico actualizado, con datos hasta el 4 de diciembre de 2026. Antes llegaba hasta diciembre de 2025.",
+    ],
+  },
+  {
     version: "2.77.0",
     date: "2026-12-30",
     changes: [

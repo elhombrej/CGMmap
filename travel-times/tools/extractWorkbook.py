@@ -6,7 +6,8 @@ built. This script reads a copy of it (never the original on Google Drive) and
 writes three files into the fixtures folder:
 
 - referenceTables.json: the VMS limits, the shift slots, the weekday names and
-  the error message, all taken from the "Tablas" sheet.
+  the error message, all taken from the "Tablas" sheet, and the first and last
+  day of the history.
 - historicSummary.json: the four pivot tables the "Presentacion" sheet reads
   with GETPIVOTDATA (average, standard deviation, variation and latest value),
   flattened to one entry per VMS, weekday and 15-minute slot. This is the small
@@ -14,7 +15,10 @@ writes three files into the fixtures folder:
 - examples.json: two kinds of examples. "liveSheets" are the three Presentacion
   sheets exactly as Excel last calculated them, inputs and outputs. "reports"
   are the frozen operator reports (Reporte Final and the two parcial reports)
-  with what was actually published on those days.
+  with what was actually published on those days. Copies without those sheets
+  simply give fewer examples.
+
+It stops when the pivot tables were not refreshed after the history grew.
 
 The Node test runner in test/runExamples.js loads these files and checks the
 JavaScript calculator against them.
@@ -27,15 +31,24 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from pyxlsb import open_workbook
 
 WEEKDAY_NAMES: List[str] = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+# Only "Presentacion" is in every copy. The copies operators keep per month leave out the others and "Reporte Final".
 LIVE_SHEET_NAMES: List[str] = ["Presentacion", "Presentacion (parcial)", "Presentacion (parcial 2)"]
+FINAL_REPORT_SHEET_NAME: str = "Reporte Final"
+HISTORY_SHEET_NAME: str = "Historico Nº2"
+EXCEL_DAY_ZERO: date = date(1899, 12, 30)
+# Day fractions: far below one second, so only rounding noise passes.
+AVERAGE_TOLERANCE: float = 1e-9
 FIRST_SLOT_ROW: int = 6
 LAST_SLOT_ROW: int = 25
+# Column X ("Publicar"). The DatosActuales table is to the right of it.
+LAST_OUTPUT_COLUMN: int = 24
 
 
 @dataclass
@@ -63,14 +76,6 @@ def read_sheet(workbook: Any, sheet_name: str, maximum_row: Optional[int] = None
                 if cell.v is not None and cell.v != "":
                     cells.setdefault(row_number, {})[cell.c + 1] = cell.v
     return SheetGrid(cells)
-
-
-def column_number_from_letters(letters: str) -> int:
-    """Turns a column name such as "bd" into its 1-based number (56)."""
-    number: int = 0
-    for character in letters.upper():
-        number = number * 26 + (ord(character) - ord("A") + 1)
-    return number
 
 
 def is_error_value(value: Any) -> bool:
@@ -178,19 +183,21 @@ def extract_live_sheet(sheet: SheetGrid, sheet_name: str) -> Dict[str, Any]:
     """Reads one Presentacion sheet as Excel last calculated it.
 
     Inputs: the VMS in A6, the shift in A9, the weekday in C12, Beta in C16 and
-    the DatosActuales table (columns AC VMS, AE Hora, AF Tiempo), which already
-    holds the Acyclica times converted to minutes and seconds.
+    the DatosActuales table (VMS, Hora, Tiempo), which already holds the Acyclica
+    times converted to minutes and seconds. The table starts one column earlier in
+    some copies, so its columns are found by the headers in row 4.
     Outputs: columns G to X of rows 6 to 25, one row per slot of the shift.
     """
     actual_times: List[Dict[str, Any]] = []
+    table_columns: Dict[Any, int] = {header: column for column, header in sheet.cells.get(4, {}).items() if column > LAST_OUTPUT_COLUMN}
     for row_number in sorted(sheet.cells):
         if row_number < 5:
             continue
-        vms_name = sheet.value(row_number, 29)
-        slot = sheet.value(row_number, 31)
+        vms_name = sheet.value(row_number, table_columns["VMS"])
+        slot = sheet.value(row_number, table_columns["Hora"])
         if vms_name is None or slot in (None, ""):
             continue
-        time_value = clean_value(sheet.value(row_number, 32))
+        time_value = clean_value(sheet.value(row_number, table_columns["Tiempo"]))
         actual_times.append({"vms": vms_name, "slot": slot, "actualTime": time_value if isinstance(time_value, float) else None})
 
     output_columns: Dict[str, int] = {
@@ -215,23 +222,48 @@ def extract_live_sheet(sheet: SheetGrid, sheet_name: str) -> Dict[str, Any]:
     }
 
 
-def extract_route_codes(presentacion: SheetGrid) -> Dict[str, str]:
-    """Maps each Acyclica column header (such as "2.1 A") to its VMS name.
+def excel_date_to_iso(serial_number: float) -> str:
+    """Turns an Excel date (days since 30 December 1899) into "2026-12-04"."""
+    return (EXCEL_DAY_ZERO + timedelta(days=int(serial_number))).isoformat()
 
-    In the main Presentacion sheet, column Z of the DatosActuales table names
-    the column that holds each VMS's converted time (for example "bd"), and
-    row 4 of that column holds the Acyclica header.
+
+def check_history(workbook: Any, average_pivot: Dict[str, Dict[str, Dict[str, float]]]) -> Dict[str, str]:
+    """Reads the whole "Historico Nº2" sheet and returns its first and last day.
+
+    Excel only updates the pivot tables when someone refreshes them, so new rows
+    in the history do not prove that the averages include them. This works out
+    every average again from the valid rows and stops when a pivot differs.
+    Columns: A the VMS, C the date, D the slot, E the weekday, F the travel time
+    and J "Valido". It takes about half a minute.
     """
-    route_codes: Dict[str, str] = {}
-    for row_number in range(5, 40):
-        column_letters = presentacion.value(row_number, 26)
-        vms_name = presentacion.value(row_number, 29)
-        if not isinstance(column_letters, str) or vms_name is None:
-            continue
-        header = presentacion.value(4, column_number_from_letters(column_letters))
-        if header is not None:
-            route_codes[str(header).strip()] = vms_name
-    return route_codes
+    first_day: float = float("inf")
+    last_day: float = 0.0
+    totals: Dict[Tuple[str, str, str], List[float]] = {}
+    with workbook.get_sheet(HISTORY_SHEET_NAME) as sheet:
+        for row_index, row in enumerate(sheet.rows(sparse=True)):
+            if row_index == 0:
+                continue
+            values: Dict[int, Any] = {cell.c: cell.v for cell in row}
+            travel_time: Any = values.get(5)
+            if values.get(9) != "Valido" or not isinstance(travel_time, float):
+                continue
+            first_day = min(first_day, values[2])
+            last_day = max(last_day, values[2])
+            total: List[float] = totals.setdefault((values[0], values[4], values[3]), [0.0, 0.0])
+            total[0] += travel_time
+            total[1] += 1
+
+    stale_averages: List[str] = []
+    for (vms_name, weekday, slot), (time_sum, row_count) in totals.items():
+        pivot_average: Optional[float] = average_pivot.get(vms_name, {}).get(weekday, {}).get(slot)
+        if pivot_average is None or abs(pivot_average - time_sum / row_count) > AVERAGE_TOLERANCE:
+            stale_averages.append(f"{vms_name} {weekday} {slot}")
+    if stale_averages:
+        raise SystemExit(
+            f"{len(stale_averages)} averages do not match the history (first: {stale_averages[0]}). "
+            "Refresh the pivot tables in Excel, save, and extract again."
+        )
+    return {"from": excel_date_to_iso(first_day), "through": excel_date_to_iso(last_day)}
 
 
 def extract_report_rows(grid: SheetGrid, header_row: int, first_column: int, source: str) -> List[Dict[str, Any]]:
@@ -262,11 +294,12 @@ def main() -> None:
         deviation_pivot = read_sheet(workbook, "Calculos3Desvest")
         variation_pivot = read_sheet(workbook, "CalculosTablaVariacion")
         latest_pivot = read_sheet(workbook, "Calculos2ultimo")
-        live_sheets: Dict[str, SheetGrid] = {name: read_sheet(workbook, name, maximum_row=400) for name in LIVE_SHEET_NAMES}
-        final_report = read_sheet(workbook, "Reporte Final", maximum_row=2000)
+        live_sheets: Dict[str, SheetGrid] = {name: read_sheet(workbook, name, maximum_row=400) for name in LIVE_SHEET_NAMES if name in workbook.sheets}
+        final_report: Optional[SheetGrid] = read_sheet(workbook, FINAL_REPORT_SHEET_NAME, maximum_row=2000) if FINAL_REPORT_SHEET_NAME in workbook.sheets else None
+        history_range: Dict[str, str] = check_history(workbook, extract_flat_pivot(average_pivot))
 
     reference_tables = extract_reference_tables(tablas)
-    reference_tables["routeCodes"] = extract_route_codes(live_sheets["Presentacion"])
+    reference_tables["historyRange"] = history_range
 
     summary = merge_summary(
         average=extract_flat_pivot(average_pivot),
@@ -275,20 +308,20 @@ def main() -> None:
         latest=extract_flat_pivot(latest_pivot),
     )
 
-    reports: List[Dict[str, Any]] = extract_report_rows(final_report, 1, 1, "Reporte Final")
-    for name in LIVE_SHEET_NAMES[1:]:
+    reports: List[Dict[str, Any]] = extract_report_rows(final_report, 1, 1, FINAL_REPORT_SHEET_NAME) if final_report is not None else []
+    for name in [sheet_name for sheet_name in LIVE_SHEET_NAMES[1:] if sheet_name in live_sheets]:
         # The parcial sheets keep their frozen report in columns BK to BS, header on row 3.
         reports += extract_report_rows(live_sheets[name], 3, 63, name)
 
     examples = {
-        "liveSheets": [extract_live_sheet(live_sheets[name], name) for name in LIVE_SHEET_NAMES],
+        "liveSheets": [extract_live_sheet(live_sheets[name], name) for name in live_sheets],
         "reports": reports,
     }
 
     (fixtures_folder / "referenceTables.json").write_text(json.dumps(reference_tables, ensure_ascii=False, indent=1))
     (fixtures_folder / "historicSummary.json").write_text(json.dumps(summary, ensure_ascii=False))
     (fixtures_folder / "examples.json").write_text(json.dumps(examples, ensure_ascii=False, indent=1))
-    print(f"VMS limits: {len(reference_tables['vmsLimits'])}, shifts: {list(reference_tables['shiftSlots'])}, route codes: {len(reference_tables['routeCodes'])}")
+    print(f"VMS limits: {len(reference_tables['vmsLimits'])}, shifts: {list(reference_tables['shiftSlots'])}, history: {history_range['from']} to {history_range['through']}")
     print(f"Summary VMS: {len(summary)}, report rows: {len(reports)}")
 
 

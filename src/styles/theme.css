@@ -610,6 +610,15 @@ button, input, select { font: inherit; color: inherit; }
 .travel-controls .grow { flex: 1; }
 .travel-controls .range-end { display: flex; align-items: center; gap: 8px; }
 .travel-scroll { flex: 1; overflow: auto; }
+.travel-settings { display: flex; flex-direction: column; gap: 24px; padding: 16px 20px; }
+.travel-settings section { max-width: 560px; }
+.travel-settings p { margin: 6px 0; }
+.travel-settings ul { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.travel-settings .travel-settings-range { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.travel-settings-actions { display: flex; gap: 8px; margin-top: 14px; }
+.travel-dropzone { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 10px 0; padding: 28px 16px; border: 1px dashed var(--adg-muted-fg); text-align: center; }
+.travel-dropzone.is-over { border-color: var(--adg-teal); background: var(--adg-muted); }
+.travel-dropzone progress { width: 100%; max-width: 320px; accent-color: var(--adg-teal); }
 .travel-table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; user-select: text; }
 .travel-table th, .travel-table td { padding: 7px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--adg-border); }
 .travel-table thead th { position: sticky; top: 0; z-index: 2; background: var(--adg-bg); vertical-align: bottom; max-width: 130px; white-space: normal; font-size: 11px; font-weight: 400; color: var(--adg-muted-fg); line-height: 1.25; }
@@ -1229,6 +1238,7 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .report-page select { cursor: pointer; }
 .report-page select.is-missing { color: #b42318; font-weight: 600; }
 .report-page .report-minutes { font-weight: 700; }
+.report-page .report-other-reason { border-color: #8a8a8a; background: #fff; }
 /* Only on screen, not in the files: the times fill in by themselves, unless someone typed one. */
 .report-automatic { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 500; }
 .report-typed { display: block; width: 100%; padding: 0; border: 0; background: none; color: #b42318; font: inherit; font-size: 10.5px; text-decoration: underline; cursor: pointer; }

@@ -5,6 +5,7 @@
 //   Feeds.gs         - Waze, My Maps and live buses, one download at a time
 //   Cache.gs         - chunked CacheService helpers used by every feature
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
+//   TravelTimesHistory.gs - the history of the travel times an operator loaded from the workbook, shared by everyone
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
 //   ControllerMarks.gs - On / Off / opened marks of the Omnia controllers, kept until someone changes them
 //   DayReport.gs     - the day's incidents, controllers and shared edits of the "Reporte de tránsito" document
@@ -26,6 +27,7 @@
 //                     (kml&refresh=1 downloads My Maps again instead of using the cached copy)
 //                     <web app url>?src=sensors    Acyclica sensors in Montevideo (last report of each)
 //                     <web app url>?src=ttreport[&until=HH:MM]   Reporte de comunicacion (6 routes, last 10 minutes, or the 10 before that time today)
+//                     <web app url>?src=tthistory  the saved history of the travel times, or null
 //                     <web app url>?src=dayreport  what the "Reporte de tránsito" document is made of
 //                     <web app url>?src=semaforos  traffic-light reports of the last 7 days
 //                     <web app url>?src=ttroutes[&q=words]  |  ttprobe&day=YYYY-MM-DD&ids=1,2[&kind=segment]   Acyclica route diagnostics
@@ -38,6 +40,7 @@
 //                     POST <web app url> {"action":"controllerMark","controllerIdentifier":"…","state":"on"|"off"|"viewed"|null,"userName":"…"}
 //                     POST <web app url> {"action":"dayReportControllers"|"dayReportEdit",…}   see DayReport.gs
 //                     POST <web app url> {"action":"recordingSync"|"recordingClaim"|"recordingAsk"|"recordingUpload"|"recordingDownload",…}   see Recordings.gs
+//                     POST <web app url> {"action":"travelTimeHistory","history":{…},"userName":"…"}   see TravelTimesHistory.gs
 //                     POST <web app url> {"action":"diagnosticLog","entries":["…"]}   the dev site's log
 //                     POST <web app url> {"action":"readDiagnosticLog","readKey":"…"}   reads it (own key, no token)
 // Each feed is cached for a few seconds so any number of viewers causes few upstream calls.
@@ -50,6 +53,9 @@ function doGet(event) {
   }
   if (sourceName === "ttreport") {   // Reporte de comunicacion: last 10 minutes, 1-minute values
     try { return textOutput(handleCommunicationReport(event)); } catch (error) { return textOutput("ERROR: " + error.message); }
+  }
+  if (sourceName === "tthistory") {   // history behind the published minutes (TravelTimesHistory.gs)
+    try { return textOutput(handleTravelTimesHistory()); } catch (error) { return textOutput("ERROR: " + error.message); }
   }
   if (sourceName === "sensors") {   // Acyclica sensors in Montevideo with their last report time
     try { return textOutput(handleSensors()); } catch (error) { return textOutput("ERROR: " + error.message); }

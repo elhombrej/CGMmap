@@ -56,7 +56,9 @@ export interface PublishRoute extends VmsLimit {
 // Shape of src/travelTimes/publishReference.json, written by travel-times/tools/buildPublishReference.ts.
 export interface PublishReference {
   source: string;
-  builtAt: string;
+  // First and last day of the travel times behind the averages, as "2026-12-04".
+  historyFrom: string;
+  historyThrough: string;
   errorMessage: string;
   shiftSlots: Record<string, string[]>;
   routes: PublishRoute[];
