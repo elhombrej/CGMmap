@@ -51,12 +51,12 @@ export interface ReportChoices {
   direction: string;
 }
 
-// Degrees (0 = north, 90 = east) -> one of the sheet's directions, using the diagonal ones ("Norte y Este")
-// for headings between two cardinal points.
+// Degrees (0 = north, 90 = east) -> the closest of the four cardinal directions. The sheet's options with two
+// directions mean that both are obstructed, which one driver's heading cannot tell, so only the operator picks them.
 export function directionFromHeading(heading: number | null): string {
   if (heading === null) return "";
-  const names: string[] = ["Norte", "Norte y Este", "Este", "Sur y Este", "Sur", "Sur y Oeste", "Oeste", "Norte y Oeste"];
-  return names[Math.round((((heading % 360) + 360) % 360) / 45) % 8];
+  const names: string[] = ["Norte", "Este", "Sur", "Oeste"];
+  return names[Math.round((((heading % 360) + 360) % 360) / 90) % 4];
 }
 
 // Compass bearing from the first to the last point of a line, for the direction a jam runs.
@@ -70,9 +70,10 @@ function bearingOfLine(coordinates: LatitudeLongitude[]): number | null {
 }
 
 // The popup's starting values: the obstruction from the kind of report and the direction from Waze's heading
-// (or the direction the jam line runs).
+// (or the direction the jam line runs). An event that already left the feed has no alert, so its heading comes
+// from the shared tracked event, as in the daily report (src/dayReport/reportContent.ts).
 export function defaultReportChoices(source: ReportSource): ReportChoices {
-  const heading: number | null = source.line ? bearingOfLine(source.line.coordinates) : source.alert?.heading ?? null;
+  const heading: number | null = source.line ? bearingOfLine(source.line.coordinates) : source.alert?.heading ?? source.trackedEvent?.heading ?? null;
   return { obstruction: classify(source).obstruction, direction: directionFromHeading(heading) };
 }
 

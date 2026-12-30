@@ -21,10 +21,11 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.81.0",
+    version: "2.81.1",
     date: "2026-12-30",
     changes: [
       "“Tiempos de viaje” tiene una pestaña nueva, “Configuración”: soltá ahí la planilla de tiempos de viaje (.xlsb) y el histórico se actualiza para todos.",
+      "En el detalle de un incidente, “Dirección” viene con una sola: Norte, Sur, Este u Oeste. Si afecta a dos, se elige de la lista. También aparece en los incidentes que Waze ya retiró.",
     ],
   },
   {
