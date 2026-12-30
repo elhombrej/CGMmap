@@ -218,7 +218,7 @@ export function PublishList({ isShown, userName, onNotify }: PublishListProps): 
       setLoaded({ day: requestedDay, reference, table });
       const blockedCount: number = calculated.routeResults.filter((routeResult: RouteResult) => isBlockedValue(routeResult.rows[calculated.focusSlotIndex]?.published ?? null)).length;
       setStatus({
-        message: `${calculated.weekday} · datos de Acyclica de ${formatClockTime(table.generatedAt)} · histórico al ${reference.builtAt}` + (blockedCount ? ` · ${blockedCount} sin publicar` : ""),
+        message: `${calculated.weekday} · datos de Acyclica de ${formatClockTime(table.generatedAt)} · histórico al ${reference.historyThrough}` + (blockedCount ? ` · ${blockedCount} sin publicar` : ""),
         isError: false,
       });
     } catch (error) {
