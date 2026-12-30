@@ -142,9 +142,10 @@ export interface ReportRow {
   isCustom: boolean;
 }
 
-// The choices of "Motivo" and "Afectación".
+// The choices of "Motivo" and "Afectación". "Motivo" is why the lights are off, which neither Omnia nor the sheet knows, so
+// an operator picks it or writes another one.
 export const DETAIL_OPTIONS: Record<"trafficLights" | "accidents", string[]> = {
-  trafficLights: ["Apagado", "Intermitente", "Falta de energía", "En reparación", "Mantenimiento programado"],
+  trafficLights: ["UTE", "Falla de Antel", "Hurto de cables", "Siniestrado", "Corte programado", "Problema de cableado"],
   accidents: [...DIRECTION_OPTIONS.map(directionDetail), "Corte total", "Sin afectación"],
 };
 
@@ -161,7 +162,7 @@ export function lineRowKey(identifier: string): string {
   return `line:${identifier.replace(/[^\w.,-]/g, "-")}`;
 }
 
-// Omnia's statuses that mean off or flashing, in the document's words. The partial ones are only offered.
+// Omnia's statuses that mean off or flashing, in the operators' words. The partial ones are only offered.
 const DOWN_STATUSES: Record<string, { label: string; isWhole: boolean }> = {
   oscuro: { label: "Apagado", isWhole: true },
   intermitente: { label: "Intermitente", isWhole: true },
@@ -284,7 +285,7 @@ function trafficLightCandidates(report: DayReportResponse, { controllers, marks,
       key: `controller:${identifier}`,
       section: "trafficLights",
       place: controller.corner,
-      detail: status.label,
+      detail: "",
       source: [`Controlador ${controller.number}`, `${status.label.toLowerCase()} ${span}`, isMarkedOn ? `marcado encendido por ${mark.userName}` : isMarkedOff ? `marcado apagado por ${mark.userName}` : ""].filter(Boolean).join(" · "),
       isIncluded: isMarkedOff || (status.isWhole && wasDownAtCutoff && !isMarkedOn),
       startedAt: controller.since,
@@ -303,7 +304,8 @@ function trafficLightCandidates(report: DayReportResponse, { controllers, marks,
       key: `sheet:${group.identifier}`,
       section: "trafficLights",
       place: group.place.label || newest.locationText,
-      detail: /intermit|flash/i.test(newest.reason) ? "Intermitente" : /apagad|sin luz/i.test(newest.reason) ? "Apagado" : newest.reason,
+      // "Apagado" or "Intermitente" is the state, not the reason.
+      detail: SHEET_DOWN_PATTERN.test(newest.reason) ? "" : newest.reason,
       source: [`Planilla ${clockLabel(newest.reportedAt)}`, newest.reason, seen ? `Visto por ${seen.by}` : "sin confirmar"].filter(Boolean).join(" · "),
       isIncluded: Boolean(seen) && SHEET_DOWN_PATTERN.test(newest.reason),
       startedAt: newest.reportedAt,
