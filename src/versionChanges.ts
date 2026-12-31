@@ -26,6 +26,7 @@ export const VERSION_CHANGES: VersionChanges[] = [
     changes: [
       "En Detalle podés cambiar un vehículo detenido a accidente, o un accidente a vehículo detenido. Cambia para todos: en el mapa, en los avisos y en el reporte.",
       "“Copiar fila” de un vehículo detenido ya trae “No” en la columna Redes.",
+      "En “Tiempos de viaje”, “Copiar reporte” pega los tiempos en Excel como 11:22 en los dos turnos, y ya no como 0:11:22.",
     ],
   },
   {

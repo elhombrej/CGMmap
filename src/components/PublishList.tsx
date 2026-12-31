@@ -100,7 +100,12 @@ function formatDayFraction(dayFraction: number | null): string {
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
 }
 
-// The same duration as "h:mm:ss" ("0:16:09") for "Copiar reporte", the way the report sheet writes it.
+// How Excel shows the durations of "Copiar reporte" in both shifts: "16:09", as the workbook does. The brackets keep
+// the minutes counting past an hour ("62:30").
+const REPORT_DURATION_FORMAT: string = "[mm]:ss";
+
+// The same duration as "h:mm:ss" ("0:16:09") for "Copiar reporte": the only way of writing it that Excel reads as
+// minutes and seconds ("16:09" would be 16 hours). REPORT_DURATION_FORMAT gives it its look.
 function formatDurationForReport(dayFraction: number | null): string {
   if (dayFraction === null) return "";
   const totalSeconds: number = Math.round(dayFraction * SECONDS_PER_DAY);
@@ -252,8 +257,8 @@ export function PublishList({ isShown, userName, onNotify }: PublishListProps): 
           { text: reportDate, isText: true },
           { text: result.weekday },
           { text: row.slot, isText: true },
-          { text: formatDurationForReport(row.actual), isText: true, alignment: "right" },
-          { text: typeof row.estimate === "number" ? formatDurationForReport(row.estimate) : "", isText: true, alignment: "right" },
+          { text: formatDurationForReport(row.actual), numberFormat: REPORT_DURATION_FORMAT, alignment: "right" },
+          { text: typeof row.estimate === "number" ? formatDurationForReport(row.estimate) : "", numberFormat: REPORT_DURATION_FORMAT, alignment: "right" },
           { text: row.published === null ? "" : String(row.published), alignment: "right" },
         ]);
       });
