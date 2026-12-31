@@ -7,7 +7,7 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import type { ControllerMark, ControllerMarkState, DayReportEdit, EventViewer, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { ControllerMark, ControllerMarkState, DayReportEdit, EventViewer, LatitudeLongitude, PastControllerMark, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -755,14 +755,16 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
 
 interface ControllerMarkSectionProps {
   mark: ControllerMark | undefined;
+  pastMarks: PastControllerMark[] | undefined;
   isOnline: boolean;
   onMark: (state: ControllerMarkState | null) => void;
 }
 
 // The shared "Encendido" / "Apagado" mark of a controller, in the colours of the incidents' review: who opened or marked it and when,
 // the two buttons (the current one filled) and "Quitar marca". Used by ControllerPopup; App sends the clicks through
-// useSharedState.sendControllerMark. The date is shown because a mark stays for days, until someone changes it.
-function ControllerMarkSection({ mark, isOnline, onMark }: ControllerMarkSectionProps): ReactElement {
+// useSharedState.sendControllerMark. The date is shown because a mark stays for days, for as long as the
+// failure lasts. The marks of today's earlier failures are one plain line each, which is not the state of the controller.
+function ControllerMarkSection({ mark, pastMarks = [], isOnline, onMark }: ControllerMarkSectionProps): ReactElement {
   return (
     <>
       {mark && (
@@ -788,6 +790,16 @@ function ControllerMarkSection({ mark, isOnline, onMark }: ControllerMarkSection
         )}
       </div>
       {!isOnline && <p className="small" style={{ color: "var(--adg-danger)", margin: "8px 0 0" }}>Sin conexión con el servidor.</p>}
+      {pastMarks.length > 0 && (
+        <div className="past-marks small muted">
+          <div>Marcas anteriores de hoy:</div>
+          {pastMarks.map((pastMark: PastControllerMark) => (
+            <div key={pastMark.markedAt}>
+              {formatClockTime(pastMark.markedAt)} · {CONTROLLER_MARK_LABELS[pastMark.state]} por <span title={pastMark.userName}>{firstNameOf(pastMark.userName)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -797,6 +809,8 @@ interface ControllerPopupProps {
   busList?: ReactNode;
   // The operators' mark on this controller, shared by everyone (useSharedState).
   mark: ControllerMark | undefined;
+  // Today's marks of its earlier failures.
+  pastMarks: PastControllerMark[] | undefined;
   isOnline: boolean;
   onMark: (controllerIdentifier: string, state: ControllerMarkState | null) => void;
   // The sheet reports and Waze faults at the same corner (incidentSources.ts).
@@ -811,7 +825,7 @@ interface ControllerPopupProps {
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, mark, isOnline, onMark, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null, busList }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, mark, pastMarks, isOnline, onMark, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null, busList }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
   // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
@@ -821,7 +835,7 @@ export function ControllerPopup({ controller, mark, isOnline, onMark, now, onCop
     <div className="popup">
       <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" copyText={name} onCopied={onCopied} />
       <div className="controller-state" style={{ ["--pin-color" as string]: color }}>{controller.status}</div>
-      <ControllerMarkSection mark={mark} isOnline={isOnline} onMark={(state: ControllerMarkState | null) => onMark(controller.identifier, state)} />
+      <ControllerMarkSection mark={mark} pastMarks={pastMarks} isOnline={isOnline} onMark={(state: ControllerMarkState | null) => onMark(controller.identifier, state)} />
       <DetailTable
         rows={[
           ["Desde", sinceText],

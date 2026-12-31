@@ -1,5 +1,5 @@
 // The two badges of a notice about a camera bus on its way to an incident: the bus, and under it the incident (accident
-// or stopped vehicle) with the icon and colour of its map pin. Shared by the row in "Recientes"
+// stopped vehicle or controller) with the icon and colour of its map pin. Shared by the row in "Recientes"
 // (src/components/AlertsDrawer.tsx) and the pop-up (src/App.tsx), so both look alike.
 
 import type { ReactElement } from "react";

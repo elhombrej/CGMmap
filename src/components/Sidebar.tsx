@@ -297,6 +297,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
                   <ToggleRow label="Mostrar todos en el mapa" isChecked={settings.showAllCameraBuses} onChange={(isChecked) => updateSettings({ showAllCameraBuses: isChecked })} />
                   <ToggleRow label="Mostrar los que van al punto elegido" isChecked={settings.showApproachingCameraBuses} onChange={(isChecked) => updateSettings({ showApproachingCameraBuses: isChecked })} />
                   <ToggleRow label="Avisar si un bus va a un incidente sin ver o a un punto mío" isChecked={settings.notifyApproachingCameraBuses} onChange={(isChecked) => updateSettings({ notifyApproachingCameraBuses: isChecked })} />
+                  <ToggleRow label="Avisar si un bus va a un controlador caído sin marcar" isChecked={settings.notifyBusesToDownControllers} onChange={(isChecked) => updateSettings({ notifyBusesToDownControllers: isChecked })} />
                   <ToggleRow label="Avisar si un bus graba un incidente no ubicable" isChecked={settings.notifyNotFoundVideos} onChange={(isChecked) => updateSettings({ notifyNotFoundVideos: isChecked })} />
                   <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente, controlador, semáforo o punto elegido. Con clic derecho en el mapa agregás un punto tuyo.</p>
                 </>

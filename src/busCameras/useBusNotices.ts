@@ -1,4 +1,4 @@
-// Notices of camera buses on their way to an incident that nobody has marked yet, early enough to open the camera
+// Notices of camera buses on their way to an incident, or to a controller that is down, that nobody has marked yet, early enough to open the camera
 // before the bus gets there. src/App.tsx passes the buses found by src/busCameras/useIncidentApproaches.ts and the
 // pending Waze incidents, announces the new notices, and hands the list to "Recientes" in
 // src/components/AlertsDrawer.tsx.
@@ -11,6 +11,7 @@ import type { TrackedEvent } from "../../shared/types";
 import { recordDiagnostic } from "../diagnosticLog";
 import { recentKeys } from "../hooks/useClearedRecents";
 import { incidentIdentifiersOf } from "../waze/eventGroups";
+import { isDownController } from "./downControllers";
 import { describeRoute, formatDistance } from "./useBusCameras";
 import type { ApproachingCameraBus, IncidentApproaches } from "./useIncidentApproaches";
 
@@ -20,6 +21,8 @@ import type { ApproachingCameraBus, IncidentApproaches } from "./useIncidentAppr
 const NEAREST_NOTICE_METERS: number = 500;
 // On a busy avenue one bus follows another: the list is updated with each, but the sound and the pop-up wait this long.
 const ANNOUNCEMENT_GAP_MILLISECONDS: number = 10 * 60000;
+// Many controllers can be down at once, some of them for days.
+const CONTROLLER_ANNOUNCEMENT_GAP_MILLISECONDS: number = 30 * 60000;
 
 export interface BusNotice {
   // One per report of the incident (src/hooks/useClearedRecents.ts); the first names the notice.
@@ -37,7 +40,7 @@ export interface BusNotice {
 interface BusNoticesOptions {
   isOn: boolean;
   approaches: IncidentApproaches;
-  // The incidents that nobody has marked.
+  // The incidents and controllers that nobody has marked.
   pendingIncidents: TrackedEvent[];
   // Receives the notices that deserve a pop-up and a sound. Must be stable.
   onAnnounce: (notices: BusNotice[]) => void;
@@ -86,9 +89,10 @@ export function useBusNotices({ isOn, approaches, pendingIncidents, onAnnounce }
     const toAnnounce: BusNotice[] = nextNotices.filter((notice: BusNotice) => {
       if (notice.createdAt !== now) return false;
       const reportIdentifiers: string[] = incidentIdentifiersOf(notice.incident, notice.incident.identifier);
-      const isRecent: boolean = reportIdentifiers.some((identifier: string) => now - (announcedAt.get(identifier) ?? 0) < ANNOUNCEMENT_GAP_MILLISECONDS);
+      const announcementGap: number = isDownController(notice.incident.identifier) ? CONTROLLER_ANNOUNCEMENT_GAP_MILLISECONDS : ANNOUNCEMENT_GAP_MILLISECONDS;
+      const isRecent: boolean = reportIdentifiers.some((identifier: string) => now - (announcedAt.get(identifier) ?? 0) < announcementGap);
       if (!isRecent) reportIdentifiers.forEach((identifier: string) => announcedAt.set(identifier, now));
-      recordDiagnostic(`aviso de bus: ${notice.busIdentifier} a ${notice.distance} de un incidente sin ver${isRecent ? ", sin anunciar" : ""}`);
+      recordDiagnostic(`aviso de bus: ${notice.busIdentifier} a ${notice.distance} de ${isDownController(notice.incident.identifier) ? "un controlador sin marcar" : "un incidente sin ver"}${isRecent ? ", sin anunciar" : ""}`);
       return !isRecent;
     });
     noticesReference.current = nextNotices;

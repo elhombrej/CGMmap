@@ -119,28 +119,54 @@ export interface TrackedEvent {
 }
 
 // What an operator says about an Omnia controller. "viewed" is recorded when someone opens it: a light blue ring until
-// it is marked "on" (green) or "off" (red). Kept by the backend until someone changes or removes it.
+// it is marked "on" (green) or "off" (red). Kept by the backend until someone changes or removes it, or until the failure
+// it was made for is over (findOutdatedControllerMarks in src/controllers/controllerMarks.ts).
 export type ControllerMarkState = "on" | "off" | "viewed";
 
 export interface ControllerMark {
   state: ControllerMarkState;
   userName: string;
   markedAt: number;
+  // What Omnia reported when the mark was made ("On", "Sin Info", ...). Missing in marks from before 2.87.0.
+  status?: string;
 }
 
 // Every mark, by Omnia controller id.
 export type ControllerMarks = Record<string, ControllerMark>;
+
+// An "on" or "off" of today whose failure is over. Shown as information, never as the state of the controller.
+export interface PastControllerMark extends ControllerMark {
+  clearedAt: number;
+}
+
+// The earlier marks of today by Omnia controller id, oldest first.
+export type ControllerMarkHistory = Record<string, PastControllerMark[]>;
+
+// One mark whose failure is over. `markedAt` tells it from a newer mark on the same controller.
+export interface OutdatedControllerMark {
+  controllerIdentifier: string;
+  markedAt: number;
+}
+
+// Body of the POST that takes outdated marks off for everyone; the answer is a ControllerMarkResponse.
+export interface ControllerMarkResetRequest {
+  action: "controllerMarkReset";
+  marks: OutdatedControllerMark[];
+}
 
 // Body of the controller mark POST; a null state removes the mark. The answer carries the whole updated list.
 export interface ControllerMarkRequest {
   action: "controllerMark";
   controllerIdentifier: string;
   state: ControllerMarkState | null;
+  // Omnia's status of the controller at the moment of the click.
+  status: string | undefined;
   userName: string;
 }
 
 export interface ControllerMarkResponse {
   controllerMarks?: ControllerMarks;
+  controllerMarkHistory?: ControllerMarkHistory;
   serverTime?: number;
   error?: string;
 }
@@ -241,6 +267,7 @@ export interface SharedStateResponse {
   events?: TrackedEvent[];
   // Missing while the published script predates the controller marks.
   controllerMarks?: ControllerMarks;
+  controllerMarkHistory?: ControllerMarkHistory;
   onlineUserNames?: string[];
   serverTime?: number;
   error?: string;

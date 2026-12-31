@@ -5,7 +5,8 @@
 //
 // Each item has a key that changes when the thing happens again, so a new occurrence comes back to the inbox:
 // - Waze: "waze:<report id>", one per report of the incident (src/waze/eventGroups.ts); clearing clears them all.
-// - Camera bus on its way to an incident: "bus:<report id>:<bus id>", so the next bus shows again.
+// - Camera bus on its way to an incident: "bus:<report id>:<bus id>", so the next bus shows again. For a controller that is
+//   down, "bus:controller:<id>:<bus id>", forgotten like the controller's own key.
 // - First video of an incident marked "No ubicable": "video:<report id>".
 // - Slow traffic: "slow:<Waze id>:<when it was first seen>", so the same street on another occasion shows again.
 // - Traffic-light sheet: "tl:<report key>" (one per sheet row).
@@ -83,4 +84,5 @@ export const recentKeys = {
   controller: (identifier: string, status: string): string => `controller:${identifier}:${status}`,
   news: (name: string): string => `${NEWS_PREFIX}${name}`,
   controllerPrefix: (identifier: string): string => `controller:${identifier}:`,
+  controllerBusPrefix: (identifier: string): string => `bus:controller:${identifier}:`,
 };
