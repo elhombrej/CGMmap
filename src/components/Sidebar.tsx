@@ -24,7 +24,7 @@ import { UTE_LEVEL_COLORS, UTE_LEVEL_LABELS, type UteLevel } from "../ute/useUte
 import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type XPreset } from "../social/xPost";
 import { PostMenuList } from "./PostMenuList";
 import type { BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
-import { BusCameraSignIn } from "./BusCameraSignIn";
+import { OttoAccountSection } from "./OttoAccountSection";
 
 // The "Portal de Trabajo" link at the top of the sidebar.
 const PORTAL_DE_TRABAJO_URL: string = "https://filemanagement.sharepoint.com/:u:/r/sites/OperacinCGM/SitePages/Portal-De-Trabajo.aspx?d=wc082e7c571234f2c9097af0a1d5bd191&csf=1&web=2&share=IQDF54LAI3EsT5CXrwodW9GRAe5Co4BSO-VCy0vWz8hYyoU&e=YwklpC";
@@ -278,37 +278,33 @@ export function Sidebar(props: SidebarProps): ReactElement {
             </a>
             <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />
           </SwitchWithOptions>
-          {/* Turning it on without a session opens its options, where the sign-in form is. */}
+          {/* Turning it on signs in with a shared account. Without those, its options open, where the sign-in form is. */}
           {props.hasBusCameraAccess && (
             <SwitchWithOptions
               switchKey="cameraBuses"
               problem={settings.showCameraBuses ? busCameras.errorMessage : ""}
               label="Buses OTTO"
-              meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : "falta ingresar") : ""}
+              meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : busCameras.automaticSignInState === "working" ? "ingresando…" : busCameras.automaticSignInState === "allInUse" ? "cuentas en uso" : "falta ingresar") : ""}
               isChecked={settings.showCameraBuses}
               onChange={(isChecked) => {
-                if (isChecked && !busCameras.sessionKey) updateSettings({ openSwitchOptions: [...settings.openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"] });
+                if (isChecked && !busCameras.sessionKey && !settings.usesSharedOttoAccounts) updateSettings({ openSwitchOptions: [...settings.openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"] });
                 props.onChangeCameraBuses(isChecked);
               }}
               {...sectionProps}
             >
-              {busCameras.sessionKey ? (
+              {busCameras.sessionKey && (
                 <>
                   <ToggleRow label="Mostrar todos en el mapa" isChecked={settings.showAllCameraBuses} onChange={(isChecked) => updateSettings({ showAllCameraBuses: isChecked })} />
                   <ToggleRow label="Mostrar los que van al punto elegido" isChecked={settings.showApproachingCameraBuses} onChange={(isChecked) => updateSettings({ showApproachingCameraBuses: isChecked })} />
                   <ToggleRow label="Avisar si un bus va a un incidente sin ver o a un punto mío" isChecked={settings.notifyApproachingCameraBuses} onChange={(isChecked) => updateSettings({ notifyApproachingCameraBuses: isChecked })} />
                   <ToggleRow label="Avisar si un bus graba un incidente no ubicable" isChecked={settings.notifyNotFoundVideos} onChange={(isChecked) => updateSettings({ notifyNotFoundVideos: isChecked })} />
                   <p className="small muted switch-note">Tocá un bus en el mapa para ver su cámara y su recorrido. En naranja, los que van al incidente, controlador, semáforo o punto elegido. Con clic derecho en el mapa agregás un punto tuyo.</p>
-                  <div className="bus-camera-links">
-                    <button type="button" className="text-link" onClick={busCameras.signOut}>Salir de OTTO</button>
-                  </div>
                 </>
-              ) : (
-                <BusCameraSignIn busCameras={busCameras} onSignedIn={() => {
-                  updateSettings({ showCameraBuses: true });
-                  props.onSignedInToBusCameras();
-                }} />
               )}
+              <OttoAccountSection busCameras={busCameras} settings={settings} updateSettings={updateSettings} onSignedIn={() => {
+                updateSettings({ showCameraBuses: true });
+                props.onSignedInToBusCameras();
+              }} />
             </SwitchWithOptions>
           )}
           <SwitchWithOptions
@@ -373,7 +369,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
               >
                 <ToggleRow label="Mantener controladores fuera de On" isChecked={settings.keepDownControllers} onChange={(isChecked) => updateSettings({ keepDownControllers: isChecked })} />
                 <p className="small muted switch-note">
-                  Prendido: muestra también los controladores en On (verde). Con esta opción, los que no están en On se muestran y avisan aunque el switch esté apagado; sin ella, quedan ocultos y en silencio. Lee Omnia por la extensión CGM Conector y necesita una sesión de Omnia abierta en este navegador.{" "}
+                  Prendido: muestra también los controladores en On (verde). Con esta opción, los que no están en On se muestran y avisan aunque el switch esté apagado; sin ella, quedan ocultos y en silencio. Lee Omnia por la extensión CGM Conector e inicia sesión solo; si no puede, iniciá sesión en Omnia en este navegador.{" "}
                   <a className="text-link" href={OMNIA_LOGIN_URL} target="_blank" rel="noreferrer">Abrir Omnia</a>
                 </p>
               </SwitchWithOptions>

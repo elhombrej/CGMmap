@@ -101,3 +101,29 @@ function checkAuthSetup() {
   const properties = PropertiesService.getScriptProperties();
   Logger.log(["AUTH_USER", "AUTH_PASSWORD", "AUTH_SECRET"].map(function (name) { return name + ": " + (properties.getProperty(name) ? "OK" : "FALTA"); }).join("\n"));
 }
+
+// ---- The account the map signs in to Omnia with ---------------------------------------------------------------
+// POST {"action":"omniaLogin"} with a valid token: answers {"userName", "password"} so the page can fill in Omnia's
+// sign-in form on the operator's own network (src/controllers/omniaSession.ts); this script cannot reach Omnia.
+// It is the account of the map itself, which whoever holds a token has already typed, unless OMNIA_USER and
+// OMNIA_PASSWORD name another one. Anybody signed in to the map can read what this answers, so never put an
+// administrator's account there.
+function handleOmniaLogin() {
+  const properties = PropertiesService.getScriptProperties();
+  const omniaUser = properties.getProperty("OMNIA_USER");
+  const omniaPassword = properties.getProperty("OMNIA_PASSWORD");
+  if (omniaUser && omniaPassword) return { userName: omniaUser, password: omniaPassword };
+  return { userName: properties.getProperty("AUTH_USER"), password: properties.getProperty("AUTH_PASSWORD") };
+}
+
+// Only needed when Omnia's account is not the map's. Used like setupAuth above: type the real values in the Apps
+// Script editor, run it once and put the placeholders back. Never commit them.
+function setupOmniaAccount() {
+  const userName = "PUT_USER_HERE";
+  const password = "PUT_PASSWORD_HERE";
+  if (userName === "PUT_USER_HERE" || password === "PUT_PASSWORD_HERE") {
+    throw new Error("Escribí el usuario y la contraseña de Omnia en setupOmniaAccount antes de ejecutarla (y no los subas al repositorio).");
+  }
+  PropertiesService.getScriptProperties().setProperties({ OMNIA_USER: userName, OMNIA_PASSWORD: password });
+  Logger.log("Cuenta de Omnia configurada.");
+}

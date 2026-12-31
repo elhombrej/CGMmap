@@ -4,7 +4,7 @@
 // has the options and the sign-in form, and to src/components/BusCamerasDrawer.tsx, which has the videos.
 //
 // The platform has its own users, separate from the map's sign-in, so nothing is asked of its server until the
-// operator signs in. The password is never kept; only the session key is, until the browser tab closes.
+// map has a session there: with a shared account or the operator's own (src/busCameras/useOttoSession.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
@@ -17,9 +17,10 @@ import { findApproachingBuses, findPathOfBus, hasCurrentLine, type BusApproach }
 import { PositionEstimator, type EstimatedPosition } from "./positionEstimate";
 import { rememberPath, rememberReport, restoreReports, storeReports } from "./videoTrack";
 import {
-  BusCameraRefusedError, canReachBusCameraServer, fetchCameraBuses, fetchCameraBusPositions, fetchConnectedIdentifiers, signInToBusCameras,
+  BusCameraRefusedError, canReachBusCameraServer, fetchCameraBuses, fetchCameraBusPositions, fetchConnectedIdentifiers,
   type CameraBus, type CameraBusPosition,
 } from "./busCameraApi";
+import { useOttoSession, type AutomaticSignInState, type OttoSession } from "./useOttoSession";
 
 // Each bus reports about once a minute, every one at its own second, so asking often shows each report soon.
 const REFRESH_MILLISECONDS: number = 5000;
@@ -36,7 +37,6 @@ export const NEAR_POINT_METERS: number = 300;
 // From here to there a bus takes about two minutes, enough to renew its video before it matters.
 export const ARRIVING_METERS: number = 800;
 const ACCESS_RETRY_MILLISECONDS: number = 60000;
-const SESSION_KEY_STORAGE_NAME: string = "cgm-bus-camera-session";
 // What survives a reload of the tab: the chosen bus and the direction of every bus.
 const CHOSEN_BUS_STORAGE_NAME: string = "cgm-bus-camera-chosen";
 const HEADINGS_STORAGE_NAME: string = "cgm-bus-camera-headings";
@@ -74,8 +74,12 @@ export interface ApproachingBus {
 }
 
 export interface BusCameras {
-  // Null until the operator signs in, and again when the platform ends the session.
+  // Null until there is a session, and again when the platform ends it.
   sessionKey: string | null;
+  // The user of that session, and whether it is the operator's own account or a shared one.
+  userName: string;
+  isOwnAccount: boolean;
+  automaticSignInState: AutomaticSignInState;
   // Every bus of the platform. They keep their last state while nothing is being shown.
   buses: CameraBusStatus[];
   // The connected ones as the map draws them, with their line and direction.
@@ -87,12 +91,15 @@ export interface BusCameras {
   hasNoApproachingBuses: boolean;
   // The buses on their way to the incident, nearest first; empty while that option is off.
   approachingBuses: ApproachingBus[];
+  // The lines that pass by the incident, as " (líneas 103, 110)" to follow a text; "" while unknown or when none does.
+  pointLinesNote: string;
   // Why the route of the chosen bus is not drawn; "" when it is, or while it loads.
   routeProblem: string;
   hasLoaded: boolean;
   errorMessage: string;
-  // Rejects with a message for the operator when the user or password is wrong or the server cannot be reached.
+  // With the operator's own account. Rejects with a message for the operator when the user or password is wrong or the server cannot be reached.
   signIn: (userName: string, password: string) => Promise<void>;
+  // Leaves the operator's own account.
   signOut: () => void;
 }
 
@@ -215,6 +222,8 @@ export function useBusCameraAccess(isInsideNetwork: boolean): boolean {
 export interface BusCamerasOptions {
   // "Buses OTTO", the switch of the layer. Off: nothing is drawn or asked of the server.
   isOn: boolean;
+  // Whether to sign in with a shared account when the operator is not using their own.
+  usesSharedAccounts: boolean;
   // The two independent options of the layer: every connected bus, and the ones on their way to `incidentPoint`.
   showAll: boolean;
   showApproaching: boolean;
@@ -257,7 +266,8 @@ interface BusRoute {
 
 export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): BusCameras {
   const { isOn, showAll, incidentPoint, cityBusesByKey, refreshCityBuses, onOpenBus } = options;
-  const [sessionKey, setSessionKey] = useState<string | null>(() => readStored(SESSION_KEY_STORAGE_NAME));
+  const session: OttoSession = useOttoSession(isOn, options.usesSharedAccounts);
+  const { sessionKey, isOwnAccount, signInWithOwnAccount, reportEnded } = session;
   const [platformBuses, setPlatformBuses] = useState<CameraBusStatus[]>([]);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>("");
@@ -297,24 +307,27 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     };
   }, [map]);
 
-  const changeSession = useCallback((nextSessionKey: string | null): void => {
-    store(SESSION_KEY_STORAGE_NAME, nextSessionKey);
-    setSessionKey(nextSessionKey);
+  // Each session starts from nothing. Why the last one ended stays on screen until there is another.
+  useEffect(() => {
     setPlatformBuses([]);
     setHasLoaded(false);
-    setErrorMessage("");
-  }, []);
+    if (sessionKey) setErrorMessage("");
+  }, [sessionKey]);
 
   const signIn = useCallback(async (userName: string, password: string): Promise<void> => {
     try {
-      changeSession(await signInToBusCameras(userName, password));
+      await signInWithOwnAccount(userName, password);
     } catch (error) {
       if (error instanceof BusCameraRefusedError) throw new Error(`Usuario o contraseña incorrectos, o sin permiso para este servicio (código ${error.code})`);
       throw error;
     }
-  }, [changeSession]);
+  }, [signInWithOwnAccount]);
 
-  const signOut = useCallback((): void => changeSession(null), [changeSession]);
+  const { leaveOwnAccount } = session;
+  const signOut = useCallback((): void => {
+    setErrorMessage("");
+    leaveOwnAccount();
+  }, [leaveOwnAccount]);
 
   // Reads the list once per session and the connected buses and their positions every REFRESH_MILLISECONDS, also while
   // the tab is hidden (less often), so the buses are up to date when the operator comes back.
@@ -356,9 +369,9 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
       } catch (error) {
         if (isCancelled) return;
         if (error instanceof BusCameraRefusedError) {
-          // The key stopped working: back to the sign-in form, saying why.
-          changeSession(null);
-          setErrorMessage(`La sesión de cámaras se cerró (código ${error.code}). Ingresá de nuevo.`);
+          // The key stopped working. A shared account is replaced by itself; the operator is told about their own.
+          if (isOwnAccount) setErrorMessage(`La sesión de cámaras se cerró (código ${error.code}). Ingresá de nuevo.`);
+          reportEnded(sessionKey);
           return;
         }
         setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -380,7 +393,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
       cancelTimer();
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
-  }, [sessionKey, isWatching, isKeptUpToDate, changeSession]);
+  }, [sessionKey, isOwnAccount, isWatching, isKeptUpToDate, reportEnded]);
 
   const buses: CameraBusStatus[] = useMemo(() => platformBuses.map((bus: CameraBusStatus) => withNewestPosition(bus, cityBusesByKey)), [platformBuses, cityBusesByKey]);
 
@@ -600,18 +613,24 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     recordRepeatedDiagnostic("posiciones", `${ages.length} buses, edad mediana ${ages[Math.floor(ages.length / 2)]} s, ${fromCityCount} tomadas de la ciudad, ${buses.filter((bus: CameraBusStatus) => bus.cityBus).length} con línea`);
   }, [busPositions, buses]);
 
+  const pointLinesNote: string = useMemo(() => {
+    const lineNames: string[] = [...new Set((currentRoutes?.routes ?? []).map((route: TransportRoutePath) => route.lineName).filter(Boolean))]
+      .sort((first: string, second: string) => first.localeCompare(second, "es", { numeric: true }));
+    return lineNames.length ? ` (${lineNames.length === 1 ? "línea" : "líneas"} ${lineNames.join(", ")})` : "";
+  }, [currentRoutes]);
+
   const approachingSummary: ApproachingBusesSummary = useMemo(() => {
     if (!incidentPoint) return { message: "Elegí un incidente, un controlador o un semáforo en el mapa.", isError: false };
     if (!currentRoutes || !hasLoaded) return { message: "Buscando buses que van hacia el punto…", isError: false };
     if (currentRoutes.hasFailed) return { message: "No se pudieron leer los recorridos de la Intendencia.", isError: true };
     if (!currentRoutes.routes.length) return { message: "Ninguna línea de transporte pasa por el punto.", isError: false };
     const [nearestBus]: ApproachingBus[] = approachingList;
-    if (!nearestBus) return { message: "Ningún bus con cámara va hacia el punto ahora.", isError: false };
+    if (!nearestBus) return { message: `Ningún bus con cámara va hacia el punto ahora${pointLinesNote}.`, isError: false };
     return {
       message: `${approachingList.length === 1 ? "1 bus va" : `${approachingList.length} buses van`} hacia el punto. El más cercano, ${nearestBus.label}, a ${nearestBus.distance}.`,
       isError: false,
     };
-  }, [incidentPoint, currentRoutes, hasLoaded, approachingList]);
+  }, [incidentPoint, currentRoutes, hasLoaded, approachingList, pointLinesNote]);
 
   const hasNoApproachingBuses: boolean = routesPoint !== null && !approachingList.length;
 
@@ -621,9 +640,10 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     return buses.map((bus: CameraBusStatus) => ({ ...bus, coordinates: coordinatesByIdentifier.get(bus.identifier) ?? bus.coordinates }));
   }, [buses, busPositions]);
 
+  const { userName, automaticState: automaticSignInState } = session;
   // The same object until something changes, so the drawer is not rendered again with every update of the page.
   return useMemo(
-    () => ({ sessionKey, buses: shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
-    [sessionKey, shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, routeProblem, hasLoaded, errorMessage, signIn, signOut],
+    () => ({ sessionKey, userName, isOwnAccount, automaticSignInState, buses: shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, pointLinesNote, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
+    [sessionKey, userName, isOwnAccount, automaticSignInState, shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, pointLinesNote, routeProblem, hasLoaded, errorMessage, signIn, signOut],
   );
 }

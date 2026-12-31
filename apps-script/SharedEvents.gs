@@ -60,11 +60,15 @@ function doPost(event) {
     if (request.action === "login") return jsonOutput(handleLogin(request));   // needs no token (Auth.gs)
     if (request.action === "readDiagnosticLog") return jsonOutput(handleReadDiagnosticLog(request));   // needs its own key instead (DiagnosticLog.gs)
     if (!isTokenValid(request.token)) return jsonOutput({ error: AUTH_ERROR_TEXT });
+    if (request.action === "omniaLogin") return jsonOutput(handleOmniaLogin());   // Auth.gs
+    if (request.action === "ottoAccount") return jsonOutput(handleOttoAccount(request));   // OttoAccounts.gs
     if (request.action === "diagnosticLog") return jsonOutput(handleDiagnosticLog(request));   // DiagnosticLog.gs
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
     if (request.action === "controllerMark") return jsonOutput(saveControllerMark(request));   // ControllerMarks.gs
     if (request.action === "dayReportControllers") return jsonOutput(saveDayReportControllers(request));   // DayReport.gs
     if (request.action === "dayReportEdit") return jsonOutput(saveDayReportEdit(request));
+    if (request.action === "nameVote") return jsonOutput(saveNameVote(request));   // NameVote.gs
+    if (request.action === "nameVoteOption") return jsonOutput(addNameVoteOption(request));
     if (request.action === "travelTimeHistory") return jsonOutput(saveTravelTimesHistory(request));   // TravelTimesHistory.gs
     // Recordings of incidents (Recordings.gs)
     if (request.action === "recordingSync") return jsonOutput(syncRecordings(request));

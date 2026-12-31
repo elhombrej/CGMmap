@@ -22,6 +22,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { handleDayReportRequest, readDayReport } from "./dayReport.js";
+import { handleOttoAccountRequest } from "./ottoAccounts.js";
+import { handleNameVoteRequest, readNameVote } from "./nameVote.js";
 import { handleRecordingRequest } from "./recordings.js";
 import { handleTravelTimesHistoryRequest, readTravelTimesHistory } from "./travelTimesHistory.js";
 import { SharedCache } from "./sharedCache.js";
@@ -47,6 +49,10 @@ const PRESENCE_WINDOW_MILLISECONDS: number = 35000; // same as Apps Script: onli
 // random one is made at every start, which only means tokens stop working after a restart.
 const AUTH_USER: string = process.env.AUTH_USER || "";
 const AUTH_PASSWORD: string = process.env.AUTH_PASSWORD || "";
+// The account the map signs in to Omnia with; the map's own unless .env names another.
+const HAS_OMNIA_ACCOUNT: boolean = Boolean(process.env.OMNIA_USER && process.env.OMNIA_PASSWORD);
+const OMNIA_USER: string = HAS_OMNIA_ACCOUNT ? process.env.OMNIA_USER! : AUTH_USER;
+const OMNIA_PASSWORD: string = HAS_OMNIA_ACCOUNT ? process.env.OMNIA_PASSWORD! : AUTH_PASSWORD;
 const AUTH_SECRET: string = process.env.AUTH_SECRET || randomBytes(32).toString("hex");
 const AUTH_TOKEN_LIFETIME_MILLISECONDS: number = 12 * 3600 * 1000;
 const AUTH_ERROR_TEXT: string = "no autorizado";
@@ -245,6 +251,8 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
     }
     // The day behind the "Reporte de tránsito" document (DayReport.gs).
     if (source === "dayreport") return sendJson(response, readDayReport(eventTracker.listEvents()));
+    // The vote for the application's name (NameVote.gs).
+    if (source === "namevote") return sendJson(response, readNameVote());
     // The history of the travel times saved in "Configuración" (TravelTimesHistory.gs).
     if (source === "tthistory") return sendBody(response, 200, readTravelTimesHistory(), "application/json");
     // Acyclica route diagnostics (see listAcyclicaRoutes and probeAcyclicaRoutes in Code.gs): passed straight through.
@@ -297,9 +305,14 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     // The one call that needs no token: it is how the page gets one.
     if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
+    if (parsedBody.action === "omniaLogin") return sendJson(response, { userName: OMNIA_USER, password: OMNIA_PASSWORD });
     if (parsedBody.action === "controllerMark") return sendJson(response, saveControllerMark(parsedBody as ControllerMarkRequest));
+    const ottoAccountAnswer: unknown = handleOttoAccountRequest(parsedBody);
+    if (ottoAccountAnswer !== undefined) return sendJson(response, ottoAccountAnswer);
     const dayReportAnswer: unknown = handleDayReportRequest(parsedBody);
     if (dayReportAnswer !== undefined) return sendJson(response, dayReportAnswer);
+    const nameVoteAnswer: unknown = handleNameVoteRequest(parsedBody);
+    if (nameVoteAnswer !== undefined) return sendJson(response, nameVoteAnswer);
     const historyAnswer: unknown = handleTravelTimesHistoryRequest(parsedBody);
     if (historyAnswer !== undefined) return sendJson(response, historyAnswer);
     const recordingAnswer: unknown = handleRecordingRequest(parsedBody);

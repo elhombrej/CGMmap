@@ -1,10 +1,10 @@
 // Finds which signal plan each checked corner was running at 08:00 or 17:00 today and compares it with the
 // expected one (expectedPlans.ts). The history comes from Omnia's "Status Report" (GetRoadsideUnits), read
-// through the CGM Conector extension (src/connector/extensionConnector.ts), at least one request per controller.
+// through the CGM Conector extension (src/controllers/omniaSession.ts), at least one request per controller.
 // Omnia only records changes, so the plan running at an hour is the last one reported before it.
 // src/components/PlanCheckDrawer.tsx calls `checkPlans` and shows the rows it returns.
 
-import { connectorFetchText } from "../connector/extensionConnector";
+import { omniaFetchText } from "../controllers/omniaSession";
 import { OMNIA_LOGIN_MESSAGE } from "../controllers/useControllerStatus";
 import type { CheckedCorner, PlanShift } from "./expectedPlans";
 
@@ -92,7 +92,7 @@ interface HistoryAnswer {
 // Asks Omnia for the newest `maximumRows` entries of a controller's history.
 async function fetchHistory(spot: number, fromText: string, maximumRows: number): Promise<HistoryAnswer> {
   const body: string = JSON.stringify(buildHistoryBody(spot, fromText, 0, maximumRows));
-  const text: string = await connectorFetchText(STATUS_REPORT_URL, { method: "POST", body, contentType: "application/json; charset=utf-8" });
+  const text: string = await omniaFetchText(STATUS_REPORT_URL, { method: "POST", body, contentType: "application/json; charset=utf-8" });
   const answer: { d?: { lstRoadsideUnits?: RoadsideUnitEntry[]; RowCount?: number } } = JSON.parse(text);
   const entries: RoadsideUnitEntry[] | undefined = answer.d?.lstRoadsideUnits;
   if (!Array.isArray(entries)) throw new Error("Omnia respondió sin datos");

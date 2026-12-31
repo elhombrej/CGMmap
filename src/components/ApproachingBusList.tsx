@@ -15,14 +15,14 @@ interface ApproachingBusListProps {
 }
 
 export function ApproachingBusList({ busCameras, chosenIdentifier, onLocate }: ApproachingBusListProps): ReactElement | null {
-  const { approachingBuses, approachingSummary, hasNoApproachingBuses } = busCameras;
+  const { approachingBuses, approachingSummary, hasNoApproachingBuses, pointLinesNote } = busCameras;
   if (hasNoApproachingBuses) {
     return <div className={`status-line approaching-none ${approachingSummary.isError ? "is-error" : ""}`} role="status">{approachingSummary.message}</div>;
   }
   if (!approachingBuses.length) return null;
   return (
     <section className="approaching-buses" aria-label="Buses que van al punto">
-      <h3 className="approaching-buses-title">Van al punto · {approachingBuses.length}</h3>
+      <h3 className="approaching-buses-title">Van al punto · {approachingBuses.length}{pointLinesNote}</h3>
       {approachingBuses.map((bus: ApproachingBus) => (
         <button
           key={bus.identifier}

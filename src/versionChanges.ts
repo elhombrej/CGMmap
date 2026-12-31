@@ -21,6 +21,36 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.86.0",
+    date: "2026-12-31",
+    changes: [
+      "En el detalle de un siniestro, el aviso dice solo si publicar en X es requerido o no.",
+      "Las líneas que pasan por el punto ahora se ven en la sección de los buses, también en los vehículos detenidos y cuando ningún bus con cámara va hacia ahí.",
+    ],
+  },
+  {
+    version: "2.85.0",
+    date: "2026-12-31",
+    changes: [
+      "Votá cómo se debería llamar la aplicación, abajo a la derecha del mapa. Podés proponer otro nombre, cambiar tu voto y ver quién votó cada uno. Se abre al entrar y se cierra con el mismo botón.",
+    ],
+  },
+  {
+    version: "2.84.0",
+    date: "2026-12-31",
+    changes: [
+      "“Buses OTTO” inicia sesión solo, con una cuenta compartida que no esté usando otra computadora.",
+      "En las opciones de “Buses OTTO” hay una sección nueva, “Cuenta de OTTO”: dice qué cuenta estás usando y te deja entrar con la tuya.",
+    ],
+  },
+  {
+    version: "2.83.1",
+    date: "2026-12-31",
+    changes: [
+      "Los controladores y “Validar planes” funcionan sin abrir Omnia antes: el mapa inicia sesión solo, también si alguien la cierra.",
+    ],
+  },
+  {
     version: "2.82.0",
     date: "2026-12-30",
     changes: [

@@ -18,6 +18,13 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 with it, unless the operator is already signed in to OTTO. "Recientes" then keeps a reminder to sign in to OTTO, until the operator signs in or clears it; "Listo" points out the "Buses OTTO" row for three
 seconds (`src/components/SwitchSpotlight.tsx`; in local development the Waze row stands in for it where OTTO is out of reach).
 
+## Vote for the application's name
+
+The button at the bottom right of the map (`src/components/NameVotePanel.tsx`) opens by itself on every visit. Each operator has one
+vote, by name, and can propose names (up to 30 in the list). It shows who voted for each one and its percentage; who proposed a name is not
+stored. The votes are Script Properties `nv:...` with no expiry (`apps-script/NameVote.gs`), read with `?src=namevote` every 15 seconds
+while the panel is open. To take a name out, run `removeNameVoteOption` in the Apps Script editor.
+
 ## Slow traffic
 
 "Avisar demoras", in the Waze options of the left panel, has a switch per Waze level, 1 to 5, with only 4 (almost stopped) on
@@ -48,8 +55,11 @@ written there, even "-", its pin, its notice and its row in the drawer go within
 
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
 (`src/components/BusCamerasDrawer.tsx`). They come from the OTTO platform (`10.210.2.112`, only inside the CGM network),
-which has its own users: the form under the switch sends the password only to that server and keeps the session until the
-tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied.
+which has its own users. While the switch is on, the map signs in by itself with a shared account that no other computer with the map is using
+(`src/busCameras/ottoAccounts.ts`, `apps-script/OttoAccounts.gs`): it asks to keep it every minute, a computer that is turned off
+frees it in three, and one that OTTO refuses, or whose session it closes within ten minutes, rests for fifteen while the next is tried. With all of
+them in use the map waits for one. Under "Cuenta de OTTO" the operator can use their own account instead, which goes only to
+that server and lasts until the tab closes, or turn the shared ones off. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied.
 The wheel zooms in on the picture, dragging a rectangle fills the camera with it, and the wheel goes back. The videos
 of the drawer play until their camera is closed, also with the page out of view, and open again by
 themselves when they are cut, with the last picture on screen meanwhile. Between 800 and 300 m before the selected point a
@@ -101,6 +111,11 @@ stand-in (`server/index.ts`) refuse to serve anything.
   type the real values in the Apps Script editor, run it once, put the placeholders back, and check with
   `checkAuthSetup`. Until all three exist nobody can sign in. Set them **before** the
   deploy of this version reaches the live deployment. `public/legacy/` has no sign-in and stops working.
+- **Omnia:** the map signs in to Omnia by itself (`src/controllers/omniaSession.ts`) with the account the server gives to
+  a signed-in page (`POST {"action":"omniaLogin"}`): `OMNIA_USER` / `OMNIA_PASSWORD` if they exist (set with
+  `setupOmniaAccount`), otherwise `AUTH_USER` / `AUTH_PASSWORD`. Anyone signed in to the map can read that account.
+- **OTTO:** the shared accounts are the Script Property `OTTO_ACCOUNTS`, set with `setupOttoAccounts` in
+  `apps-script/OttoAccounts.gs` like `setupAuth` above. Anyone signed in to the map can read them.
 - **Local:** put the same three names in `.env` (see `.env.example`).
 
 ## Run locally
@@ -167,7 +182,7 @@ The sidebar tiles open their own right drawers, which load their information as 
     The day's events, controllers and edits are Script Properties `dr:<day>:...` (`apps-script/DayReport.gs`), read
     with `?src=dayreport` and deleted on a later day. The controllers come from browsers with the CGM Conector.
   - **Tiempos:** six routes, one value per minute for the last 10 minutes.
-- **Validar planes** (needs CGM Conector and an open Omnia session): the signal plan each corner of the
+- **Validar planes** (needs CGM Conector): the signal plan each corner of the
   operators' sheet was running at 08:00 or 17:00 today, against the expected one. The corners and expected
   plans are in `src/planCheck/expectedPlans.ts`; edit that file when the sheet changes. "Copiar columna"
   pastes the 1 / 0 column and the operator's name into the sheet, "Copiar correo" the exceptions table
