@@ -4,6 +4,7 @@
 import type { ReactElement } from "react";
 import { ToggleRow } from "../../components/AlertsDrawer";
 import { montevideoToday } from "../../travelTimes/timeWindow";
+import { ManualSendPanel } from "./ManualSendPanel";
 import type { SignMessage } from "./signMessages";
 import { useAutoSend, type AutoSend, type Rehearsal } from "./useAutoSend";
 
@@ -29,7 +30,7 @@ export default function AutoSendPanel({ onNotify }: AutoSendPanelProps): ReactEl
       <fieldset disabled={isOn === null || isSaving}>
         <ToggleRow label="Modo automático (ensayo)" isChecked={isOn === true} onChange={(isChecked: boolean) => void setIsOn(isChecked)} />
       </fieldset>
-      <p className="auto-send-warning">Todavía no envía nada a los carteles: solo muestra lo que enviaría, de lunes a viernes, cada 30 minutos de 16:30 a 20:00.</p>
+      <p className="auto-send-warning">El modo automático todavía no envía nada a los carteles: solo muestra lo que enviaría, de lunes a viernes, cada 30 minutos de 16:30 a 20:00.</p>
       <div className={`status-line ${errorMessage ? "is-error" : isOn ? "is-ok" : ""}`} role="status">{stateText(autoSend)}</div>
       {todaysRehearsals.map((rehearsal: Rehearsal, rehearsalIndex: number) => (
         <details key={rehearsal.slot} open={rehearsalIndex === 0}>
@@ -52,6 +53,8 @@ export default function AutoSendPanel({ onNotify }: AutoSendPanelProps): ReactEl
           </div>
         </details>
       ))}
+      {/* The server only answers the switch to the admin account, so nobody else gets to the form. */}
+      {isOn !== null && <ManualSendPanel onNotify={onNotify} />}
     </section>
   );
 }

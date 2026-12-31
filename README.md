@@ -145,6 +145,12 @@ rehearsal: with the page open, every half hour from 16:30 to 20:00 it shows what
 sign is skipped when one of its numbers is missing, "No publicar", from a reading older than 20 minutes, or very different from
 the previous update.
 
+"Enviar a mano", in the same place, really sends one sign's message to Omnia (`src/admin/autoSend/omniaSigns.ts`), with the
+requests of Omnia's own window. "Preparar" writes the text in Omnia's editor, which the road does not show, and "Enviar a
+Omnia" puts it in the sign's queue; then the queue is read to confirm it. It asks for a start at least 10 minutes away, so a
+test can be deleted in Omnia first. A sign with one route in "No publicar" cannot be sent. The user signed in to Omnia in that
+browser must be allowed to send messages. José Freire is left out until its number in Omnia is confirmed.
+
 To try it locally, set `ADMIN_USER` and `ADMIN_PASSWORD` in `.env` and run `VITE_SITE_KIND=admin npm run dev`.
 
 ## Run locally

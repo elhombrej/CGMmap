@@ -1000,6 +1000,11 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .auto-send summary { cursor: pointer; font-size: 13px; font-weight: 500; }
 .auto-send-page { margin: 6px 0; padding: 8px; background: #121212; color: #fff; font-size: 12px; line-height: 1.4; text-align: center; white-space: pre-line; }
 .auto-send-problem { color: var(--adg-danger); }
+.manual-send-form { display: grid; gap: 10px; margin-top: 10px !important; }
+.manual-send label { display: block; min-width: 0; font-size: 12px; }
+.manual-send .text-input { display: block; width: 100%; margin-top: 4px; }
+.manual-send-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.manual-send-confirm { margin-top: 10px; }
 
 /* Layer switches with their own options (SwitchWithOptions in Sidebar.tsx): an arrow on the left opens the
    options under the switch, which keeps working on its own. */
