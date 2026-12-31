@@ -21,6 +21,13 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.85.0",
+    date: "2026-12-31",
+    changes: [
+      "Votá cómo se debería llamar la aplicación, abajo a la derecha del mapa. Podés proponer otro nombre, cambiar tu voto y ver quién votó cada uno. Se abre al entrar y se cierra con el mismo botón.",
+    ],
+  },
+  {
     version: "2.82.0",
     date: "2026-12-30",
     changes: [

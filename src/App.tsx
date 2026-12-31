@@ -58,6 +58,7 @@ import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
 import { useViaPublica } from "./viaPublica/useViaPublica";
 import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
+import { NameVotePanel } from "./components/NameVotePanel";
 import { KeepTrafficUpdatedDialog } from "./components/KeepTrafficUpdatedDialog";
 import { OttoUpdateDialog } from "./components/OttoUpdateDialog";
 import { VersionChangesDialog } from "./components/VersionChangesDialog";
@@ -1842,6 +1843,8 @@ export function App(): ReactElement {
         onOpenWork={openWork}
         onClose={() => setIsViaPublicaOpen(false)}
       />
+
+      <NameVotePanel userName={settings.userName} onNeedUserName={() => setIsNameDialogOpen(true)} onNotify={notify} />
 
       <div className="toast-stack" aria-live="polite">
         {/* Stays until clicked: the installed CGM Conector is older than the map needs. Clicking opens the sidebar's

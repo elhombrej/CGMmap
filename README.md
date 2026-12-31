@@ -18,6 +18,13 @@ cameras. A picked place gets a pin and a popup with the five nearest cameras.
 with it, unless the operator is already signed in to OTTO. "Recientes" then keeps a reminder to sign in to OTTO, until the operator signs in or clears it; "Listo" points out the "Buses OTTO" row for three
 seconds (`src/components/SwitchSpotlight.tsx`; in local development the Waze row stands in for it where OTTO is out of reach).
 
+## Vote for the application's name
+
+The button at the bottom right of the map (`src/components/NameVotePanel.tsx`) opens by itself on every visit. Each operator has one
+vote, by name, and can propose names (up to 30 in the list). It shows who voted for each one and its percentage; who proposed a name is not
+stored. The votes are Script Properties `nv:...` with no expiry (`apps-script/NameVote.gs`), read with `?src=namevote` every 15 seconds
+while the panel is open. To take a name out, run `removeNameVoteOption` in the Apps Script editor.
+
 ## Slow traffic
 
 "Avisar demoras", in the Waze options of the left panel, has a switch per Waze level, 1 to 5, with only 4 (almost stopped) on

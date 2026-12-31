@@ -756,6 +756,36 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .version-changes-date { color: var(--adg-muted-fg); font-size: 13px; font-weight: 400; }
 .version-changes-list ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
 
+/* The vote for the application's name (NameVotePanel.tsx): a button left of the zoom, with its panel above. It follows the
+   edge of the map, and stays under the drawers (the lowest is 997) and the toasts. */
+.name-vote {
+  position: absolute; z-index: 990; right: calc(var(--right-panel-open) + var(--detail-open) + var(--omnia-extra) + 58px); bottom: 24px; top: 16px;
+  display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 10px; pointer-events: none; transition: right .5s var(--adg-ease);
+}
+.name-vote > * { pointer-events: auto; }
+.name-vote-toggle { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; background: var(--adg-teal); color: #121212; box-shadow: var(--adg-shadow-float); cursor: pointer; }
+.name-vote-toggle:hover { background: var(--adg-teal-soft); }
+.name-vote-panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; width: min(320px, calc(100vw - 74px)); max-height: 460px; padding: 16px; background: var(--adg-card); border: 1px solid var(--adg-border); box-shadow: var(--adg-shadow-float); }
+.name-vote-panel h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
+.name-vote-panel p { margin: 4px 0 0; color: var(--adg-muted-fg); font-size: 12px; }
+.name-vote-panel .name-vote-error { margin: 0; color: var(--adg-danger); }
+.name-vote-list { display: grid; gap: 6px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+/* The share of the votes fills the row from the left. */
+.name-vote-option {
+  position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--adg-border); background: transparent; text-align: left; cursor: pointer;
+}
+.name-vote-option::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--name-vote-share); background: color-mix(in srgb, var(--adg-teal) 20%, transparent); transition: width .5s var(--adg-ease); }
+.name-vote-option > * { position: relative; }
+.name-vote-option:hover, .name-vote-option.is-voted { border-color: var(--adg-teal); }
+.name-vote-mark { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--adg-muted-fg); border-radius: 50%; }
+.name-vote-option.is-voted .name-vote-mark { border-color: var(--adg-teal); background: var(--adg-teal); color: #121212; }
+.name-vote-name { font-weight: 500; overflow-wrap: anywhere; }
+.name-vote-percentage { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.name-vote-voters { grid-column: 2 / -1; color: var(--adg-muted-fg); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.name-vote-form { display: flex; align-items: flex-end; gap: 10px; }
+.name-vote-form .text-input { min-width: 0; font-size: 14px; }
+.name-vote-form .button { flex: none; padding: 9px 12px; }
+
 /* The row that SwitchSpotlight.tsx points out: its huge shadow darkens the rest of the screen, and its edge shines. It
    closes in on the row as it fades in, and opens as it fades out (FADE_MILLISECONDS there). */
 .switch-spotlight { position: fixed; z-index: 1290; border-radius: 8px; pointer-events: none; opacity: 0; transform: scale(1.08, 1.5); transition: opacity .6s ease-in-out, transform .6s ease-in-out; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45); }
@@ -1131,6 +1161,8 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
   .side-panel.right.bus-cameras-panel { width: 100%; right: 0; z-index: 1002; }
   .side-panel.right.report-panel { width: 100%; height: 75%; right: 0; z-index: 1001; }
   .app-shell.has-bus-cameras .map-canvas { right: 0; }
+  /* The drawers are sheets over the map here, so the map keeps its edge. */
+  .name-vote { right: 58px; }
   .drawer-resize-handle { display: none; }
 }
 .bus-camera-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
