@@ -21,12 +21,13 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.87.0",
+    version: "2.87.1",
     date: "2026-12-31",
     changes: [
       "Cuando un controlador vuelve a funcionar, su marca de Encendido o Apagado se quita sola. Si se cae de nuevo aparece sin marca, para volver a verificarlo.",
       "En el detalle del controlador se ven las marcas de las caídas anteriores de hoy, solo como información.",
       "Si un controlador está caído y nadie lo marcó, el mapa avisa cuando un bus con cámara va hacia ahí, para que puedas verlo. El aviso termina al marcarlo Encendido o Apagado. Se apaga en “Buses OTTO”.",
+      "En “Tiempos de viaje”, “Copiar reporte” pega los tiempos en Excel como 11:22 en los dos turnos, y ya no como 0:11:22.",
     ],
   },
   {
