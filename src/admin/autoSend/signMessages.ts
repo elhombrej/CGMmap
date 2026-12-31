@@ -15,8 +15,8 @@ interface SignTemplate {
   pages: string[][];
 }
 
-// The texts of the templates "TdeV - …" of Omnia's library. VMS 1 and VMS 4 are as operators published them on 2026-12-31; the
-// other two are from the library's older templates. Which route goes in each line was read from the names, so the CGM has to
+// The texts of the templates "TdeV - …" of Omnia's library. VMS 1, 4 and 6 are as operators published them on 2026-12-31;
+// José Freire is from the library's older template. Which route goes in each line was read from the names, so the CGM has to
 // confirm it before anything is really sent (4.2a is "H. Yrigoyen" in the map and "Veracierto" on the sign).
 const SIGN_TEMPLATES: SignTemplate[] = [
   {
@@ -43,10 +43,10 @@ const SIGN_TEMPLATES: SignTemplate[] = [
     ],
   },
   {
-    name: "Marcelino Sosa",
+    name: "Marcelino Sosa (VMS 6)",
     pages: [
-      ["Tiempos de viaje", "por AGRACIADA", "actualizados a las {hora} h."],
-      ["a Paso Molino {6.1}'", "a Garzón y Lezica {6.2}'", "a Cerro {6.3}'"],
+      ["Tiempos de viaje", "por Agraciada", "Actualizados a las {hora} h"],
+      ["a PASO MOLINO {6.1}'", "a GARZÓN Y LEZICA {6.2}'", "a CERRO {6.3}'"],
     ],
   },
 ];
