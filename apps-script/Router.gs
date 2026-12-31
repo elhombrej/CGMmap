@@ -2,6 +2,7 @@
 // SharedEvents.gs) takes the review and "opened" clicks. The files of this project share one global scope:
 //   Router.gs        - doGet and the two output helpers
 //   Auth.gs          - sign-in: login check and signed tokens; every request needs a valid `token`
+//   Admin.gs         - the actions of the admin site, refused to everybody else
 //   OttoAccounts.gs  - lends each computer a shared OTTO account that no other one is using
 //   Feeds.gs         - Waze, My Maps and live buses, one download at a time
 //   Cache.gs         - chunked CacheService helpers used by every feature
@@ -22,6 +23,7 @@
 //   MVD_CLIENT_ID, MVD_CLIENT_SECRET       - Intendencia de Montevideo API credentials (live buses)
 //   MVD_TOKEN_URL, BUS_API_URL             - optional overrides of the two Montevideo endpoints
 //   AUTH_USER, AUTH_PASSWORD, AUTH_SECRET  - the sign-in of the page and the key that signs its tokens (Auth.gs)
+//   ADMIN_USER, ADMIN_PASSWORD             - the account of the admin site (Auth.gs)
 //   OMNIA_USER, OMNIA_PASSWORD             - optional account the map signs in to Omnia with; default: the two above (Auth.gs)
 //   OTTO_ACCOUNTS                          - the shared OTTO accounts (OttoAccounts.gs)
 //   ACYCLICA_API_KEY                       - Acyclica API token (travel times); ACYCLICA_BASE optional (default https://go.acyclica.com)
@@ -45,6 +47,7 @@
 //                     POST <web app url> {"action":"controllerMark","controllerIdentifier":"…","state":"on"|"off"|"viewed"|null,"status":"…","userName":"…"}
 //                     POST <web app url> {"action":"controllerMarkReset","marks":[{"controllerIdentifier":"…","markedAt":0}]}
 //                     POST <web app url> {"action":"dayReportControllers"|"dayReportEdit",…}   see DayReport.gs
+//                     POST <web app url> {"action":"adminRemoveName","optionIdentifier":"…"}   admin site only, see Admin.gs
 //                     POST <web app url> {"action":"nameVote"|"nameVoteOption",…}   see NameVote.gs
 //                     POST <web app url> {"action":"recordingSync"|"recordingClaim"|"recordingAsk"|"recordingUpload"|"recordingDownload",…}   see Recordings.gs
 //                     POST <web app url> {"action":"travelTimeHistory","history":{…},"userName":"…"}   see TravelTimesHistory.gs

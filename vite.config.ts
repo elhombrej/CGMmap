@@ -31,12 +31,16 @@ const versionChangesPlugin: Plugin = {
   },
 };
 
+// The admin site (/admin/) is this same app built with VITE_SITE_KIND=admin. A constant instead of an environment variable,
+// so the operators' build leaves the code of src/admin/ out completely.
+const isAdminSite: boolean = process.env.VITE_SITE_KIND === "admin";
+
 const apiServerAddress: string = `http://localhost:${process.env.API_PORT || 8787}`;
 
 export default defineConfig({
   base: process.env.PAGES_BASE || "/",
   plugins: [react(), versionFilePlugin, versionChangesPlugin],
-  define: { __APP_VERSION__: JSON.stringify(packageVersion) },
+  define: { __APP_VERSION__: JSON.stringify(packageVersion), __IS_ADMIN_SITE__: JSON.stringify(isAdminSite) },
   server: {
     port: 5173,
     host: true,

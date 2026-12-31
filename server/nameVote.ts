@@ -28,6 +28,11 @@ export function readNameVote(): unknown {
   return context.handleNameVote();
 }
 
+// For the admin site (server/admin.ts).
+export function removeNameVoteOption(optionIdentifier: unknown): unknown {
+  return context.removeNameVoteOption(optionIdentifier);
+}
+
 // Answers undefined for an action that is not of the vote.
 export function handleNameVoteRequest(request: { action?: string }): unknown {
   const functionName: string | undefined = FUNCTION_BY_ACTION[request.action ?? ""];

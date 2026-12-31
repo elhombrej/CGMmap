@@ -4,6 +4,8 @@
 # A repository has a single Pages site, so both branches go into one upload:
 #   main → https://elhombrej.github.io/CGMmap/      (the site operators use)
 #   dev  → https://elhombrej.github.io/CGMmap/dev/  (for trying changes first; shows a "DEV" tag)
+#   main → https://elhombrej.github.io/CGMmap/admin/      (the same map plus the tools of src/admin/)
+#   dev  → https://elhombrej.github.io/CGMmap/dev/admin/  (the same, for trying the admin tools first)
 # Every run builds both branches, whichever one was pushed, so neither site is ever left behind.
 #
 # The dev site talks to the Apps Script test deployment (DEV_APPS_SCRIPT_URL), so unreleased Apps Script
@@ -50,6 +52,16 @@ jobs:
         env:
           PAGES_BASE: /CGMmap/
 
+      # The admin site is the same code built again, so it always has the same version as the operators' map. A branch
+      # that does not have src/admin/ yet gets none, instead of a plain map at that address.
+      - name: Build the admin site of main
+        if: hashFiles('main/src/admin/AdminTools.tsx') != ''
+        working-directory: main
+        run: npm run build -- --outDir dist/admin
+        env:
+          PAGES_BASE: /CGMmap/admin/
+          VITE_SITE_KIND: admin
+
       - name: Check for the dev branch
         id: dev-branch
         run: echo "exists=$(git ls-remote --heads https://github.com/${{ github.repository }}.git dev | grep -q . && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -71,6 +83,16 @@ jobs:
           PAGES_BASE: /CGMmap/dev/
           VITE_API_URL: ${{ env.DEV_APPS_SCRIPT_URL }}
           VITE_SITE_LABEL: DEV
+
+      - name: Build the admin site of dev
+        if: hashFiles('dev/src/admin/AdminTools.tsx') != ''
+        working-directory: dev
+        run: npm run build -- --outDir ../main/dist/dev/admin --emptyOutDir
+        env:
+          PAGES_BASE: /CGMmap/dev/admin/
+          VITE_API_URL: ${{ env.DEV_APPS_SCRIPT_URL }}
+          VITE_SITE_LABEL: DEV
+          VITE_SITE_KIND: admin
 
       - uses: actions/upload-pages-artifact@v3
         with:

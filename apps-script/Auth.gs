@@ -7,6 +7,9 @@
 //   AUTH_SECRET    - a long random string that signs the tokens (e.g. 64 random characters). Changing it signs everybody out.
 // If any of the three is missing, nobody can sign in (the app fails closed).
 //
+//   ADMIN_USER, ADMIN_PASSWORD - the account of the admin site (/admin/), set with setupAdminAccount below. Without them
+//                    nobody can enter that site, and the operators' one works as always.
+//
 // Flow: the page POSTs {"action":"login","userName":"…","password":"…"} and receives {"token":"…"}. The token is
 // "<payload>.<signature>": the payload holds the expiry time and the signature is an HMAC-SHA256 of it made with
 // AUTH_SECRET, so it cannot be forged or extended. Every other request carries it as `token` (a query parameter
@@ -18,6 +21,9 @@ const AUTH_ERROR_TEXT = "no autorizado";
 const AUTH_MAXIMUM_FAILURES = 30;
 const AUTH_FAILURE_WINDOW_SECONDS = 600;
 const AUTH_FAILURE_CACHE_KEY = "auth-failures";
+// The admin site counts its own, so neither site can lock the other one out.
+const ADMIN_FAILURE_CACHE_KEY = "admin-auth-failures";
+const ADMIN_ROLE = "admin";
 
 // Compares two strings in time that depends only on their length, so the answer cannot be guessed character by character.
 function safeEquals(first, second) {
@@ -33,42 +39,58 @@ function signTokenPayload(payloadPart, secret) {
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payloadPart, secret));
 }
 
-// True when `token` was issued by handleLogin, is not expired and was signed with the current AUTH_SECRET.
-function isTokenValid(token) {
+// The payload of a `token` that was issued by handleLogin, is not expired and was signed with the current AUTH_SECRET;
+// null for any other.
+function readTokenPayload(token) {
   const secret = PropertiesService.getScriptProperties().getProperty("AUTH_SECRET");
   const parts = String(token || "").split(".");
-  if (!secret || parts.length !== 2) return false;
-  if (!safeEquals(parts[1], signTokenPayload(parts[0], secret))) return false;
+  if (!secret || parts.length !== 2) return null;
+  if (!safeEquals(parts[1], signTokenPayload(parts[0], secret))) return null;
   try {
     const payload = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString());
-    return Number(payload.expiresAt) > Date.now();
+    return Number(payload.expiresAt) > Date.now() ? payload : null;
   } catch (error) {
-    return false;
+    return null;
   }
 }
 
-// POST {"action":"login", userName, password}: answers {"token": …} or {"error": …}.
+// True for whoever signed in, on either site.
+function isTokenValid(token) {
+  return readTokenPayload(token) !== null;
+}
+
+// True only for a token of the admin site. The role is inside the signed payload, so an operator cannot add it.
+function isAdminToken(token) {
+  const payload = readTokenPayload(token);
+  return payload !== null && payload.role === ADMIN_ROLE;
+}
+
+// POST {"action":"login", userName, password}: answers {"token": …} or {"error": …}. The admin site adds "site":"admin",
+// which asks for the admin account and gives a token with the admin role.
 function handleLogin(request) {
   const properties = PropertiesService.getScriptProperties();
-  const expectedUser = properties.getProperty("AUTH_USER");
-  const expectedPassword = properties.getProperty("AUTH_PASSWORD");
+  const isAdminSite = request.site === ADMIN_ROLE;
+  const expectedUser = properties.getProperty(isAdminSite ? "ADMIN_USER" : "AUTH_USER");
+  const expectedPassword = properties.getProperty(isAdminSite ? "ADMIN_PASSWORD" : "AUTH_PASSWORD");
+  const failureCacheKey = isAdminSite ? ADMIN_FAILURE_CACHE_KEY : AUTH_FAILURE_CACHE_KEY;
   if (!expectedUser || !expectedPassword || !properties.getProperty("AUTH_SECRET")) {
     return { error: "El ingreso todavía no está configurado en el servidor." };
   }
   const cache = CacheService.getScriptCache();
-  if (Number(cache.get(AUTH_FAILURE_CACHE_KEY) || 0) >= AUTH_MAXIMUM_FAILURES) {
+  if (Number(cache.get(failureCacheKey) || 0) >= AUTH_MAXIMUM_FAILURES) {
     return { error: "Demasiados intentos fallidos. Esperá unos minutos." };
   }
   // Both are always compared, so a wrong user name takes as long as a wrong password.
   const isUserCorrect = safeEquals(String(request.userName || "").trim(), expectedUser);
   const isPasswordCorrect = safeEquals(String(request.password || ""), expectedPassword);
   if (!(isUserCorrect && isPasswordCorrect)) {
-    cache.put(AUTH_FAILURE_CACHE_KEY, String(Number(cache.get(AUTH_FAILURE_CACHE_KEY) || 0) + 1), AUTH_FAILURE_WINDOW_SECONDS);
+    cache.put(failureCacheKey, String(Number(cache.get(failureCacheKey) || 0) + 1), AUTH_FAILURE_WINDOW_SECONDS);
     Utilities.sleep(700);   // slows down guessing
     return { error: "Usuario o contraseña incorrectos." };
   }
   const expiresAt = Date.now() + AUTH_TOKEN_LIFETIME_MS;
-  const payloadPart = Utilities.base64EncodeWebSafe(Utilities.newBlob(JSON.stringify({ expiresAt: expiresAt })).getBytes());
+  const payload = isAdminSite ? { expiresAt: expiresAt, role: ADMIN_ROLE } : { expiresAt: expiresAt };
+  const payloadPart = Utilities.base64EncodeWebSafe(Utilities.newBlob(JSON.stringify(payload)).getBytes());
   const token = payloadPart + "." + signTokenPayload(payloadPart, properties.getProperty("AUTH_SECRET"));
   return { token: token, expiresAt: expiresAt };
 }
@@ -96,10 +118,27 @@ function setupAuth() {
   Logger.log("Ingreso configurado para el usuario " + userName + ".");
 }
 
-// Shows which of the three properties exist (never their values), to check the setup without the properties screen.
+// The account of the admin site. Used like setupAuth above: type the real values in the Apps Script editor, run it once and
+// put the placeholders back. Never commit them. It has to be different from the operators' account, and from Omnia's, which
+// every operator can read (handleOmniaLogin below). An admin who was already in stays in up to 12 hours after a change.
+function setupAdminAccount() {
+  const userName = "PUT_USER_HERE";
+  const password = "PUT_PASSWORD_HERE";
+  if (userName === "PUT_USER_HERE" || password === "PUT_PASSWORD_HERE") {
+    throw new Error("Escribí el usuario y la contraseña del sitio de administración en setupAdminAccount antes de ejecutarla (y no los subas al repositorio).");
+  }
+  const properties = PropertiesService.getScriptProperties();
+  if (password === properties.getProperty("AUTH_PASSWORD") || password === properties.getProperty("OMNIA_PASSWORD")) {
+    throw new Error("Elegí una contraseña distinta de la que usan los operadores.");
+  }
+  properties.setProperties({ ADMIN_USER: userName, ADMIN_PASSWORD: password });
+  Logger.log("Cuenta del sitio de administración configurada.");
+}
+
+// Shows which of these properties exist (never their values), to check the setup without the properties screen.
 function checkAuthSetup() {
   const properties = PropertiesService.getScriptProperties();
-  Logger.log(["AUTH_USER", "AUTH_PASSWORD", "AUTH_SECRET"].map(function (name) { return name + ": " + (properties.getProperty(name) ? "OK" : "FALTA"); }).join("\n"));
+  Logger.log(["AUTH_USER", "AUTH_PASSWORD", "AUTH_SECRET", "ADMIN_USER", "ADMIN_PASSWORD"].map(function (name) { return name + ": " + (properties.getProperty(name) ? "OK" : "FALTA"); }).join("\n"));
 }
 
 // ---- The account the map signs in to Omnia with ---------------------------------------------------------------

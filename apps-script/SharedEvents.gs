@@ -61,6 +61,7 @@ function doPost(event) {
     if (request.action === "login") return jsonOutput(handleLogin(request));   // needs no token (Auth.gs)
     if (request.action === "readDiagnosticLog") return jsonOutput(handleReadDiagnosticLog(request));   // needs its own key instead (DiagnosticLog.gs)
     if (!isTokenValid(request.token)) return jsonOutput({ error: AUTH_ERROR_TEXT });
+    if (isAdminAction(request.action)) return jsonOutput(handleAdminAction(request));   // refuses operators' tokens (Admin.gs)
     if (request.action === "omniaLogin") return jsonOutput(handleOmniaLogin());   // Auth.gs
     if (request.action === "ottoAccount") return jsonOutput(handleOttoAccount(request));   // OttoAccounts.gs
     if (request.action === "diagnosticLog") return jsonOutput(handleDiagnosticLog(request));   // DiagnosticLog.gs

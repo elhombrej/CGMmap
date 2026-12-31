@@ -21,6 +21,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ReviewRequest, ReviewResponse, ChangeKindRequest, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
+import { createAdminHandler } from "./admin.js";
 import { handleDayReportRequest, readDayReport } from "./dayReport.js";
 import { handleOttoAccountRequest } from "./ottoAccounts.js";
 import { handleNameVoteRequest, readNameVote } from "./nameVote.js";
@@ -50,6 +51,9 @@ const PRESENCE_WINDOW_MILLISECONDS: number = 35000; // same as Apps Script: onli
 // random one is made at every start, which only means tokens stop working after a restart.
 const AUTH_USER: string = process.env.AUTH_USER || "";
 const AUTH_PASSWORD: string = process.env.AUTH_PASSWORD || "";
+// The account of the admin site; without it nobody can enter there.
+const ADMIN_USER: string = process.env.ADMIN_USER || "";
+const ADMIN_PASSWORD: string = process.env.ADMIN_PASSWORD || "";
 // The account the map signs in to Omnia with; the map's own unless .env names another.
 const HAS_OMNIA_ACCOUNT: boolean = Boolean(process.env.OMNIA_USER && process.env.OMNIA_PASSWORD);
 const OMNIA_USER: string = HAS_OMNIA_ACCOUNT ? process.env.OMNIA_USER! : AUTH_USER;
@@ -59,7 +63,8 @@ const AUTH_TOKEN_LIFETIME_MILLISECONDS: number = 12 * 3600 * 1000;
 const AUTH_ERROR_TEXT: string = "no autorizado";
 const AUTH_MAXIMUM_FAILURES: number = 30;
 const AUTH_FAILURE_WINDOW_MILLISECONDS: number = 10 * 60000;
-let authFailureTimes: number[] = [];
+// Failed sign-ins, counted apart for each site.
+let authFailureTimes: { failureTime: number; isAdminSite: boolean }[] = [];
 if (!AUTH_USER || !AUTH_PASSWORD) console.warn("[auth] AUTH_USER and AUTH_PASSWORD are not set in .env: nobody can sign in.");
 
 // Equal-length digests compared in constant time, so the answer cannot be guessed character by character.
@@ -73,33 +78,43 @@ function signTokenPayload(payloadPart: string): string {
   return createHmac("sha256", AUTH_SECRET).update(payloadPart).digest("base64url");
 }
 
-// True for a token made by handleLogin that is not expired.
-function isTokenValid(token: string | null | undefined): boolean {
+// The payload of a token made by handleLogin that is not expired; null for any other.
+function readTokenPayload(token: unknown): { expiresAt: number; role?: string } | null {
   const parts: string[] = String(token || "").split(".");
-  if (parts.length !== 2 || !safeEquals(parts[1], signTokenPayload(parts[0]))) return false;
+  if (parts.length !== 2 || !safeEquals(parts[1], signTokenPayload(parts[0]))) return null;
   try {
-    return Number(JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")).expiresAt) > Date.now();
+    const payload: { expiresAt: number; role?: string } = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    return Number(payload.expiresAt) > Date.now() ? payload : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-// POST {"action":"login", userName, password}: answers {token, expiresAt} or {error}.
-async function handleLogin(request: { userName?: unknown; password?: unknown }): Promise<{ token?: string; expiresAt?: number; error?: string }> {
-  if (!AUTH_USER || !AUTH_PASSWORD) return { error: "El ingreso todavía no está configurado en el servidor." };
+function isTokenValid(token: unknown): boolean {
+  return readTokenPayload(token) !== null;
+}
+
+const handleAdminRequest = createAdminHandler((token: unknown) => readTokenPayload(token)?.role === "admin");
+
+// POST {"action":"login", userName, password}: answers {token, expiresAt} or {error}. The admin site adds "site":"admin".
+async function handleLogin(request: { userName?: unknown; password?: unknown; site?: unknown }): Promise<{ token?: string; expiresAt?: number; error?: string }> {
+  const isAdminSite: boolean = request.site === "admin";
+  const expectedUser: string = isAdminSite ? ADMIN_USER : AUTH_USER;
+  const expectedPassword: string = isAdminSite ? ADMIN_PASSWORD : AUTH_PASSWORD;
+  if (!expectedUser || !expectedPassword) return { error: "El ingreso todavía no está configurado en el servidor." };
   const now: number = Date.now();
-  authFailureTimes = authFailureTimes.filter((failureTime: number) => now - failureTime < AUTH_FAILURE_WINDOW_MILLISECONDS);
-  if (authFailureTimes.length >= AUTH_MAXIMUM_FAILURES) return { error: "Demasiados intentos fallidos. Esperá unos minutos." };
+  authFailureTimes = authFailureTimes.filter(({ failureTime }) => now - failureTime < AUTH_FAILURE_WINDOW_MILLISECONDS);
+  if (authFailureTimes.filter((failure) => failure.isAdminSite === isAdminSite).length >= AUTH_MAXIMUM_FAILURES) return { error: "Demasiados intentos fallidos. Esperá unos minutos." };
   // Both are always compared, so a wrong user name takes as long as a wrong password.
-  const isUserCorrect: boolean = safeEquals(String(request.userName || "").trim(), AUTH_USER);
-  const isPasswordCorrect: boolean = safeEquals(String(request.password || ""), AUTH_PASSWORD);
+  const isUserCorrect: boolean = safeEquals(String(request.userName || "").trim(), expectedUser);
+  const isPasswordCorrect: boolean = safeEquals(String(request.password || ""), expectedPassword);
   if (!(isUserCorrect && isPasswordCorrect)) {
-    authFailureTimes.push(now);
+    authFailureTimes.push({ failureTime: now, isAdminSite });
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 700));   // slows down guessing
     return { error: "Usuario o contraseña incorrectos." };
   }
   const expiresAt: number = now + AUTH_TOKEN_LIFETIME_MILLISECONDS;
-  const payloadPart: string = Buffer.from(JSON.stringify({ expiresAt })).toString("base64url");
+  const payloadPart: string = Buffer.from(JSON.stringify(isAdminSite ? { expiresAt, role: "admin" } : { expiresAt })).toString("base64url");
   return { token: `${payloadPart}.${signTokenPayload(payloadPart)}`, expiresAt };
 }
 
@@ -284,6 +299,8 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     // The one call that needs no token: it is how the page gets one.
     if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
+    const adminAnswer: unknown = handleAdminRequest(parsedBody);
+    if (adminAnswer !== undefined) return sendJson(response, adminAnswer);
     if (parsedBody.action === "omniaLogin") return sendJson(response, { userName: OMNIA_USER, password: OMNIA_PASSWORD });
     const controllerMarkAnswer: unknown = controllerMarkStore.handleRequest(parsedBody);
     if (controllerMarkAnswer !== undefined) return sendJson(response, controllerMarkAnswer);
