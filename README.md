@@ -128,8 +128,13 @@ stand-in (`server/index.ts`) refuse to serve anything.
 ## Admin site
 
 https://elhombrej.github.io/CGMmap/admin/ is the operators' map plus an "Administración" section in the left panel
-(`src/admin/`). It is the same code, built a second time with `VITE_SITE_KIND=admin` in the same deploy, so every update of
-the map reaches it by itself, and both share the same live data. `/CGMmap/dev/admin/` is the same for the `dev` branch.
+(`src/admin/`). It lives in the `admin` branch, which is `main` plus the admin site, built with `VITE_SITE_KIND=admin`. It has
+its own Apps Script deployment, over the same live data. Every push to `main` also rebuilds it with `main` merged in, so the
+updates of the map reach it by themselves. If the two stop merging, the run warns and `main` has to be merged into `admin` by
+hand. `/CGMmap/dev/admin/` is the same for the `dev` branch.
+
+The admin code does not go into `main`: start changes to it from `admin`, and changes to the map from `main`. The two deploy
+files must be the same in `main`, `admin` and `dev`, because a push runs the copy in the pushed branch.
 
 The operators' build leaves `src/admin/` out, but the repository and both pages are public, so that alone protects nothing.
 What a tool may do is checked by the server: its action goes in `ADMIN_ACTIONS` (`apps-script/Admin.gs`), which refuses any
