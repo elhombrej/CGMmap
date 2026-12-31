@@ -11,7 +11,7 @@
 
 import { postApiJson } from "../api";
 import { connectorFetchText } from "../connector/extensionConnector";
-import { recordDiagnostic } from "../diagnosticLog";
+import { recordDiagnostic, recordRepeatedDiagnostic } from "../diagnosticLog";
 
 // The page with Omnia's sign-in form.
 const OMNIA_SIGN_IN_URL: string = "http://10.210.0.107/Omnia/WebDesktopApp/Frontend/2/Default.aspx";
@@ -19,12 +19,14 @@ const OMNIA_SIGN_IN_URL: string = "http://10.210.0.107/Omnia/WebDesktopApp/Front
 // Limits, shared by the tabs of this browser. They keep a wrong password from locking the account everybody uses, and
 // keep two computers from signing each other out over and over if Omnia allowed a single session per account.
 const ATTEMPTS_STORAGE_KEY: string = "cgm-map-omnia-sign-ins";
-const ATTEMPT_WINDOW_MILLISECONDS: number = 60 * 60000;
-const MAXIMUM_ATTEMPTS_IN_WINDOW: number = 3;
-const MINIMUM_MILLISECONDS_BETWEEN_ATTEMPTS: number = 60000;
+// Signing out of Omnia is followed by a new sign-in at once, so a few in a row are normal.
+const ATTEMPT_WINDOW_MILLISECONDS: number = 10 * 60000;
+const MAXIMUM_ATTEMPTS_IN_WINDOW: number = 5;
+// How long nothing is tried after Omnia did not accept the account.
+const REFUSAL_PAUSE_MILLISECONDS: number = 60 * 60000;
 
 interface SignInHistory {
-  // When each sign-in of the last hour was sent.
+  // When each sign-in of the last ten minutes was sent.
   attemptTimes: number[];
   // Until when nothing is tried, because Omnia did not accept the last one.
   pausedUntil: number;
@@ -58,9 +60,7 @@ function recentAttemptTimes(history: SignInHistory): number[] {
 
 function canTryNow(): boolean {
   const history: SignInHistory = readHistory();
-  const recentTimes: number[] = recentAttemptTimes(history);
-  const lastTime: number = recentTimes[recentTimes.length - 1] ?? 0;
-  return Date.now() >= history.pausedUntil && recentTimes.length < MAXIMUM_ATTEMPTS_IN_WINDOW && Date.now() - lastTime >= MINIMUM_MILLISECONDS_BETWEEN_ATTEMPTS;
+  return Date.now() >= history.pausedUntil && recentAttemptTimes(history).length < MAXIMUM_ATTEMPTS_IN_WINDOW;
 }
 
 // Opens the sign-in form, fills it in and sends it with everything else the form carries (ASP.NET refuses a form
@@ -95,7 +95,10 @@ let lastSignInFinishedAt: number = 0;
 // Resolves to true when the form was sent. Whether Omnia accepted it is known by asking for the data again.
 function signInToOmnia(): Promise<boolean> {
   if (signInUnderWay) return signInUnderWay;
-  if (!canTryNow()) return Promise.resolve(false);
+  if (!canTryNow()) {
+    recordRepeatedDiagnostic("omnia", "sin sesión; no se ingresa por el límite de intentos");
+    return Promise.resolve(false);
+  }
   signInUnderWay = submitSignInForm()
     .then(
       () => {
@@ -147,7 +150,8 @@ export async function omniaFetchText(url: string, options: Parameters<typeof con
 
   try {
     const secondAnswer: string = await connectorFetchText(url, options);
-    if (!hasData(secondAnswer)) pauseAfterRefusal();
+    if (hasData(secondAnswer)) recordDiagnostic("omnia: sesión abierta, los datos llegaron");
+    else pauseAfterRefusal();
     return secondAnswer;
   } catch (error) {
     if (isSignedOutError(error)) pauseAfterRefusal();
@@ -158,5 +162,5 @@ export async function omniaFetchText(url: string, options: Parameters<typeof con
 // Omnia did not open a session with the account: stop for an hour, the operator can still sign in by hand.
 function pauseAfterRefusal(): void {
   recordDiagnostic("omnia: sigue sin sesión después de ingresar; se pausa una hora");
-  writeHistory({ ...readHistory(), pausedUntil: Date.now() + ATTEMPT_WINDOW_MILLISECONDS });
+  writeHistory({ ...readHistory(), pausedUntil: Date.now() + REFUSAL_PAUSE_MILLISECONDS });
 }
