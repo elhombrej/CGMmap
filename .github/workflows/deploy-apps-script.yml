@@ -18,7 +18,7 @@ name: Deploy Apps Script
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, admin]
     paths:
       - "apps-script/**"
       - ".github/workflows/deploy-apps-script.yml"
@@ -91,7 +91,17 @@ jobs:
         env:
           VERSION_NUMBER: ${{ steps.version.outputs.number }}
           VERSION_DESCRIPTION: ${{ steps.version.outputs.description }}
-        run: clasp update-deployment "$TARGET_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
+        run: |
+          if [ "$GITHUB_REF_NAME" = admin ]; then
+            # One time only: creates the admin site's own deployment, whose id then goes in this file.
+            output="$(clasp create-deployment -V "$VERSION_NUMBER" -d "admin")"
+            echo "$output"
+            TARGET_DEPLOYMENT_ID="$(printf '%s' "$output" | grep -oE 'AKfyc[A-Za-z0-9_-]+' | head -1)"
+            echo "TARGET_DEPLOYMENT_ID=$TARGET_DEPLOYMENT_ID" >> "$GITHUB_ENV"
+            echo "::notice title=admin deployment::$TARGET_DEPLOYMENT_ID"
+          else
+            clasp update-deployment "$TARGET_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
+          fi
 
       - name: Check the web app answers
         # Every request needs a sign-in token now (apps-script/Auth.gs), so an anonymous request must be refused with
