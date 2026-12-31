@@ -399,10 +399,12 @@ export interface SectionRows {
 export function applyEdits(section: RowSection, candidates: ReportCandidate[], edits: Record<string, DayReportEdit>): SectionRows {
   const rows: ReportRow[] = [];
   const offered: ReportCandidate[] = [];
-  const known: Set<string> = new Set();
+  // Of every section: a row added as a stopped vehicle that an operator changed to an accident is in "Siniestros" now.
+  const known: Set<string> = new Set(candidates.map((candidate: ReportCandidate) => candidate.key));
   candidates.filter((candidate: ReportCandidate) => candidate.section === section).forEach((candidate: ReportCandidate) => {
-    known.add(candidate.key);
-    const edit: DayReportEdit | undefined = edits[candidate.key];
+    const ownEdit: DayReportEdit | undefined = edits[candidate.key];
+    // What was written for the other section does not fit in this one; whether the row is in or out does.
+    const edit: DayReportEdit | undefined = ownEdit && ownEdit.section !== section ? { state: ownEdit.state, section } : ownEdit;
     const isShown: boolean = edit?.state === "added" || (candidate.isIncluded && edit?.state !== "removed");
     if (isShown) rows.push({ key: candidate.key, place: edit?.place ?? candidate.place, detail: edit?.detail ?? candidate.detail, source: candidate.source, endedAt: candidate.endedAt, isCustom: false });
     // A corrected row that ended is offered with the operator's words.

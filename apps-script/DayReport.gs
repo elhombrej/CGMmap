@@ -106,7 +106,10 @@ function syncDayReportEvents(events, maximumAgeMilliseconds) {
     const comments = item.comments || [];
     const previous = known[item.identifier];
     const entry = {
-      kind: item.kind, label: item.label, street: item.street, description: String(item.description || "").slice(0, 120),
+      // The operator's kind over Waze's ("changeKind" in SharedEvents.gs).
+      kind: item.correctedKind || item.kind,
+      label: item.correctedKind && item.correctedKind !== item.kind ? (item.correctedKind === "accident" ? "Accidente" : "Vehículo detenido") : item.label,
+      street: item.street, description: String(item.description || "").slice(0, 120),
       coordinates: item.validatedCoordinates || item.coordinates,
       // Kept once known: an older version of the script, still in use on the other deployment, stores events without it.
       heading: typeof item.heading === "number" ? item.heading : previous && typeof previous.heading === "number" ? previous.heading : null,

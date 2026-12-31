@@ -3,7 +3,8 @@
 // "Copiar reporte" (PublishList.tsx), and by the plan check copies (src/planCheck/planCheckClipboard.ts).
 //
 // Excel reads "25:41" as a clock time, so cells marked `isText` are sent as
-// rich HTML with the text number format. Plain tab-separated text goes along
+// rich HTML with the text number format. Durations that must stay numbers carry
+// `numberFormat` instead. Plain tab-separated text goes along
 // as a fallback for apps that ignore HTML.
 
 import { copyPlainText } from "../format";
@@ -11,6 +12,8 @@ import { copyPlainText } from "../format";
 export interface ExcelCell {
   text: string;
   isText?: boolean;
+  // An Excel number format such as "[mm]:ss", for a value Excel reads as a number but must show in that format.
+  numberFormat?: string;
   alignment?: "left" | "right" | "center";
   // Cell fill, for the plan check's green and red values.
   backgroundColor?: string;
@@ -22,6 +25,8 @@ export async function copyTableForExcel(rows: ExcelCell[][]): Promise<boolean> {
   const renderCell = (cell: ExcelCell): string => {
     const styles: string[] = [`text-align:${cell.alignment ?? "left"}`];
     if (cell.isText) styles.push("mso-number-format:'\\@'");
+    // Excel expects every symbol of the format escaped with a backslash, as in \[mm\]\:ss.
+    else if (cell.numberFormat) styles.push(`mso-number-format:'${cell.numberFormat.replace(/[^A-Za-z0-9]/g, "\\$&")}'`);
     if (cell.backgroundColor) styles.push(`background-color:${cell.backgroundColor}`);
     return `<td style="${styles.join(";")}">${escapeHtml(cell.text)}</td>`;
   };

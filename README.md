@@ -176,6 +176,9 @@ The sidebar tiles open their own right drawers, which load their information as 
   faded on the map for 10 minutes, so it can be taken back. A later Waze report there is a new incident, with its own
   notice, unless Waze only dropped it for less than 10 minutes. In a Waze report of a traffic light the button is "Ya
   funciona": it takes the fault off everyone's map.
+- **Accident or stopped vehicle:** "Cambiar a accidente" / "Cambiar a vehículo detenido" in "Detalle" changes what an
+  incident is for everyone (`action: "changeKind"`, `src/waze/incidentKind.ts`). Waze's own kind is kept apart, so the
+  next refresh does not undo it, and another Waze report of the same incident gets the changed kind too.
 - **Reporte de comunicación:** two tabs in a drawer that can be resized and opens on the first one.
   - **Documento:** the daily "Reporte de tránsito" for the 16:45 and 17:30 deliveries, one document shared by
     everybody, downloaded as Word or PDF (`src/dayReport/`). Date, time and travel times fill in by themselves, and a
