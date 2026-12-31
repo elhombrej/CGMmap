@@ -15,8 +15,9 @@ interface SignTemplate {
   pages: string[][];
 }
 
-// The texts of the templates "TdeV - …" of Omnia's library. Which route goes in each line was read from the names, so
-// the CGM has to confirm it before anything is really sent (4.2a is "H. Yrigoyen" in the map and "Veracierto" on the sign).
+// The texts of the templates "TdeV - …" of Omnia's library. VMS 1 and VMS 4 are as operators published them on 2026-12-31; the
+// other two are from the library's older templates. Which route goes in each line was read from the names, so the CGM has to
+// confirm it before anything is really sent (4.2a is "H. Yrigoyen" in the map and "Veracierto" on the sign).
 const SIGN_TEMPLATES: SignTemplate[] = [
   {
     name: "Eduardo Acevedo (VMS 1)",
@@ -26,10 +27,12 @@ const SIGN_TEMPLATES: SignTemplate[] = [
     ],
   },
   {
-    name: "Tres Cruces",
+    name: "Tres Cruces (VMS 4)",
     pages: [
-      ["Tiempos a Bv. Batlle y Ordóñez", "por AV. ITALIA {4.1a}'", "por 8 de OCTUBRE {4.1b}'"],
-      ["Tiempos a Veracierto", "por AV. ITALIA {4.2a}'", "por 8 de OCTUBRE {4.2b}'"],
+      ["Tiempos a Batlle y Ordóñez:", "por AV. ITALIA {4.1a}'", "por 8 DE OCTUBRE {4.1b}'"],
+      ["Tiempos a Veracierto:", "por AV. ITALIA {4.2a}'", "por 8 DE OCTUBRE {4.2b}'"],
+      // The sign's own template ends with a picture of the library.
+      ["[Imagen fija de la plantilla]"],
     ],
   },
   {
