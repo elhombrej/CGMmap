@@ -79,6 +79,7 @@ function doPost(event) {
     if (request.action === "recordingUpload") return jsonOutput(uploadRecording(request));
     if (request.action === "recordingDownload") return jsonOutput(downloadRecording(request));
     if (request.action === "solve") return jsonOutput(saveSolvedEvents(request));
+    if (request.action === "changeKind") return jsonOutput(saveChangedKind(request));
     if (request.action !== "review" && request.action !== "view" && request.action !== "comment" && request.action !== "relocate") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);
     if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });
@@ -123,6 +124,27 @@ function doPost(event) {
 // POST {"action":"solve", eventIdentifiers, isSolved}: an operator says that the incident is over ("Retirado"), or takes
 // it back. Waze may list it for hours more, so `isActive` keeps saying what Waze says and the page looks at `solvedAt`.
 function saveSolvedEvents(request) {
+  return changeSharedEvents(request, (item, userName) => {
+    if (request.isSolved) { item.solvedAt = Date.now(); item.solvedBy = userName; }
+    else { delete item.solvedAt; delete item.solvedBy; }
+  });
+}
+
+// POST {"action":"changeKind", eventIdentifiers, kind}: an operator says that a stopped vehicle is an accident, or the
+// other way round. `kind` keeps saying what Waze says, so the next refresh does not undo it, and `correctedKind` counts
+// over it (src/waze/incidentKind.ts, DayReport.gs).
+function saveChangedKind(request) {
+  if (request.kind !== "accident" && request.kind !== "stopped") return { error: "Tipo de incidente inválido." };
+  return changeSharedEvents(request, (item, userName) => {
+    item.correctedKind = request.kind;
+    item.correctedBy = userName;
+    item.correctedAt = Date.now();
+    item.correctedOrigin = item.validatedCoordinates || item.coordinates;
+  });
+}
+
+// Runs `change(item, userName)` on each event of `request.eventIdentifiers`, under the lock, and stores them.
+function changeSharedEvents(request, change) {
   const userName = String(request.userName || "").trim().slice(0, 40);
   if (!userName) return { error: "Ingresá tu nombre antes de marcar un evento." };
   const identifiers = (Array.isArray(request.eventIdentifiers) ? request.eventIdentifiers : []).map(String).slice(0, 50);
@@ -132,10 +154,7 @@ function saveSolvedEvents(request) {
     const events = readSharedEvents();
     const targets = events.filter((item) => identifiers.indexOf(item.identifier) !== -1);
     if (!targets.length) return { error: "Ese evento ya terminó en Waze." };
-    targets.forEach((item) => {
-      if (request.isSolved) { item.solvedAt = Date.now(); item.solvedBy = userName; }
-      else { delete item.solvedAt; delete item.solvedBy; }
-    });
+    targets.forEach((item) => change(item, userName));
     saveSharedEvents(events, targets, []);
     return { events: events, serverTime: Date.now() };
   } finally {
@@ -191,6 +210,7 @@ function refreshSharedEventsIfStale() {
         viewers: previous ? previous.viewers || [] : [],
         comments: previous ? previous.comments || [] : []
       };
+      if (!previous) Object.assign(updated, inheritedKind(events, updated));
       if (previous) Object.assign(previous, updated); else { events.push(updated); byIdentifier[identifier] = updated; }
       changed.push(byIdentifier[identifier]);
     });
@@ -211,6 +231,29 @@ function refreshSharedEventsIfStale() {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Waze often sends the same incident again as another report. One that starts where an operator changed the kind of a
+// report like it gets that kind too, or the incident would show twice. The distances and the 10 minutes are the ones of
+// src/waze/eventGroups.ts; `correctedOrigin`, where the operator changed it, keeps the kind from going report by report
+// along an avenue. Local development has the same in server/eventTracker.ts.
+function inheritedKind(events, report) {
+  const source = events
+    .filter((item) => item.correctedKind && item.correctedKind !== item.kind && item.kind === report.kind && !item.solvedAt)
+    .filter((item) => report.firstSeenAt - item.lastSeenAt <= 10 * 60 * 1000 && metersBetween(item.correctedOrigin || item.coordinates, report.coordinates) <= 1000)
+    .filter((item) => {
+      const meters = metersBetween(item.validatedCoordinates || item.coordinates, report.coordinates);
+      return meters <= 200 || (meters <= 500 && (!item.street || !report.street || item.street === report.street));
+    })
+    .sort((first, second) => second.correctedAt - first.correctedAt)[0];
+  return source ? { correctedKind: source.correctedKind, correctedBy: source.correctedBy, correctedAt: source.correctedAt, correctedOrigin: source.correctedOrigin } : {};
+}
+
+// Good enough for the few hundred meters compared here.
+function metersBetween(first, second) {
+  const northward = (second[0] - first[0]) * 111320;
+  const eastward = (second[1] - first[1]) * 111320 * Math.cos((first[0] * Math.PI) / 180);
+  return Math.sqrt(northward * northward + eastward * eastward);
 }
 
 function isPriorityAlert(alert) {
@@ -278,7 +321,7 @@ function trimEventsToBudget(events) {
   let totalBytes = 0;
   events.forEach((item) => { totalBytes += storedSize(item); });
   if (totalBytes <= EVENT_STORAGE_BUDGET_BYTES) return [];
-  const hasOperatorWork = (item) => Boolean(item.review || item.validatedCoordinates || (item.comments && item.comments.length));
+  const hasOperatorWork = (item) => Boolean(item.review || item.validatedCoordinates || item.correctedKind || (item.comments && item.comments.length));
   const candidates = events
     .filter((item) => !item.isActive)
     .sort((first, second) =>

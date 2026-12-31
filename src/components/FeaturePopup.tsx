@@ -7,7 +7,8 @@
 // The popup also lists who opened the event ("Abierto por"); App records the opening through useSharedState.sendView.
 
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import type { ControllerMark, ControllerMarkState, DayReportEdit, EventViewer, LatitudeLongitude, PastControllerMark, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import type { ControllerMark, ControllerMarkState, DayReportEdit, EventViewer, LatitudeLongitude, PastControllerMark, PriorityEventKind, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../../shared/types";
+import { incidentKindLabel, otherIncidentKind } from "../waze/incidentKind";
 import type { CameraFeature } from "../map/parseKml";
 import type { ResolvedPlace } from "../geocoding/ideUruguay";
 import type { ViaPublicaWork } from "../viaPublica/viaPublica";
@@ -130,7 +131,7 @@ function useSharedReportChoices(source: ReportSource, identifier: string, isShar
     changeOwnChoices({ ...choices, ...changed });
     if (!reportEditing.isLoaded) return onNotify("El cambio quedó solo en esta pantalla: todavía no se pudo leer el reporte", false);
     // "edited" does not put the accident in the document; one that was added or removed stays so.
-    reportEditing.changeRow(key, { state: edit?.state ?? "edited", section: "accidents", place: edit?.place, detail: affectationDetail({ ...choices, ...changed }) });
+    reportEditing.changeRow(key, { state: edit?.state ?? "edited", section: "accidents", place: edit?.section === "accidents" ? edit.place : undefined, detail: affectationDetail({ ...choices, ...changed }) });
   };
   return [choices, change];
 }
@@ -357,6 +358,8 @@ interface AlertPopupProps {
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
   // "Retirado" (and its "Deshacer") of an accident or stopped vehicle, for everyone.
   onSolve: (trackedEvent: TrackedEvent, isSolved: boolean) => void;
+  // "Cambiar a accidente" / "Cambiar a vehículo detenido", for everyone.
+  onChangeKind: (trackedEvent: TrackedEvent, kind: PriorityEventKind) => void;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   // Set by App when a work of the "vía pública" list is close to this report.
@@ -423,6 +426,34 @@ function RelocationBlock({ trackedEvent, relocation, onStart, onSave, onCancel, 
   );
 }
 
+// "¿No es un accidente?": the operator changes an accident to a stopped vehicle, or the other way round, for everyone.
+function KindBlock({ trackedEvent, isOnline, onChangeKind }: {
+  trackedEvent: TrackedEvent;
+  isOnline: boolean;
+  onChangeKind: (trackedEvent: TrackedEvent, kind: PriorityEventKind) => void;
+}): ReactElement {
+  const { kind, wazeKind, correctedBy, correctedAt } = trackedEvent;
+  const newKind: PriorityEventKind = otherIncidentKind(kind);
+  return (
+    <div className="relocation-block">
+      <Icon name={trackedEvent.iconName} size={14} />
+      <div className="grow">
+        <span>
+          {wazeKind
+            ? `Cambiado a ${incidentKindLabel(kind).toLowerCase()} por ${firstNameOf(correctedBy ?? "")}${correctedAt ? ` · ${formatClockTime(correctedAt)}` : ""}`
+            : `¿No es un ${incidentKindLabel(kind).toLowerCase()}?`}
+        </span>
+        <span className="relocation-actions">
+          {/* The second click of a double click would change it back at once. */}
+          <button className="text-link" disabled={!isOnline} title="Lo cambia para todos" onClick={(clickEvent) => clickEvent.detail <= 1 && onChangeKind(trackedEvent, newKind)}>
+            Cambiar a {incidentKindLabel(newKind).toLowerCase()}
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 // "Posible evento previsto": a permitted work, closure or parking reservation right where a vehicle stopped
 // or a street or lane is closed. Only those two kinds of report get it (App.tsx skips every other one).
 function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; onOpenWork?: (work: ViaPublicaWork) => void }): ReactElement {
@@ -440,7 +471,7 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, onChangeKind, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -487,6 +518,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
       {isPriority && trackedEvent && (trackedEvent.isActive || isRetired) && (
         <RelocationBlock trackedEvent={trackedEvent} relocation={relocation} onStart={onStartRelocation} onSave={onSaveRelocation} onCancel={onCancelRelocation} onReset={onResetRelocation} />
       )}
+      {isPriority && trackedEvent?.isActive && <KindBlock trackedEvent={trackedEvent} isOnline={isOnline} onChangeKind={onChangeKind} />}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
       {/* Only for crashes: whether "Publicar en X" is required, because the crash is on a bus route (emerald) or not (orange).
           The lines themselves are said by the section of the buses (ApproachingBusList.tsx). */}

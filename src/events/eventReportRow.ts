@@ -122,7 +122,8 @@ export async function buildEventReportRow(source: ReportSource, operatorFirstNam
     "-", // Comentario alfa
     "-", // Controlador
     "-", // Plan
-    "", // Redes
+    // A stopped vehicle is not published. The operator fills it for everything else.
+    incident.startsWith("Vehículo detenido") ? "No" : "", // Redes
     "-", // Comentario redes
     "-", // VMS (Id)
     formatSheetDate(startedAt),

@@ -102,12 +102,21 @@ function matchingGroup(trackedEvent: TrackedEvent, startedAt: number): Remembere
   });
 }
 
+// A report whose kind an operator changed (src/waze/incidentKind.ts) looks for its group again, among those of its new kind.
+function leaveGroupOfOtherKind(trackedEvent: TrackedEvent): void {
+  const group: RememberedGroup | undefined = groupOf(trackedEvent.identifier);
+  if (!group || group.kind === trackedEvent.kind) return;
+  group.members.delete(trackedEvent.identifier);
+  if (group.members.size === 0) rememberedGroups.splice(rememberedGroups.indexOf(group), 1);
+}
+
 // Puts a report in its group, creating one when nothing matches. `seenAt` is when Waze last had it: now for an
 // active report, its `lastSeenAt` for an ended one. A group's own time never goes back. Returns whether the
 // incident was already remembered.
 function placeInGroup(trackedEvent: TrackedEvent, seenAt: number): boolean {
   const report: RememberedReport = { coordinates: trackedEvent.coordinates, street: trackedEvent.street };
   const startedAt: number = Math.min(trackedEvent.firstSeenAt, seenAt);
+  leaveGroupOfOtherKind(trackedEvent);
   const group: RememberedGroup | undefined = groupOf(trackedEvent.identifier) ?? matchingGroup(trackedEvent, startedAt);
   if (group) {
     // For a report already in the group this also follows a corrected point.

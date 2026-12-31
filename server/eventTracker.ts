@@ -5,8 +5,9 @@
 // server/index.ts calls `applyWazeSnapshot` after each Waze poll and `setReview` when a client
 // clicks "Visto" or "No ubicable"; both return data that server/index.ts broadcasts to clients.
 
-import type { LatitudeLongitude, EventReview, EventViewer, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeSnapshot } from "../shared/types.js";
+import type { LatitudeLongitude, EventReview, EventViewer, PriorityEventKind, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeSnapshot } from "../shared/types.js";
 import type { SharedCache } from "./sharedCache.js";
+import { distanceMeters } from "../src/map/geometry.js";
 
 export const EVENT_KEY_PREFIX: string = "event:";
 
@@ -70,7 +71,12 @@ export class EventTracker {
           validatedAt: previous?.validatedAt,
           solvedAt: previous?.solvedAt,
           solvedBy: previous?.solvedBy,
+          correctedKind: previous?.correctedKind,
+          correctedBy: previous?.correctedBy,
+          correctedAt: previous?.correctedAt,
+          correctedOrigin: previous?.correctedOrigin,
         };
+        if (!previous) Object.assign(trackedEvent, this.inheritedKind(trackedEvent));
         if (!previous && !isSeedingRun) newEventIdentifiers.push(alert.identifier);
         this.store(trackedEvent);
       });
@@ -126,6 +132,25 @@ export class EventTracker {
     const targets: TrackedEvent[] = this.listEvents().filter((trackedEvent: TrackedEvent) => eventIdentifiers.includes(trackedEvent.identifier));
     targets.forEach((target: TrackedEvent) => this.store({ ...target, solvedAt: isSolved ? Date.now() : undefined, solvedBy: isSolved ? userName : undefined }));
     return targets.length ? this.listEvents() : null;
+  }
+
+  // "Cambiar a…" on every report of an incident (saveChangedKind in SharedEvents.gs).
+  setKind(eventIdentifiers: string[], kind: PriorityEventKind, userName: string): TrackedEvent[] | null {
+    const targets: TrackedEvent[] = this.listEvents().filter((trackedEvent: TrackedEvent) => eventIdentifiers.includes(trackedEvent.identifier));
+    targets.forEach((target: TrackedEvent) => this.store({ ...target, correctedKind: kind, correctedBy: userName, correctedAt: Date.now(), correctedOrigin: target.validatedCoordinates ?? target.coordinates }));
+    return targets.length ? this.listEvents() : null;
+  }
+
+  // The kind an operator gave to the incident that this new report repeats, if any (inheritedKind in SharedEvents.gs).
+  private inheritedKind(report: TrackedEvent): Partial<TrackedEvent> {
+    const source: TrackedEvent | undefined = this.listEvents()
+      .filter((item: TrackedEvent) => item.correctedKind && item.correctedKind !== item.kind && item.kind === report.kind && !item.solvedAt && report.firstSeenAt - item.lastSeenAt <= 10 * 60000 && distanceMeters(item.correctedOrigin ?? item.coordinates, report.coordinates) <= 1000)
+      .filter((item: TrackedEvent) => {
+        const meters: number = distanceMeters(item.validatedCoordinates ?? item.coordinates, report.coordinates);
+        return meters <= 200 || (meters <= 500 && (!item.street || !report.street || item.street === report.street));
+      })
+      .sort((first: TrackedEvent, second: TrackedEvent) => (second.correctedAt ?? 0) - (first.correctedAt ?? 0))[0];
+    return source ? { correctedKind: source.correctedKind, correctedBy: source.correctedBy, correctedAt: source.correctedAt, correctedOrigin: source.correctedOrigin } : {};
   }
 
   // Writes one event; it expires 24 hours after `lastSeenAt` (default: the event's own lastSeenAt).
