@@ -8,9 +8,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { LatitudeLongitude } from "../../shared/types";
-import { connectorFetchText, isConnectorInstalled } from "../connector/extensionConnector";
+import { isConnectorInstalled } from "../connector/extensionConnector";
+import { omniaFetchText } from "./omniaSession";
 
-// Omnia's own page, where the operator signs in. The controllers only load while this browser has an open session there.
+// Omnia's own page. The controllers only load while this browser has an open session there: omniaSession.ts opens one by
+// itself, and when it cannot, the operator signs in here.
 export const OMNIA_LOGIN_URL: string = "http://10.210.0.107/Omnia/";
 // Shown when Omnia refuses the request (HTTP 401 or 403) or answers with its sign-in page instead of data.
 export const OMNIA_LOGIN_MESSAGE: string = "Iniciá sesión en Omnia en este navegador para ver los controladores";
@@ -127,7 +129,7 @@ export function parseOmniaGridTimes(text: string): Map<string, number> {
 // Best effort: the list still works, only unordered, if the grid cannot be read.
 async function fetchGridTimes(): Promise<Map<string, number>> {
   try {
-    return parseOmniaGridTimes(await connectorFetchText(OMNIA_CONTROLLER_GRID_URL, { method: "POST", body: OMNIA_CONTROLLER_GRID_BODY, contentType: "application/json; charset=utf-8" }));
+    return parseOmniaGridTimes(await omniaFetchText(OMNIA_CONTROLLER_GRID_URL, { method: "POST", body: OMNIA_CONTROLLER_GRID_BODY, contentType: "application/json; charset=utf-8" }));
   } catch {
     return new Map();
   }
@@ -155,7 +157,7 @@ export function useControllerStatus(isEnabled: boolean, onChange: (changes: Cont
         return;
       }
       try {
-        const [layerText, gridTimes] = await Promise.all([connectorFetchText(OMNIA_CONTROLLERS_URL), fetchGridTimes()]);
+        const [layerText, gridTimes] = await Promise.all([omniaFetchText(OMNIA_CONTROLLERS_URL, {}, (text: string) => text.includes('"features"')), fetchGridTimes()]);
         const parsed = parseOmniaControllers(layerText);
         if (isCancelled) return;
         const now: number = Date.now();

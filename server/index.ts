@@ -47,6 +47,10 @@ const PRESENCE_WINDOW_MILLISECONDS: number = 35000; // same as Apps Script: onli
 // random one is made at every start, which only means tokens stop working after a restart.
 const AUTH_USER: string = process.env.AUTH_USER || "";
 const AUTH_PASSWORD: string = process.env.AUTH_PASSWORD || "";
+// The account the map signs in to Omnia with; the map's own unless .env names another.
+const HAS_OMNIA_ACCOUNT: boolean = Boolean(process.env.OMNIA_USER && process.env.OMNIA_PASSWORD);
+const OMNIA_USER: string = HAS_OMNIA_ACCOUNT ? process.env.OMNIA_USER! : AUTH_USER;
+const OMNIA_PASSWORD: string = HAS_OMNIA_ACCOUNT ? process.env.OMNIA_PASSWORD! : AUTH_PASSWORD;
 const AUTH_SECRET: string = process.env.AUTH_SECRET || randomBytes(32).toString("hex");
 const AUTH_TOKEN_LIFETIME_MILLISECONDS: number = 12 * 3600 * 1000;
 const AUTH_ERROR_TEXT: string = "no autorizado";
@@ -297,6 +301,7 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     // The one call that needs no token: it is how the page gets one.
     if (parsedBody.action === "login") return sendJson(response, await handleLogin(parsedBody));
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
+    if (parsedBody.action === "omniaLogin") return sendJson(response, { userName: OMNIA_USER, password: OMNIA_PASSWORD });
     if (parsedBody.action === "controllerMark") return sendJson(response, saveControllerMark(parsedBody as ControllerMarkRequest));
     const dayReportAnswer: unknown = handleDayReportRequest(parsedBody);
     if (dayReportAnswer !== undefined) return sendJson(response, dayReportAnswer);

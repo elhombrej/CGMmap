@@ -101,6 +101,9 @@ stand-in (`server/index.ts`) refuse to serve anything.
   type the real values in the Apps Script editor, run it once, put the placeholders back, and check with
   `checkAuthSetup`. Until all three exist nobody can sign in. Set them **before** the
   deploy of this version reaches the live deployment. `public/legacy/` has no sign-in and stops working.
+- **Omnia:** the map signs in to Omnia by itself (`src/controllers/omniaSession.ts`) with the account the server gives to
+  a signed-in page (`POST {"action":"omniaLogin"}`): `OMNIA_USER` / `OMNIA_PASSWORD` if they exist (set with
+  `setupOmniaAccount`), otherwise `AUTH_USER` / `AUTH_PASSWORD`. Anyone signed in to the map can read that account.
 - **Local:** put the same three names in `.env` (see `.env.example`).
 
 ## Run locally
@@ -167,7 +170,7 @@ The sidebar tiles open their own right drawers, which load their information as 
     The day's events, controllers and edits are Script Properties `dr:<day>:...` (`apps-script/DayReport.gs`), read
     with `?src=dayreport` and deleted on a later day. The controllers come from browsers with the CGM Conector.
   - **Tiempos:** six routes, one value per minute for the last 10 minutes.
-- **Validar planes** (needs CGM Conector and an open Omnia session): the signal plan each corner of the
+- **Validar planes** (needs CGM Conector): the signal plan each corner of the
   operators' sheet was running at 08:00 or 17:00 today, against the expected one. The corners and expected
   plans are in `src/planCheck/expectedPlans.ts`; edit that file when the sheet changes. "Copiar columna"
   pastes the 1 / 0 column and the operator's name into the sheet, "Copiar correo" the exceptions table

@@ -21,6 +21,13 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.83.0",
+    date: "2026-12-31",
+    changes: [
+      "Los controladores y “Validar planes” funcionan sin abrir Omnia antes: el mapa inicia sesión solo.",
+    ],
+  },
+  {
     version: "2.82.0",
     date: "2026-12-30",
     changes: [
