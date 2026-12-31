@@ -29,10 +29,10 @@ export const VERSION_CHANGES: VersionChanges[] = [
     ],
   },
   {
-    version: "2.83.0",
+    version: "2.83.1",
     date: "2026-12-31",
     changes: [
-      "Los controladores y “Validar planes” funcionan sin abrir Omnia antes: el mapa inicia sesión solo.",
+      "Los controladores y “Validar planes” funcionan sin abrir Omnia antes: el mapa inicia sesión solo, también si alguien la cierra.",
     ],
   },
   {
