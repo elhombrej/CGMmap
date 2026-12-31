@@ -1,12 +1,16 @@
-# Builds the React app and publishes it to GitHub Pages on every push to main or dev.
+# Builds the React app and publishes it to GitHub Pages on every push to main, admin or dev.
 # Requires Settings > Pages > Source = "GitHub Actions".
 #
-# A repository has a single Pages site, so both branches go into one upload:
+# A repository has a single Pages site, so the three branches go into one upload:
 #   main → https://elhombrej.github.io/CGMmap/      (the site operators use)
 #   dev  → https://elhombrej.github.io/CGMmap/dev/  (for trying changes first; shows a "DEV" tag)
-#   main → https://elhombrej.github.io/CGMmap/admin/      (the same map plus the tools of src/admin/)
+#   admin → https://elhombrej.github.io/CGMmap/admin/     (the same map plus the tools of src/admin/)
 #   dev  → https://elhombrej.github.io/CGMmap/dev/admin/  (the same, for trying the admin tools first)
-# Every run builds both branches, whichever one was pushed, so neither site is ever left behind.
+# Every run builds the three branches, whichever one was pushed, so no site is ever left behind. A push runs the copy of
+# this file in the pushed branch, so the three branches need the same one: an older copy would drop /admin/ from the site.
+#
+# The admin branch is main plus the admin site. Main is merged into it here, in the runner only, so every update of the map
+# reaches /admin/ by itself. If the two no longer merge, /admin/ is built without the new part of main and the run warns.
 #
 # The dev site talks to the Apps Script test deployment (DEV_APPS_SCRIPT_URL), so unreleased Apps Script
 # code can be tried there. It is the same script project, so shared data (reviews, presence) is the real one.
@@ -14,7 +18,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, admin]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +31,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # The admin branch's own deployment (ADMIN target in deploy-apps-script.yml).
+  ADMIN_APPS_SCRIPT_URL: https://script.google.com/macros/s/AKfycbyrONEac9MgPV9hknqXwivTf1BRwhbglQz3WFqpZXp-mNZlU9RjospdnVHgqu1QA2Xs/exec
   DEV_APPS_SCRIPT_URL: https://script.google.com/macros/s/AKfycbwcYHrb1q3AXQrDOQFvho5l4aVzfEGjl-PMQBQxK-1cF_PE_thtFQCfMB8n4pnYZfSm/exec
 
 jobs:
@@ -52,15 +58,39 @@ jobs:
         env:
           PAGES_BASE: /CGMmap/
 
-      # The admin site is the same code built again, so it always has the same version as the operators' map. A branch
-      # that does not have src/admin/ yet gets none, instead of a plain map at that address.
-      - name: Build the admin site of main
-        if: hashFiles('main/src/admin/AdminTools.tsx') != ''
-        working-directory: main
-        run: npm run build -- --outDir dist/admin
+      # A problem in the admin branch must never stop an update of the operators' map, so these steps may fail: the site is
+      # then published without /admin/ and the run shows a warning.
+      - uses: actions/checkout@v4
+        id: admin-checkout
+        continue-on-error: true
+        with:
+          ref: admin
+          path: admin
+          fetch-depth: 0
+      - name: Build the admin site
+        id: admin-build
+        if: steps.admin-checkout.outcome == 'success'
+        continue-on-error: true
+        working-directory: admin
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git merge --no-edit origin/main; then
+            git merge --abort
+            echo "::warning title=Admin site::main no longer merges into admin, so /admin/ does not have the latest map. Merge main into admin by hand."
+          fi
+          npm ci
+          npm run build
+          npm run package:extension
+          rm -rf ../main/dist/admin
+          cp -R dist ../main/dist/admin
         env:
           PAGES_BASE: /CGMmap/admin/
+          VITE_API_URL: ${{ env.ADMIN_APPS_SCRIPT_URL }}
           VITE_SITE_KIND: admin
+      - name: Warn when the admin site is missing
+        if: steps.admin-build.outcome != 'success'
+        run: echo "::warning title=Admin site::/admin/ could not be built, so it is not in this publication."
 
       - name: Check for the dev branch
         id: dev-branch

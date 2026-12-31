@@ -1,10 +1,15 @@
-# Publishes the Google Apps Script backend (apps-script/) with clasp on every push to main or dev that
+# Publishes the Google Apps Script backend (apps-script/) with clasp on every push to main, admin or dev that
 # changes it, so backend changes can ship from any device, without the Mac.
 #
 # Each branch has its own deployment of the same script, matching the two Pages sites built by
 # deploy-pages.yml: main updates the live deployment the operators' site uses (src/api.ts), and dev updates
 # the test deployment the dev site at /CGMmap/dev/ uses (DEV_APPS_SCRIPT_URL in deploy-pages.yml). A backend
 # change can therefore be tried on the dev site before it reaches the operators.
+#
+# The admin branch (main plus the admin site) has a third deployment, used by /CGMmap/admin/ (ADMIN_APPS_SCRIPT_URL in
+# deploy-pages.yml). A push to main updates the live deployment first and then the admin one, with main merged into the admin
+# branch in the runner only, so the admin site's server never falls behind the operators'. The three branches need the same
+# copy of this file.
 #
 # Steps, matching the manual routine: push the files, create a numbered version, then point the branch's
 # deployment at that version. Versions are fixed snapshots, so moving the test deployment never changes
@@ -33,22 +38,40 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The live web app deployment used by the operators' map (same id as in src/api.ts).
-  LIVE_DEPLOYMENT_ID: AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5
-  # The test deployment used by the dev site (same id as DEV_APPS_SCRIPT_URL in deploy-pages.yml).
-  TEST_DEPLOYMENT_ID: AKfycbwcYHrb1q3AXQrDOQFvho5l4aVzfEGjl-PMQBQxK-1cF_PE_thtFQCfMB8n4pnYZfSm
-  # Only main reaches the live deployment; dev, and a manual run from any other branch, go to the test one.
-  TARGET_DEPLOYMENT_ID: ${{ github.ref_name == 'main' && 'AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5' || 'AKfycbwcYHrb1q3AXQrDOQFvho5l4aVzfEGjl-PMQBQxK-1cF_PE_thtFQCfMB8n4pnYZfSm' }}
   CLASP_VERSION: 3.4.1
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # One at a time, because they push to the same script. A failure of the admin one never touches the live one.
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON(github.ref_name == 'main' && '["main", "admin"]' || format('["{0}"]', github.ref_name)) }}
+    env:
+      # main: the live web app deployment used by the operators' map (same id as in src/api.ts).
+      # admin: the admin site's (same id as ADMIN_APPS_SCRIPT_URL in deploy-pages.yml).
+      # dev, and a manual run from any other branch: the test one (same id as DEV_APPS_SCRIPT_URL in deploy-pages.yml).
+      TARGET_DEPLOYMENT_ID: ${{ matrix.branch == 'main' && 'AKfycbw2bB8nBhtsdeQRYa7_dbTpZdk-dnPzfIuj7wdcZtxI-Lo47EhSULWqAHKtKaGmWHD5' || matrix.branch == 'admin' && 'AKfycbyrONEac9MgPV9hknqXwivTf1BRwhbglQz3WFqpZXp-mNZlU9RjospdnVHgqu1QA2Xs' || 'AKfycbwcYHrb1q3AXQrDOQFvho5l4aVzfEGjl-PMQBQxK-1cF_PE_thtFQCfMB8n4pnYZfSm' }}
     defaults:
       run:
         working-directory: apps-script
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0
+
+      - name: Bring main into the admin branch
+        if: matrix.branch == 'admin'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git merge --no-edit origin/main; then
+            git merge --abort
+            echo "::warning title=Admin site::main no longer merges into admin, so its server does not have the latest changes. Merge main into admin by hand."
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -91,17 +114,7 @@ jobs:
         env:
           VERSION_NUMBER: ${{ steps.version.outputs.number }}
           VERSION_DESCRIPTION: ${{ steps.version.outputs.description }}
-        run: |
-          if [ "$GITHUB_REF_NAME" = admin ]; then
-            # One time only: creates the admin site's own deployment, whose id then goes in this file.
-            output="$(clasp create-deployment -V "$VERSION_NUMBER" -d "admin")"
-            echo "$output"
-            TARGET_DEPLOYMENT_ID="$(printf '%s' "$output" | grep -oE 'AKfyc[A-Za-z0-9_-]+' | head -1)"
-            echo "TARGET_DEPLOYMENT_ID=$TARGET_DEPLOYMENT_ID" >> "$GITHUB_ENV"
-            echo "::notice title=admin deployment::$TARGET_DEPLOYMENT_ID"
-          else
-            clasp update-deployment "$TARGET_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
-          fi
+        run: clasp update-deployment "$TARGET_DEPLOYMENT_ID" -V "$VERSION_NUMBER" -d "$VERSION_DESCRIPTION"
 
       - name: Check the web app answers
         # Every request needs a sign-in token now (apps-script/Auth.gs), so an anonymous request must be refused with
