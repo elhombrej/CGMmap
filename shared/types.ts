@@ -208,6 +208,34 @@ export interface DayReportEditRequest {
   userName: string;
 }
 
+// ---- The vote for the application's name (apps-script/NameVote.gs, src/nameVote/) ----
+
+// A proposed name with the people who voted for it. Who proposed it is not stored.
+export interface NameVoteOption {
+  identifier: string;
+  name: string;
+  voterNames: string[];
+}
+
+// Answer to GET ?src=namevote and to both POSTs below.
+export interface NameVoteResponse {
+  options?: NameVoteOption[];
+  serverTime?: number;
+  error?: string;
+}
+
+// A person's only vote; a null option takes it back.
+export interface NameVoteRequest {
+  action: "nameVote";
+  optionIdentifier: string | null;
+  userName: string;
+}
+
+export interface NameVoteOptionRequest {
+  action: "nameVoteOption";
+  name: string;
+}
+
 // Answer to GET ?src=state (Apps Script in production, server/index.ts locally). Polled every 5 seconds.
 export interface SharedStateResponse {
   events?: TrackedEvent[];

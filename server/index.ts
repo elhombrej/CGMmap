@@ -23,6 +23,7 @@ import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { handleDayReportRequest, readDayReport } from "./dayReport.js";
 import { handleOttoAccountRequest } from "./ottoAccounts.js";
+import { handleNameVoteRequest, readNameVote } from "./nameVote.js";
 import { handleRecordingRequest } from "./recordings.js";
 import { handleTravelTimesHistoryRequest, readTravelTimesHistory } from "./travelTimesHistory.js";
 import { SharedCache } from "./sharedCache.js";
@@ -250,6 +251,8 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
     }
     // The day behind the "Reporte de tránsito" document (DayReport.gs).
     if (source === "dayreport") return sendJson(response, readDayReport(eventTracker.listEvents()));
+    // The vote for the application's name (NameVote.gs).
+    if (source === "namevote") return sendJson(response, readNameVote());
     // The history of the travel times saved in "Configuración" (TravelTimesHistory.gs).
     if (source === "tthistory") return sendBody(response, 200, readTravelTimesHistory(), "application/json");
     // Acyclica route diagnostics (see listAcyclicaRoutes and probeAcyclicaRoutes in Code.gs): passed straight through.
@@ -308,6 +311,8 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     if (ottoAccountAnswer !== undefined) return sendJson(response, ottoAccountAnswer);
     const dayReportAnswer: unknown = handleDayReportRequest(parsedBody);
     if (dayReportAnswer !== undefined) return sendJson(response, dayReportAnswer);
+    const nameVoteAnswer: unknown = handleNameVoteRequest(parsedBody);
+    if (nameVoteAnswer !== undefined) return sendJson(response, nameVoteAnswer);
     const historyAnswer: unknown = handleTravelTimesHistoryRequest(parsedBody);
     if (historyAnswer !== undefined) return sendJson(response, historyAnswer);
     const recordingAnswer: unknown = handleRecordingRequest(parsedBody);

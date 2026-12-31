@@ -488,14 +488,13 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         <RelocationBlock trackedEvent={trackedEvent} relocation={relocation} onStart={onStartRelocation} onSave={onSaveRelocation} onCancel={onCancelRelocation} onReset={onResetRelocation} />
       )}
       {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
-      {/* Only for crashes: whether "Publicar en X" is required, because the crash is on a bus route (emerald) or not (orange). */}
+      {/* Only for crashes: whether "Publicar en X" is required, because the crash is on a bus route (emerald) or not (orange).
+          The lines themselves are said by the section of the buses (ApproachingBusList.tsx). */}
       {isCrash && transportLineNames !== null && (
         <div className={`post-note ${transportLineNames.length > 0 ? "is-required" : "is-optional"}`}>
           <Icon name="send" size={16} />
           <span>
-            {transportLineNames.length > 0
-              ? `Publicar en X es requerido: el siniestro está sobre una ruta de transporte (línea${transportLineNames.length === 1 ? "" : "s"} ${transportLineNames.join(", ")}).`
-              : "Publicar en X no es requerido: el siniestro no está sobre una ruta de transporte."}
+            {transportLineNames.length > 0 ? "Publicar en X es requerido" : "Publicar en X no es requerido"}
           </span>
         </div>
       )}
