@@ -11,7 +11,7 @@
 //   traffic lights    controllers that Omnia has off or flashing at the time of the delivery, the ones marked "Apagado",
 //                     and off or flashing corners of the sheet marked "Visto". The rest of the day is only offered.
 
-import type { ControllerMark, ControllerMarks, DayReportController, DayReportEdit, DayReportEvent, DayReportResponse, DayReportSection, LatitudeLongitude } from "../../shared/types";
+import type { ControllerMark, ControllerMarkHistory, ControllerMarks, DayReportController, DayReportEdit, DayReportEvent, DayReportResponse, DayReportSection, LatitudeLongitude, PastControllerMark } from "../../shared/types";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import { DEFAULT_OBSTRUCTION, DIRECTION_OPTIONS, directionFromHeading, type ReportChoices } from "../events/eventReportRow";
 import { distanceMeters } from "../map/geometry";
@@ -298,12 +298,25 @@ export interface TrafficLightInputs {
   // Omnia's controllers as this browser reads them; empty without the CGM Conector.
   controllers: OmniaController[];
   marks: ControllerMarks;
+  markHistory: ControllerMarkHistory;
   groups: TrafficLightGroup[];
+}
+
+// The marks as they were at the hour of the delivery: a controller that came back at 16:50 lost its mark, which still
+// counts for the document of 16:45.
+function marksAtCutoff(marks: ControllerMarks, markHistory: ControllerMarkHistory, cutoff: number): ControllerMarks {
+  const result: ControllerMarks = { ...marks };
+  Object.entries(markHistory).forEach(([identifier, pastMarks]: [string, PastControllerMark[]]) => {
+    const markThen: PastControllerMark | undefined = pastMarks.find((pastMark: PastControllerMark) => pastMark.markedAt <= cutoff && pastMark.clearedAt > cutoff);
+    if (markThen) result[identifier] = markThen;
+  });
+  return result;
 }
 
 const SHEET_DOWN_PATTERN: RegExp = /apagad|intermit|flash|sin luz|sin energ/i;
 
-function trafficLightCandidates(report: DayReportResponse, { controllers, marks, groups }: TrafficLightInputs, cutoff: number, dayStart: number): ReportCandidate[] {
+function trafficLightCandidates(report: DayReportResponse, { controllers, marks: currentMarks, markHistory, groups }: TrafficLightInputs, cutoff: number, dayStart: number): ReportCandidate[] {
+  const marks: ControllerMarks = marksAtCutoff(currentMarks, markHistory, cutoff);
   const liveByIdentifier: Map<string, OmniaController> = new Map(controllers.map((controller: OmniaController) => [controller.identifier, controller]));
   // The day's list, plus what this browser sees down right now and has not reached the list yet.
   const down: Record<string, DayReportController> = { ...report.controllers };

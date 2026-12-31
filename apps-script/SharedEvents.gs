@@ -34,7 +34,7 @@ const PRIORITY_COLORS = { accident: "#e5252f", stopped: "#ea580c" };
 const EVENT_STORAGE_BUDGET_BYTES = 330 * 1024;
 
 
-// GET ?src=state&user=Name -> { events, controllerMarks, onlineUserNames, serverTime }
+// GET ?src=state&user=Name -> { events, controllerMarks, controllerMarkHistory, onlineUserNames, serverTime }
 function handleSharedState(event) {
   // A failed Waze download must not hide the stored events and reviews: they are answered anyway.
   try { refreshSharedEventsIfStale(); } catch (error) { console.warn("event refresh failed: " + error.message); }
@@ -42,7 +42,8 @@ function handleSharedState(event) {
   const events = readSharedEvents();
   // Keeps for the day the ones an operator opened or marked (DayReport.gs).
   try { syncDayReportEvents(events, 60000); } catch (error) { console.warn("day report sync failed: " + error.message); }
-  return { events: events, controllerMarks: readControllerMarks(), onlineUserNames: recordPresence(userName), serverTime: Date.now() };
+  const stored = readControllerMarks();
+  return { events: events, controllerMarks: stored.marks, controllerMarkHistory: stored.history, onlineUserNames: recordPresence(userName), serverTime: Date.now() };
 }
 
 // POST {"action":"review", ...} stores a "Visto" / "No ubicable" decision.
@@ -65,6 +66,7 @@ function doPost(event) {
     if (request.action === "diagnosticLog") return jsonOutput(handleDiagnosticLog(request));   // DiagnosticLog.gs
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
     if (request.action === "controllerMark") return jsonOutput(saveControllerMark(request));   // ControllerMarks.gs
+    if (request.action === "controllerMarkReset") return jsonOutput(resetControllerMarks(request));
     if (request.action === "dayReportControllers") return jsonOutput(saveDayReportControllers(request));   // DayReport.gs
     if (request.action === "dayReportEdit") return jsonOutput(saveDayReportEdit(request));
     if (request.action === "nameVote") return jsonOutput(saveNameVote(request));   // NameVote.gs

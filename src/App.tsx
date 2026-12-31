@@ -44,6 +44,7 @@ import type { CameraBus } from "./busCameras/busCameraApi";
 import { deleteOldRecordings } from "./busCameras/recordingStore";
 import { ARRIVING_METERS, cityBusKey, NEAR_POINT_METERS, readStoredChosenBus, storeChosenBus, useBusCameraAccess, useBusCameras } from "./busCameras/useBusCameras";
 import { recordDiagnostic } from "./diagnosticLog";
+import { controllerIdentifierOf, isDownController, listUnmarkedDownControllers } from "./busCameras/downControllers";
 import { isOwnPoint } from "./busCameras/ownPointIdentifier";
 import { useOwnPoints, type OwnPoint, type OwnPoints } from "./busCameras/ownPoints";
 import { useBusNotices, type BusNotice } from "./busCameras/useBusNotices";
@@ -77,6 +78,7 @@ import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOut
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
 import { useControllerDayLog, useDayReport } from "./dayReport/useDayReport";
+import { useOutdatedControllerMarks } from "./controllers/useOutdatedControllerMarks";
 import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor, controllerStatusTextColor } from "./map/mapLayers";
 import { recentKeys, useClearedRecents } from "./hooks/useClearedRecents";
@@ -447,7 +449,7 @@ export function App(): ReactElement {
   useEffect(() => {
     if (!controllerStatus.loadedAt) return;
     forgetRecentPrefixes(
-      controllerStatus.controllers.filter((controller: OmniaController) => !controller.isAlarm).map((controller: OmniaController) => recentKeys.controllerPrefix(controller.identifier)),
+      controllerStatus.controllers.filter((controller: OmniaController) => !controller.isAlarm).flatMap((controller: OmniaController) => [recentKeys.controllerPrefix(controller.identifier), recentKeys.controllerBusPrefix(controller.identifier)]),
     );
   }, [controllerStatus.controllers, controllerStatus.loadedAt, forgetRecentPrefixes]);
   // Every controller out of "On" gets its web checked ahead of time, gently (controllerWebStatus.ts), so its popup
@@ -746,6 +748,9 @@ export function App(): ReactElement {
     () => new Map(controllerStatus.controllers.map((controller: OmniaController) => [controller.identifier, controller])),
     [controllerStatus.controllers],
   );
+  // For the marks, which take the status of the moment of the click.
+  const controllersByIdentifierReference = useRef<Map<string, OmniaController>>(controllersByIdentifier);
+  controllersByIdentifierReference.current = controllersByIdentifier;
   const sensorsByIdentifier: Map<string, AcyclicaSensor> = useMemo(
     () => new Map(sensorStatus.sensors.map((sensor: AcyclicaSensor) => [String(sensor.identifier), sensor])),
     [sensorStatus.sensors],
@@ -826,8 +831,19 @@ export function App(): ReactElement {
   );
   // The operator's own points are followed like them, and nobody marks those.
   const recordedIncidents: TrackedEvent[] = useMemo(() => [...ownPoints.events, ...activeIncidents], [ownPoints.events, activeIncidents]);
-  const announcedIncidents: TrackedEvent[] = useMemo(() => [...ownPoints.events, ...pendingIncidents], [ownPoints.events, pendingIncidents]);
-  const watchesForBusNotices: boolean = settings.notifyApproachingCameraBuses && announcedIncidents.length > 0;
+  // The controllers that wait for an operator's mark. Before the first answer of the server every one would look unmarked.
+  const areControllerMarksKnown: boolean = sharedState.connectionState !== "connecting";
+  const announcesDownControllers: boolean = settings.notifyBusesToDownControllers && (settings.watchControllers || settings.keepDownControllers) && areControllerMarksKnown;
+  const unmarkedDownControllers: TrackedEvent[] = useMemo(
+    () => (announcesDownControllers ? listUnmarkedDownControllers(controllerStatus.controllers, sharedState.controllerMarks) : []),
+    [announcesDownControllers, controllerStatus.controllers, sharedState.controllerMarks],
+  );
+  const followedPoints: TrackedEvent[] = useMemo(() => [...recordedIncidents, ...unmarkedDownControllers], [recordedIncidents, unmarkedDownControllers]);
+  const announcedIncidents: TrackedEvent[] = useMemo(
+    () => [...(settings.notifyApproachingCameraBuses ? [...ownPoints.events, ...pendingIncidents] : []), ...unmarkedDownControllers],
+    [settings.notifyApproachingCameraBuses, ownPoints.events, pendingIncidents, unmarkedDownControllers],
+  );
+  const watchesForBusNotices: boolean = announcedIncidents.length > 0;
   const busCameras = useBusCameras(map, {
     isOn: hasBusCameraAccess && settings.showCameraBuses,
     usesSharedAccounts: settings.usesSharedOttoAccounts,
@@ -866,7 +882,7 @@ export function App(): ReactElement {
     isOn: areCameraBusesKnown,
     busPositions: busCameras.busPositions,
     cityBuses: busSession.latestBuses,
-    incidents: recordedIncidents,
+    incidents: followedPoints,
   });
   const isIncidentSelected: boolean = selection?.kind === "alert" || selection?.kind === "event";
   const incidentRecordings: IncidentRecordingsData = useIncidentRecordings({
@@ -877,10 +893,10 @@ export function App(): ReactElement {
     openCameraIdentifiers,
     busPositions: busCameras.busPositions,
   });
-  // "Cerca del punto" on an open camera, for the operator's points and every accident or stopped vehicle that nobody saw
-  // yet, selected or not.
+  // "Cerca del punto" on an open camera, for the operator's points, the unmarked controllers and every accident or
+  // stopped vehicle that nobody saw yet, selected or not.
   const [nearIncidentSignature, arrivingSignature]: string[] = [[0, NEAR_POINT_METERS], [NEAR_POINT_METERS, ARRIVING_METERS]].map(([from, to]: number[], index: number) => {
-    const identifiers: string[] = recordedIncidents
+    const identifiers: string[] = followedPoints
       .filter((incident: TrackedEvent) => incident.review?.status !== "confirmed")
       .flatMap((incident: TrackedEvent) => incidentApproaches.busesByIncident.get(incident.identifier) ?? [])
       .filter(({ distanceLeft }: ApproachingCameraBus) => distanceLeft > from && distanceLeft <= to)
@@ -1066,13 +1082,15 @@ export function App(): ReactElement {
       setIsNameDialogOpen(true);
       return;
     }
-    sendControllerMark(controllerIdentifier, state);
+    sendControllerMark(controllerIdentifier, state, controllersByIdentifierReference.current.get(controllerIdentifier)?.status);
   }, [sendControllerMark]);
+  // A mark belongs to one failure: it goes when the controller is back.
+  useOutdatedControllerMarks(controllerStatus, sharedState.controllerMarks, sharedState.resetControllerMarks);
   // Opening a controller without a mark gives it the light blue ring for everyone, like the incidents. It runs once per
   // opening, so removing the mark with the popup open does not bring the ring back.
   const selectedControllerIdentifier: string | null = selection?.kind === "controller" ? selection.identifier : null;
   useEffect(() => {
-    if (selectedControllerIdentifier && settings.userName) sendControllerMark(selectedControllerIdentifier, "viewed");
+    if (selectedControllerIdentifier && settings.userName) sendControllerMark(selectedControllerIdentifier, "viewed", controllersByIdentifierReference.current.get(selectedControllerIdentifier)?.status);
   }, [selectedControllerIdentifier, settings.userName, sendControllerMark]);
 
   // "Retirado" / "Deshacer" of an accident or stopped vehicle: every report of the incident, for everyone.
@@ -1358,7 +1376,7 @@ export function App(): ReactElement {
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
     if (selection.kind === "controller") {
       const controller: OmniaController | undefined = controllersByIdentifier.get(selection.identifier);
-      return <ControllerPopup busList={detailBusList} controller={controller} mark={sharedState.controllerMarks[selection.identifier]} isOnline={isOnline} onMark={handleControllerMark} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
+      return <ControllerPopup busList={detailBusList} controller={controller} mark={sharedState.controllerMarks[selection.identifier]} pastMarks={sharedState.controllerMarkHistory[selection.identifier]} isOnline={isOnline} onMark={handleControllerMark} now={now} onCopied={notify} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} serviceDirectory={serviceDirectory} />;
     }
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
@@ -1369,7 +1387,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, sharedState.wazeSnapshot, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
+  }, [selection, transportHit, alertsByIdentifier, sharedState.wazeSnapshot, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, sharedState.controllerMarkHistory, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {
@@ -1381,16 +1399,19 @@ export function App(): ReactElement {
     if (isNarrowScreen()) closeRightPanel("alerts");
   }, [eventsByIdentifier, alertsByIdentifier, closeRightPanel]);
 
-  // A notice opens both the incident, or the operator's point, and the camera of its bus.
+  // A notice opens both the incident, the controller or the operator's point, and the camera of its bus.
   const openBusNotice = useCallback((notice: BusNotice): void => {
     if (isOwnPoint(notice.incident.identifier)) {
       setSelection({ kind: "ownPoint", identifier: notice.incident.identifier });
       setFocusRequest({ coordinates: notice.incident.coordinates, requestNumber: Date.now(), shouldKeepZoom: true });
       if (isNarrowScreen()) closeRightPanel("alerts");
+    } else if (isDownController(notice.incident.identifier)) {
+      const controller: OmniaController | undefined = controllersByIdentifier.get(controllerIdentifierOf(notice.incident.identifier));
+      if (controller) openController(controller);
     } else openEvent(notice.incident.identifier);
     const bus: CameraBus | undefined = busCameras.buses.find((candidate: CameraBus) => candidate.identifier === notice.busIdentifier);
     if (bus) openBusCamera({ identifier: bus.identifier, label: bus.label, channelCount: bus.channelCount });
-  }, [openEvent, closeRightPanel, busCameras.buses, openBusCamera]);
+  }, [openEvent, openController, controllersByIdentifier, closeRightPanel, busCameras.buses, openBusCamera]);
 
   // The notice of a video opens the incident with its recordings in view.
   const openVideoNotice = useCallback((notice: VideoNotice): void => {
@@ -1815,6 +1836,7 @@ export function App(): ReactElement {
         dayReport={dayReport}
         controllers={controllerStatus.controllers}
         controllerMarks={sharedState.controllerMarks}
+        controllerMarkHistory={sharedState.controllerMarkHistory}
         trafficLightGroups={trafficLights.groups}
         incidentEnds={incidentEnds}
         onClose={() => setIsCommunicationOpen(false)}

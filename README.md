@@ -6,8 +6,10 @@ travel times. Operators share one live view: when someone marks an accident or s
 Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
 ring until someone decides, and the popup lists who opened it ("Abierto por").
 Omnia controllers work the same way: opening one gives it a light blue ring, and **Encendido** / **Apagado** in its popup a
-green or red one. These marks do not expire: they stay until someone changes them or clicks "Quitar marca". They do
-not change Omnia, and a controller out of "On" keeps blinking under its ring.
+green or red one. A mark belongs to one failure: it stays, for days if needed, until someone changes it, clicks "Quitar
+marca", or the controller comes back (`src/controllers/controllerMarks.ts`). The marks of today's earlier failures are then
+listed in its "Detalle" as information. The marks do not change Omnia, and a controller out of "On" keeps blinking under
+its ring.
 The search box in the top bar finds streets, street numbers, corners ("Rivera y Artigas") and places in
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
@@ -84,7 +86,10 @@ Two independent options say which buses are drawn; with neither in use, and no n
 
 "Avisar si un bus va a un incidente sin ver" (on by default) puts a notice in "Recientes" when a camera bus is between 500 and
 1500 m, along its route, from an accident or stopped vehicle that nobody marked (`src/busCameras/useBusNotices.ts`). A click
-opens the incident and the camera of the bus. Controllers and traffic lights never bring a notice. For it the positions are asked for every 20 seconds with nothing drawn.
+opens the incident and the camera of the bus. "Avisar si un bus va a un controlador caído sin marcar" (also on by default) does
+the same for every controller out of "On" until somebody marks its current failure **Encendido** or **Apagado**
+(`src/busCameras/downControllers.ts`), with a sound and a pop-up at most every 30 minutes per controller. Those buses are not
+recorded. The traffic lights of the sheet never bring a notice. For the notices the positions are asked for every 20 seconds with nothing drawn.
 
 Of the two, only the second one is on by default. A third option, also on by default, draws the route of every bus with an open camera as a dotted line. Those buses stay on the map,
 marked, until their camera is closed.
@@ -148,13 +153,15 @@ operator's browser fetches it directly every 5 minutes while the layer is on. If
 it (outside the IMM network, or the intranet refuses cross-site requests), the drawer links to the API URL
 and accepts the answer pasted in.
 
-- `POST` with `{"action":"controllerMark", ...}` when someone opens a controller or marks it On or Off.
+- `POST` with `{"action":"controllerMark", ...}` when someone opens a controller or marks it On or Off, and with
+  `{"action":"controllerMarkReset", ...}` when a browser that reads Omnia sees that the failure behind a mark is over.
 
 Polling pauses while the tab is hidden. Apps Script keeps the shared state without a database:
 
 - one Script Property per event (`ev:<id>`), kept a little over 3 hours after the event was last seen, so a
   report that Waze sends again still finds its incident (`src/waze/eventGroups.ts`).
-- one Script Property per marked controller (`cm:<Omnia id>`, `apps-script/ControllerMarks.gs`), with no expiry.
+- one Script Property per marked controller (`cm:<Omnia id>`, `apps-script/ControllerMarks.gs`), with no expiry, and one
+  with today's earlier marks (`cmh:<Omnia id>`).
 - a CacheService copy of the whole list, so the frequent polls do not hit the Properties quota.
 - Waze is refreshed at most once every 55 seconds, whichever operator polls first. Optionally add a
   time-driven trigger every minute on `refreshSharedEventsTrigger` so the history fills in when nobody is online.

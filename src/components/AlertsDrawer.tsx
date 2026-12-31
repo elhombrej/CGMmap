@@ -27,6 +27,7 @@ import type { TrafficLightReport } from "../trafficLights/useTrafficLightReports
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
+import { isDownController } from "../busCameras/downControllers";
 import { isOwnPoint } from "../busCameras/ownPointIdentifier";
 import type { BusNotice } from "../busCameras/useBusNotices";
 import type { VideoNotice } from "../busCameras/useVideoNotices";
@@ -458,16 +459,16 @@ function SensorRow({ sensor, isNew, isLastOpened, now, onOpen }: { sensor: Acycl
   );
 }
 
-// A camera bus that will pass by an incident nobody marked, or by a point of the operator.
+// A camera bus that will pass by an incident or a controller nobody marked, or by a point of the operator.
 function BusNoticeRow({ notice, isNew, now, onOpen }: { notice: BusNotice; isNew: boolean; now: number; onOpen: () => void }): ReactElement {
   return (
-    <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title="Abrir el incidente y la cámara del bus">
+    <button className={`event-row ${isNew ? "is-unread" : ""}`} onClick={onOpen} title={isDownController(notice.incident.identifier) ? "Abrir el controlador y la cámara del bus" : "Abrir el incidente y la cámara del bus"}>
       <BusNoticeBadges notice={notice} />
       <div className="grow">
         <div className="event-title">Bus a {notice.distance} · {describeEvent(notice.incident)}</div>
         <div className="event-meta">{notice.busLabel} · {notice.route} · avisado {formatTimeAgo(notice.createdAt, now)}</div>
         <div className="event-tags">
-          <span className="tag is-pending">{isOwnPoint(notice.incident.identifier) ? "Mi punto" : "Pendiente"}</span>
+          <span className="tag is-pending">{isOwnPoint(notice.incident.identifier) ? "Mi punto" : isDownController(notice.incident.identifier) ? "Sin marcar" : "Pendiente"}</span>
           <span className="tag is-source">Ver cámara</span>
         </div>
       </div>
