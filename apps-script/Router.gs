@@ -8,7 +8,7 @@
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
 //   TravelTimesHistory.gs - the history of the travel times an operator loaded from the workbook, shared by everyone
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
-//   ControllerMarks.gs - On / Off / opened marks of the Omnia controllers, kept until someone changes them
+//   ControllerMarks.gs - On / Off / opened marks of the Omnia controllers, kept until someone changes them or the failure ends
 //   DayReport.gs     - the day's incidents, controllers and shared edits of the "Reporte de tránsito" document
 //   NameVote.gs      - the vote for the application's name
 //   Recordings.gs    - passes the recordings of incidents from one computer to another; keeps none of them
@@ -42,7 +42,8 @@
 //                     <web app url>?src=storage   Script Properties usage (sizes only, limit 500 KB)
 //                     POST <web app url> {"action":"review","eventIdentifier":"…","status":"confirmed"|"not_found"|null,"userName":"…"}
 //                     POST <web app url> {"action":"view","eventIdentifier":"…","userName":"…"}   someone opened the event
-//                     POST <web app url> {"action":"controllerMark","controllerIdentifier":"…","state":"on"|"off"|"viewed"|null,"userName":"…"}
+//                     POST <web app url> {"action":"controllerMark","controllerIdentifier":"…","state":"on"|"off"|"viewed"|null,"status":"…","userName":"…"}
+//                     POST <web app url> {"action":"controllerMarkReset","marks":[{"controllerIdentifier":"…","markedAt":0}]}
 //                     POST <web app url> {"action":"dayReportControllers"|"dayReportEdit",…}   see DayReport.gs
 //                     POST <web app url> {"action":"nameVote"|"nameVoteOption",…}   see NameVote.gs
 //                     POST <web app url> {"action":"recordingSync"|"recordingClaim"|"recordingAsk"|"recordingUpload"|"recordingDownload",…}   see Recordings.gs

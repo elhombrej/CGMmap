@@ -1,4 +1,4 @@
-// Follows the camera buses that go to each accident or stopped vehicle, and how far along its route each bus is.
+// Follows the camera buses that go to each accident, stopped vehicle or unmarked controller, and how far along its route each bus is.
 // src/App.tsx passes the positions kept by src/busCameras/useBusCameras.ts and the incidents, and hands the result to
 // src/busCameras/useBusNotices.ts, which announces those buses, and to src/busCameras/useIncidentRecordings.ts, which
 // records what they see.

@@ -580,6 +580,8 @@ button, input, select { font: inherit; color: inherit; }
 .viewers-line > .icon, .viewers-line > svg { flex: none; margin-top: 3px; color: var(--review-viewed); }
 .viewers-line strong { font-weight: 600; }
 .review-banner { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-left: 3px solid; background: var(--adg-muted); }
+/* Today's marks of failures that are over (ControllerMarkSection in FeaturePopup.tsx). */
+.past-marks { margin: 8px 0; line-height: 1.5; }
 .review-banner.is-confirmed { border-color: var(--review-confirmed); }
 .review-banner.is-not-found { border-color: var(--review-not-found); }
 .review-banner strong { font-weight: 600; }

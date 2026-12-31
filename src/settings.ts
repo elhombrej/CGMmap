@@ -75,6 +75,8 @@ export interface UserSettings {
   showApproachingCameraBuses: boolean;
   // Whether a camera bus on its way to an incident that nobody marked is announced (src/busCameras/useBusNotices.ts).
   notifyApproachingCameraBuses: boolean;
+  // The same for a controller that is down, until somebody marks it "Encendido" or "Apagado" (src/busCameras/downControllers.ts).
+  notifyBusesToDownControllers: boolean;
   // Announce the first video of an incident marked "No ubicable" (src/busCameras/useVideoNotices.ts).
   notifyNotFoundVideos: boolean;
   // Whether the list of what those buses recorded (src/busCameras/useIncidentRecordings.ts) is unfolded in the detail
@@ -154,6 +156,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   showAllCameraBuses: false,
   showApproachingCameraBuses: true,
   notifyApproachingCameraBuses: true,
+  notifyBusesToDownControllers: true,
   notifyNotFoundVideos: true,
   showsRecordingList: false,
   openBusCameras: [],
