@@ -112,6 +112,14 @@ export interface TrackedEvent {
   // "Retirado" by an operator, while Waze may still list it. The browser then treats it as ended (useSharedState.ts).
   solvedAt?: number;
   solvedBy?: string;
+  // The kind an operator gave it ("Cambiar a…"), which counts over Waze's `kind` (src/waze/incidentKind.ts).
+  correctedKind?: PriorityEventKind;
+  correctedBy?: string;
+  correctedAt?: number;
+  // Where it was when the operator changed it; the backend gives the kind to later reports of the incident around it.
+  correctedOrigin?: LatitudeLongitude;
+  // Browser only: Waze's kind, when `kind` already is the operator's different one.
+  wazeKind?: PriorityEventKind;
   // Browser only (src/waze/eventGroups.ts): every report of the group this event stands for, itself included.
   memberIdentifiers?: string[];
   // Browser only: `memberIdentifiers` plus the remembered reports of the incident that already left the feed.
@@ -309,6 +317,14 @@ export interface SolveRequest {
   action: "solve";
   eventIdentifiers: string[];
   isSolved: boolean;
+  userName: string;
+}
+
+// Body of the "Cambiar a…" POST: every report of one incident is of this kind, whatever Waze says.
+export interface ChangeKindRequest {
+  action: "changeKind";
+  eventIdentifiers: string[];
+  kind: PriorityEventKind;
   userName: string;
 }
 

@@ -21,6 +21,14 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.88.0",
+    date: "2026-12-31",
+    changes: [
+      "En Detalle podés cambiar un vehículo detenido a accidente, o un accidente a vehículo detenido. Cambia para todos: en el mapa, en los avisos y en el reporte.",
+      "“Copiar fila” de un vehículo detenido ya trae “No” en la columna Redes.",
+    ],
+  },
+  {
     version: "2.87.0",
     date: "2026-12-31",
     changes: [

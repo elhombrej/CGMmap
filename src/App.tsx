@@ -16,7 +16,7 @@ import { knownLocation, lookUpLocation } from "./geocoding/streetLookup";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type L from "leaflet";
 
-import type { ControllerMarkState, LatitudeLongitude, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
+import type { ControllerMarkState, LatitudeLongitude, PriorityEventKind, ReviewStatus, TrackedEvent, WazeAlertFeature, WazeLineFeature } from "../shared/types";
 import { MAXIMUM_OPEN_BUS_CAMERAS, persistMapView, usePersistentSettings } from "./settings";
 import { useSharedState } from "./hooks/useSharedState";
 import { useBusSession } from "./buses/useBusSession";
@@ -71,6 +71,7 @@ import { isAlertKindShown, isLineKindShown, wazeAlertKind } from "./waze/wazeKin
 import { findTrafficLightSources, isWazeTrafficLightFault, wazeFaultMarkKey, SAME_INCIDENT_METERS, type TrafficLightSources } from "./trafficLights/incidentSources";
 import { eventRowKey } from "./dayReport/reportContent";
 import { groupEvents, incidentIdentifiersOf, memberIdentifiersOf, mergeTrafficLightFaults, selectEndedIncidents, selectNewIncidents, type GroupedEvents } from "./waze/eventGroups";
+import { identifiersToChangeKind, incidentKindLabel, withAlertKind } from "./waze/incidentKind";
 import { describeSlowTraffic, findSlowTraffic, SLOW_TRAFFIC_CAMERA_RADIUS_METERS, useSlowTrafficNotices, type SlowTraffic, type SlowTrafficNotice } from "./waze/useSlowTrafficNotices";
 import { useBusStreetNotices } from "./waze/useBusStreetNotices";
 import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./sensors/useSensorStatus";
@@ -610,6 +611,7 @@ export function App(): ReactElement {
     const hiddenKinds: Set<string> = new Set(settings.wazeHiddenKinds);
     const endedIdentifiers: Set<string> = new Set(sharedState.trackedEvents.filter((trackedEvent: TrackedEvent) => !trackedEvent.isActive).map((trackedEvent: TrackedEvent) => trackedEvent.identifier));
     const correctedPointByIdentifier: Map<string, LatitudeLongitude> = new Map(trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.validatedCoordinates).map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.validatedCoordinates!]));
+    const changedKindByIdentifier: Map<string, PriorityEventKind> = new Map(trackedEvents.filter((trackedEvent: TrackedEvent) => trackedEvent.wazeKind).map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.kind]));
     const groupSizeByIdentifier: Map<string, number> = new Map(trackedEvents.map((trackedEvent: TrackedEvent) => [trackedEvent.identifier, trackedEvent.memberIdentifiers?.length ?? 1]));
     // With combining on, Waze traffic-light faults are merged by corner, and the ones at a corner that already has
     // an open sheet report or an alarmed Omnia controller are left to that incident (its popup lists them under
@@ -642,6 +644,8 @@ export function App(): ReactElement {
         .filter((alert: WazeAlertFeature) => isAlertKindShown(alert, hiddenKinds))
         .filter((alert: WazeAlertFeature) => !isSettledFault(alert))
         .map((alert: WazeAlertFeature) => (alert.priorityKind && areaFilter.isStale(alert.publishedAt) ? { ...alert, priorityKind: null, color: "#57534e" } : alert))
+        // One that an operator changed to an accident or a stopped vehicle looks like that.
+        .map((alert: WazeAlertFeature) => withAlertKind(alert, changedKindByIdentifier.get(alert.identifier)))
         // Where an operator corrected the incident ("Reubicar"), the pin follows.
         .map((alert: WazeAlertFeature) => (correctedPointByIdentifier.get(alert.identifier) ? { ...alert, coordinates: correctedPointByIdentifier.get(alert.identifier)! } : alert))
         .map((alert: WazeAlertFeature) => {
@@ -1103,6 +1107,17 @@ export function App(): ReactElement {
     if (await sendSolved(incidentIdentifiersOf(trackedEvent, trackedEvent.identifier), isSolved)) notify(isSolved ? "Marcado como retirado para todos" : "Vuelve a estar activo", true);
   }, [sendSolved, notify]);
 
+  // "Cambiar a accidente" / "Cambiar a vehículo detenido", for everyone (src/waze/incidentKind.ts).
+  const sendKind = sharedState.sendKind;
+  const handleChangeKind = useCallback(async (trackedEvent: TrackedEvent, kind: PriorityEventKind): Promise<void> => {
+    if (!settingsReference.current.userName) {
+      setIsNameDialogOpen(true);
+      return;
+    }
+    const identifiers: string[] = identifiersToChangeKind(incidentIdentifiersOf(trackedEvent, trackedEvent.identifier), sharedTrackedEvents, kind);
+    if (await sendKind(identifiers, kind)) notify(`Cambiado a ${incidentKindLabel(kind).toLowerCase()} para todos`, true);
+  }, [sendKind, sharedTrackedEvents, notify]);
+
   // "Reubicar": the operator drags the point of an accident or stopped vehicle to where it really is. The point is
   // saved for everyone (validatedCoordinates), and later reports near it join the same incident (eventGroups.ts).
   const sendRelocation = sharedState.sendRelocation;
@@ -1247,7 +1262,7 @@ export function App(): ReactElement {
     if (selection.kind !== "alert") return [];
     const alert: WazeAlertFeature | undefined = alertsByIdentifier.get(selection.identifier);
     if (!alert) return [];
-    const isStoppedVehicle: boolean = alert.priorityKind === "stopped" || /CAR_STOPPED$/.test(alert.alertSubtype);
+    const isStoppedVehicle: boolean = alert.priorityKind ? alert.priorityKind === "stopped" : /CAR_STOPPED$/.test(alert.alertSubtype);
     return isStoppedVehicle || wazeAlertKind(alert) === "closure" ? [selectionCoordinates] : [];
   }, [selection, linesByIdentifier, alertsByIdentifier, eventsByIdentifier, selectionCoordinates]);
   // "Publicar en X" adds "Personal policial en el lugar" when Waze has police next to the selected item. The whole
@@ -1340,17 +1355,23 @@ export function App(): ReactElement {
   const reportEdits = dayReport.report?.edits;
   const changeReportRow = dayReport.changeRow;
   const reportEditing: ReportEditing = useMemo(() => ({ edits: reportEdits ?? {}, isLoaded: reportEdits !== undefined, changeRow: changeReportRow }), [reportEdits, changeReportRow]);
+  // One marked "Retirado" is off the map's list, but Waze may still have it: its rows stay as they were.
+  const retiredAlert: WazeAlertFeature | undefined = useMemo(() => {
+    const trackedEvent: TrackedEvent | undefined = selection ? eventsByIdentifier.get(selection.identifier) : undefined;
+    const alert: WazeAlertFeature | undefined = trackedEvent?.solvedAt ? sharedState.wazeSnapshot?.alerts.find(({ identifier }: WazeAlertFeature) => identifier === selection?.identifier) : undefined;
+    return alert && withAlertKind(alert, trackedEvent?.wazeKind && trackedEvent.kind);
+  }, [selection, eventsByIdentifier, sharedState.wazeSnapshot]);
   const popupContent: ReactNode = useMemo(() => {
     if (!selection) return null;
     if (selection.kind === "alert" || selection.kind === "event") {
       return (
         <AlertPopup
-          // One marked "Retirado" is off the map's list, but Waze may still have it: its rows stay as they were.
-          alert={alertsByIdentifier.get(selection.identifier) ?? (eventsByIdentifier.get(selection.identifier)?.solvedAt ? sharedState.wazeSnapshot?.alerts.find((alert: WazeAlertFeature) => alert.identifier === selection.identifier) : undefined)}
+          alert={alertsByIdentifier.get(selection.identifier) ?? retiredAlert}
           trackedEvent={eventsByIdentifier.get(selection.identifier)}
           isOnline={isOnline}
           onReview={handleReview}
           onSolve={(trackedEvent: TrackedEvent, isSolved: boolean) => void handleSolve(trackedEvent, isSolved)}
+          onChangeKind={(trackedEvent: TrackedEvent, kind: PriorityEventKind) => void handleChangeKind(trackedEvent, kind)}
           relocation={relocation}
           onStartRelocation={startRelocation}
           onSaveRelocation={() => void saveRelocation()}
@@ -1387,7 +1408,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, sharedState.wazeSnapshot, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, sharedState.controllerMarkHistory, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
+  }, [selection, transportHit, alertsByIdentifier, retiredAlert, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, handleChangeKind, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, sharedState.controllerMarkHistory, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {

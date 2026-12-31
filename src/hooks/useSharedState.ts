@@ -22,12 +22,13 @@
 // "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ControllerMark, ControllerMarkHistory, ControllerMarkRequest, ControllerMarkResetRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, OutdatedControllerMark, ReviewRequest, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { ControllerMark, ControllerMarkHistory, ControllerMarkRequest, ControllerMarkResetRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, OutdatedControllerMark, PriorityEventKind, ReviewRequest, ChangeKindRequest, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 import { startBackgroundTimer } from "../backgroundTimer";
 import { readCached, writeCached } from "../browserCache";
 import { overlayPendingControllerMarks, type PendingControllerMark } from "../controllers/controllerMarks";
+import { withCorrectedKind } from "../waze/incidentKind";
 
 export type ConnectionState = "connecting" | "online" | "offline";
 
@@ -53,6 +54,8 @@ export interface SharedState {
   sendRelocation: (eventIdentifier: string, coordinates: LatitudeLongitude | null) => Promise<boolean>;
   // "Retirado" on every report of an incident, or taken back. Resolves to false when not saved.
   sendSolved: (eventIdentifiers: string[], isSolved: boolean) => Promise<boolean>;
+  // Makes every report of an incident an accident or a stopped vehicle, whatever Waze says. Resolves to false when not saved.
+  sendKind: (eventIdentifiers: string[], kind: PriorityEventKind) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
   // Marks a controller On or Off, records that it was opened ("viewed"), or removes its mark (null). `status` is what
   // Omnia reports for it now.
@@ -160,7 +163,7 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
   // first saw in the last few minutes count as new, so a backend that is still warming up (or a page that
   // missed polls while asleep) does not raise alarms for old events.
   const applyEvents = useCallback((serverEvents: TrackedEvent[], serverTime: number = Date.now()): void => {
-    const events: TrackedEvent[] = serverEvents.map(endSolved);
+    const events: TrackedEvent[] = serverEvents.map(withCorrectedKind).map(endSolved);
     // The state is polled every 5 seconds and mostly has not changed. Keeping the same array when the content is
     // identical lets React and the map skip re-rendering the popup and rebuilding every pin on each poll.
     const nextEvents: TrackedEvent[] = overlayPendingReviews(events);
@@ -429,8 +432,22 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     }
   }, [applyEvents, reportError]);
 
+  const sendKind = useCallback(async (eventIdentifiers: string[], kind: PriorityEventKind): Promise<boolean> => {
+    const request: ChangeKindRequest = { action: "changeKind", eventIdentifiers, kind, userName: userNameReference.current };
+    try {
+      const response: ReviewResponse = await postApiJson<ReviewResponse>(request);
+      if (response.error) reportError(response.error);
+      else if (response.events) applyEvents(response.events, response.serverTime);
+      return !response.error;
+    } catch (error) {
+      reportError("No se pudo guardar: " + (error instanceof Error ? error.message : String(error)));
+      return false;
+    }
+  }, [applyEvents, reportError]);
+
   return {
     sendComment,
+    sendKind,
     sendSolved,
     sendRelocation,
     connectionState,
