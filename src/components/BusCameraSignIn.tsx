@@ -1,5 +1,5 @@
-// Asks for the user and password of the bus camera platform (OTTO). It shows in two places: under the "Buses OTTO"
-// switch of the sidebar (src/components/Sidebar.tsx) and in the bus cameras drawer (src/components/BusCamerasDrawer.tsx).
+// Asks for the operator's own user and password of the bus camera platform (OTTO). It shows in "Cuenta de OTTO"
+// (src/components/OttoAccountSection.tsx).
 // The password goes straight to the platform (src/busCameras/useBusCameras.ts) and is not kept.
 
 import { useState, type FormEvent, type ReactElement } from "react";

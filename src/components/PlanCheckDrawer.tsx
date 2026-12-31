@@ -123,7 +123,7 @@ export function PlanCheckDrawer({ isOpen, operatorName, controllers, onClose, on
     : refusal ||
       (result
         ? `Plan a las ${checkTime} de hoy · ${rows.length - exceptions.length - failedRows.length} correctos · ${exceptions.length} excepciones · ${failedRows.length} sin validar · pedido ${formatClockTime(result.checkedAt)}`
-        : `Compara el plan de cada cruce a las ${checkTime} de hoy con el esperado. Necesita una sesión de Omnia abierta.`);
+        : `Compara el plan de cada cruce a las ${checkTime} de hoy con el esperado.`);
   const hasProblem: boolean = !isRunningThisShift && (Boolean(refusal) || failedRows.length > 0);
   const needsLogin: boolean = failedRows.some((row: PlanCheckRow) => row.errorMessage === OMNIA_LOGIN_MESSAGE);
 

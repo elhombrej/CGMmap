@@ -29,6 +29,21 @@ export const VERSION_CHANGES: VersionChanges[] = [
     ],
   },
   {
+    version: "2.84.0",
+    date: "2026-12-31",
+    changes: [
+      "“Buses OTTO” inicia sesión solo, con una cuenta compartida que no esté usando otra computadora.",
+      "En las opciones de “Buses OTTO” hay una sección nueva, “Cuenta de OTTO”: dice qué cuenta estás usando y te deja entrar con la tuya.",
+    ],
+  },
+  {
+    version: "2.83.1",
+    date: "2026-12-31",
+    changes: [
+      "Los controladores y “Validar planes” funcionan sin abrir Omnia antes: el mapa inicia sesión solo, también si alguien la cierra.",
+    ],
+  },
+  {
     version: "2.82.0",
     date: "2026-12-30",
     changes: [
