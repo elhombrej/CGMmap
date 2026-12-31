@@ -4,7 +4,7 @@
 // drawer, where its options live. Search and the operator's name live in the top bar (src/components/TopBar.tsx).
 // src/App.tsx renders this component and owns all the state it displays.
 
-import { useState, type ReactElement, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactElement, type ReactNode } from "react";
 import { TRAFFIC_LIGHT_SHEET_URL, type TrafficLightReport } from "../trafficLights/useTrafficLightReports";
 import type { UpdateSettings, UserSettings } from "../settings";
 import type { BusSessionState } from "../buses/useBusSession";
@@ -25,6 +25,9 @@ import { ALL_X_PRESETS, BLANK_POST_VALUES, EXAMPLE_POST_VALUES, publishOnX, type
 import { PostMenuList } from "./PostMenuList";
 import type { BusCameras, CameraBusStatus } from "../busCameras/useBusCameras";
 import { OttoAccountSection } from "./OttoAccountSection";
+
+// Only the admin site has it: in the operators' build the constant is false and the code of src/admin/ is left out.
+const AdminTools = __IS_ADMIN_SITE__ ? lazy(() => import("../admin/AdminTools")) : null;
 
 // The "Portal de Trabajo" link at the top of the sidebar.
 const PORTAL_DE_TRABAJO_URL: string = "https://filemanagement.sharepoint.com/:u:/r/sites/OperacinCGM/SitePages/Portal-De-Trabajo.aspx?d=wc082e7c571234f2c9097af0a1d5bd191&csf=1&web=2&share=IQDF54LAI3EsT5CXrwodW9GRAe5Co4BSO-VCy0vWz8hYyoU&e=YwklpC";
@@ -249,6 +252,14 @@ export function Sidebar(props: SidebarProps): ReactElement {
           </button>
         </div>
         )}
+        {AdminTools && (
+          <FoldingSection sectionKey="admin" title="Administración" {...sectionProps}>
+            <Suspense fallback={<p className="small muted">Cargando…</p>}>
+              <AdminTools onNotify={props.onNotify} />
+            </Suspense>
+          </FoldingSection>
+        )}
+
         <FoldingSection sectionKey="layers" title="Capas" {...sectionProps}>
           <SwitchWithOptions switchKey="cameras" label="Cámaras" problem={problemOf(props.cameraStatus)} meta={String(props.cameraCount || "")} isChecked={settings.showCameras} onChange={(isChecked) => updateSettings({ showCameras: isChecked })} {...sectionProps}>
             <ToggleRow label="Ocultar con el mapa alejado al máximo" isChecked={settings.hideCamerasWhenFarthest} onChange={(isChecked) => updateSettings({ hideCamerasWhenFarthest: isChecked })} />

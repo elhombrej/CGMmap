@@ -25,7 +25,7 @@ seconds (`src/components/SwitchSpotlight.tsx`; in local development the Waze row
 The button at the bottom right of the map (`src/components/NameVotePanel.tsx`) opens by itself on every visit. Each operator has one
 vote, by name, and can propose names (up to 30 in the list). It shows who voted for each one and its percentage; who proposed a name is not
 stored. The votes are Script Properties `nv:...` with no expiry (`apps-script/NameVote.gs`), read with `?src=namevote` every 15 seconds
-while the panel is open. To take a name out, run `removeNameVoteOption` in the Apps Script editor.
+while the panel is open. Names are taken out in the admin site.
 
 ## Slow traffic
 
@@ -121,7 +121,26 @@ stand-in (`server/index.ts`) refuse to serve anything.
   `setupOmniaAccount`), otherwise `AUTH_USER` / `AUTH_PASSWORD`. Anyone signed in to the map can read that account.
 - **OTTO:** the shared accounts are the Script Property `OTTO_ACCOUNTS`, set with `setupOttoAccounts` in
   `apps-script/OttoAccounts.gs` like `setupAuth` above. Anyone signed in to the map can read them.
+- **Admin site:** its own account, `ADMIN_USER` / `ADMIN_PASSWORD`, set with `setupAdminAccount` in `apps-script/Auth.gs` like
+  `setupAuth` above. Its token carries an admin role that the operators' one does not have.
 - **Local:** put the same three names in `.env` (see `.env.example`).
+
+## Admin site
+
+https://elhombrej.github.io/CGMmap/admin/ is the operators' map plus an "Administración" section in the left panel
+(`src/admin/`). It is the same code, built a second time with `VITE_SITE_KIND=admin` in the same deploy, so every update of
+the map reaches it by itself, and both share the same live data. `/CGMmap/dev/admin/` is the same for the `dev` branch.
+
+The operators' build leaves `src/admin/` out, but the repository and both pages are public, so that alone protects nothing.
+What a tool may do is checked by the server: its action goes in `ADMIN_ACTIONS` (`apps-script/Admin.gs`), which refuses any
+token without the admin role. To add a tool, write that action and its component in `src/admin/AdminTools.tsx`.
+
+"Para publicar" has "Modo automático" there (`src/admin/autoSend/`), kept by `apps-script/AutoSend.gs`. For now it is a
+rehearsal: with the page open, every half hour from 16:30 to 20:00 it shows what each road sign would get, and sends nothing. A
+sign is skipped when one of its numbers is missing, "No publicar", from a reading older than 20 minutes, or very different from
+the previous update.
+
+To try it locally, set `ADMIN_USER` and `ADMIN_PASSWORD` in `.env` and run `VITE_SITE_KIND=admin npm run dev`.
 
 ## Run locally
 

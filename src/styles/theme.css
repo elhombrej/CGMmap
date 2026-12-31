@@ -989,6 +989,17 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 
 /* "DEV" tag next to the version on the dev site (TopBar.tsx, VITE_SITE_LABEL set by deploy-pages.yml). */
 .top-bar-site-label { margin-left: 8px; padding: 1px 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #fff; background: #ea580c; vertical-align: middle; }
+.top-bar-site-label.is-admin { background: #287c8a; }
+/* Tools of the admin site (src/admin/). */
+.admin-name-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.admin-name-list .grow, .admin-name-title { flex: 1; min-width: 0; }
+.admin-name-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 0; border-top: 1px solid var(--adg-border); }
+.auto-send fieldset { margin: 0; padding: 0; border: 0; }
+.auto-send-warning { margin: 4px 0 0; font-size: 13px; }
+.auto-send details { margin-top: 12px; }
+.auto-send summary { cursor: pointer; font-size: 13px; font-weight: 500; }
+.auto-send-page { margin: 6px 0; padding: 8px; background: #121212; color: #fff; font-size: 12px; line-height: 1.4; text-align: center; white-space: pre-line; }
+.auto-send-problem { color: var(--adg-danger); }
 
 /* Layer switches with their own options (SwitchWithOptions in Sidebar.tsx): an arrow on the left opens the
    options under the switch, which keeps working on its own. */

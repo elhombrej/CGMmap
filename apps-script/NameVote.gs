@@ -104,20 +104,19 @@ function addNameVoteOption(request) {
   }
 }
 
-// To take an unsuitable name out of the list, with its votes: type it here, run this function in the Apps Script editor,
-// and put the placeholder back.
-function removeNameVoteOption() {
-  const nameToRemove = "NOMBRE A QUITAR";
+// Takes a name out of the list, with its votes. Only for the admin site: it is called from Admin.gs, which checks the token.
+// Answers the same as ?src=namevote, or { error }.
+function removeNameVoteOption(optionIdentifier) {
+  if (optionIdentifier === NAME_VOTE_CURRENT_NAME.identifier) return { error: "El nombre actual no se puede quitar." };
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const properties = PropertiesService.getScriptProperties();
-    const option = readStoredNameVote().find((item) => item.identifier !== NAME_VOTE_CURRENT_NAME.identifier && nameVoteKey(item.name) === nameVoteKey(nameToRemove));
-    if (!option) { console.log("No está en la lista: " + nameToRemove); return; }
+    const option = readStoredNameVote().find((item) => item.identifier === optionIdentifier);
+    if (!option) return { error: "Ese nombre ya no está en la votación." };
     option.voterNames.forEach((voterName) => properties.deleteProperty(NAME_VOTE_VOTE_PREFIX + nameVoteKey(voterName)));
     properties.deleteProperty(NAME_VOTE_OPTION_PREFIX + option.identifier);
-    answerNameVote();
-    console.log("Quitado: " + option.name);
+    return answerNameVote();
   } finally {
     lock.releaseLock();
   }

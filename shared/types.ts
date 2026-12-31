@@ -343,6 +343,8 @@ export interface TravelTimeColumn {
   identifier?: number;
   name: string;
   values: Array<number | null>;
+  // When Acyclica measured this route for the last time that day; null without readings. Missing in the answer of an older server.
+  lastReadingAt?: number | null;
   error?: string;
 }
 

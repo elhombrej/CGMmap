@@ -143,9 +143,10 @@ function buildTravelTimes(day) {
   const byCode = {};
   available.forEach((code, index) => {
     const response = responses[index];
-    byCode[code] = response.getResponseCode() === 200
-      ? { values: slotAverages(parseStrengthCsv(response.getContentText()), dayStartMs, slotCount) }
-      : { error: "HTTP " + response.getResponseCode() };
+    if (response.getResponseCode() !== 200) { byCode[code] = { error: "HTTP " + response.getResponseCode() }; return; }
+    const points = parseStrengthCsv(response.getContentText());
+    // The averages carry a reading forward for up to an hour, so the automatic mode (src/admin/autoSend/) needs its real time.
+    byCode[code] = { values: slotAverages(points, dayStartMs, slotCount), lastReadingAt: points.length ? points[points.length - 1][0] : null };
   });
   const columns = TT_ROUTES.map(({ code, shift }) => {
     const route = routes[code];

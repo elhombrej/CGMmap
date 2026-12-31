@@ -54,11 +54,11 @@ export function LoginGate({ children }: LoginGateProps): ReactElement {
   return (
     <div className="login-page">
       <form className="dialog with-brackets" onSubmit={(formEvent) => void handleSubmit(formEvent)}>
-        <div className="eyebrow">Equipo CGM</div>
+        <div className="eyebrow">{__IS_ADMIN_SITE__ ? "Administración" : "Equipo CGM"}</div>
         <h2 className="split-title">
           Mapa CGM <em>Ingresar.</em>
         </h2>
-        <p>Usa las credenciales de Omnia para ingresar ;-)</p>
+        <p>{__IS_ADMIN_SITE__ ? "Usá la cuenta de administrador, que no es la de los operadores." : "Usa las credenciales de Omnia para ingresar ;-)"}</p>
         <label className="field-label" htmlFor="login-user-input">Usuario</label>
         <input
           id="login-user-input"

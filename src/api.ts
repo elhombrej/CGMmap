@@ -15,7 +15,8 @@ export const API_BASE_URL: string = import.meta.env.VITE_API_URL || (import.meta
 // answers a signed token. The token lives in sessionStorage (so a reload keeps the session, a closed tab ends it)
 // and travels with every request below. When the server stops accepting it (expired after 12 hours, or the
 // server's secret changed), it is dropped and AUTH_EXPIRED_EVENT tells LoginGate to ask again.
-const AUTH_TOKEN_STORAGE_KEY: string = "cgm-map-auth-token";
+// The admin site has its own token: both sites share the browser's storage, and an operator's one has no admin role.
+const AUTH_TOKEN_STORAGE_KEY: string = __IS_ADMIN_SITE__ ? "cgm-map-admin-auth-token" : "cgm-map-auth-token";
 export const AUTH_EXPIRED_EVENT: string = "cgm-map-auth-expired";
 // The server's refusal text, as written in apps-script/Auth.gs.
 const AUTH_ERROR_TEXT: string = "no autorizado";
@@ -56,7 +57,7 @@ export async function signIn(userName: string, password: string): Promise<void> 
     response = await fetch(API_BASE_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "login", userName, password }),
+      body: JSON.stringify({ action: "login", userName, password, ...(__IS_ADMIN_SITE__ ? { site: "admin" } : {}) }),
     });
   } catch {
     throw new Error("No se pudo conectar con el servidor.");

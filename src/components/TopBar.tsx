@@ -52,6 +52,7 @@ export function TopBar(props: TopBarProps): ReactElement {
           Mapa CGM<span className="top-bar-title-light"> · v{__APP_VERSION__}</span>
           {/* The dev site (https://elhombrej.github.io/CGMmap/dev/, built from the "dev" branch) says so, so nobody works on it by mistake. */}
           {import.meta.env.VITE_SITE_LABEL && <span className="top-bar-site-label">{import.meta.env.VITE_SITE_LABEL}</span>}
+          {__IS_ADMIN_SITE__ && <span className="top-bar-site-label is-admin">ADMIN</span>}
         </span>
         <button type="button" className="top-bar-version-changes" onClick={props.onOpenVersionChanges} title="Ver los cambios de cada versión" aria-label="Ver los cambios de cada versión">
           <Icon name="info" size={16} />
