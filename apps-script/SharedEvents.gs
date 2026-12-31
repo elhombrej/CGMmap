@@ -60,6 +60,7 @@ function doPost(event) {
     if (request.action === "login") return jsonOutput(handleLogin(request));   // needs no token (Auth.gs)
     if (request.action === "readDiagnosticLog") return jsonOutput(handleReadDiagnosticLog(request));   // needs its own key instead (DiagnosticLog.gs)
     if (!isTokenValid(request.token)) return jsonOutput({ error: AUTH_ERROR_TEXT });
+    if (request.action === "omniaLogin") return jsonOutput(handleOmniaLogin());   // Auth.gs
     if (request.action === "diagnosticLog") return jsonOutput(handleDiagnosticLog(request));   // DiagnosticLog.gs
     if (request.action === "trafficLightMark") return jsonOutput(saveTrafficLightMarks(request));
     if (request.action === "controllerMark") return jsonOutput(saveControllerMark(request));   // ControllerMarks.gs
