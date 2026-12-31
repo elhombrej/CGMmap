@@ -1136,6 +1136,9 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .bus-camera-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
 .bus-camera-sign-in { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
 .bus-camera-sign-in p { margin: 0; }
+.otto-account { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--adg-border); }
+.otto-account:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.otto-account p { margin: 6px 0; }
 .switch-options .bus-camera-sign-in { padding: 4px 0 12px; gap: 12px; }
 .approaching-buses { padding: 10px 12px 12px; border-bottom: 1px solid var(--adg-border); }
 .approaching-none { margin: 0; padding: 10px 20px; border-bottom: 1px solid var(--adg-border); }

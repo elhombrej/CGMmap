@@ -2,6 +2,7 @@
 // SharedEvents.gs) takes the review and "opened" clicks. The files of this project share one global scope:
 //   Router.gs        - doGet and the two output helpers
 //   Auth.gs          - sign-in: login check and signed tokens; every request needs a valid `token`
+//   OttoAccounts.gs  - lends each computer a shared OTTO account that no other one is using
 //   Feeds.gs         - Waze, My Maps and live buses, one download at a time
 //   Cache.gs         - chunked CacheService helpers used by every feature
 //   TravelTimes.gs   - Acyclica travel times, diagnostics and the 5-minute shift timer
@@ -21,6 +22,7 @@
 //   MVD_TOKEN_URL, BUS_API_URL             - optional overrides of the two Montevideo endpoints
 //   AUTH_USER, AUTH_PASSWORD, AUTH_SECRET  - the sign-in of the page and the key that signs its tokens (Auth.gs)
 //   OMNIA_USER, OMNIA_PASSWORD             - optional account the map signs in to Omnia with; default: the two above (Auth.gs)
+//   OTTO_ACCOUNTS                          - the shared OTTO accounts (OttoAccounts.gs)
 //   ACYCLICA_API_KEY                       - Acyclica API token (travel times); ACYCLICA_BASE optional (default https://go.acyclica.com)
 //   ACYCLICA_ROUTE_IDS                     - optional JSON {"4.1a": 1234, ...} pinning a sign code to an Acyclica route id
 // Every request below also carries &token=… (POST: a "token" field), obtained with POST {"action":"login","userName","password"}.
@@ -43,6 +45,7 @@
 //                     POST <web app url> {"action":"recordingSync"|"recordingClaim"|"recordingAsk"|"recordingUpload"|"recordingDownload",…}   see Recordings.gs
 //                     POST <web app url> {"action":"travelTimeHistory","history":{…},"userName":"…"}   see TravelTimesHistory.gs
 //                     POST <web app url> {"action":"omniaLogin"}   the account the map signs in to Omnia with
+//                     POST <web app url> {"action":"ottoAccount","holder":"…",…}   a shared OTTO account   see OttoAccounts.gs
 //                     POST <web app url> {"action":"diagnosticLog","entries":["…"]}   the dev site's log
 //                     POST <web app url> {"action":"readDiagnosticLog","readKey":"…"}   reads it (own key, no token)
 // Each feed is cached for a few seconds so any number of viewers causes few upstream calls.

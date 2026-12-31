@@ -69,6 +69,8 @@ export interface UserSettings {
   // "Buses OTTO" in the sidebar: the buses that carry a camera, and their drawer. The two options under it are
   // independent: draw every connected bus, and draw the ones on their way to the selected incident.
   showCameraBuses: boolean;
+  // "Ingresar solo con una cuenta compartida" (on by default): the map signs in to OTTO by itself (src/busCameras/ottoAccounts.ts).
+  usesSharedOttoAccounts: boolean;
   showAllCameraBuses: boolean;
   showApproachingCameraBuses: boolean;
   // Whether a camera bus on its way to an incident that nobody marked is announced (src/busCameras/useBusNotices.ts).
@@ -148,6 +150,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   keepDownSensors: true,
   collapsedSections: DEFAULT_COLLAPSED_SECTIONS,
   showCameraBuses: false,
+  usesSharedOttoAccounts: true,
   showAllCameraBuses: false,
   showApproachingCameraBuses: true,
   notifyApproachingCameraBuses: true,

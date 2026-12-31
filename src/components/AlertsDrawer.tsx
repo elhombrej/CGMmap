@@ -501,7 +501,7 @@ function OttoReminderRow({ isNew, onOpen }: { isNew: boolean; onOpen: () => void
       </span>
       <div className="grow">
         <div className="event-title">Recordá iniciar sesión en OTTO</div>
-        <div className="event-meta">Ingresá con tu cuenta de OTTO en la opción “Buses OTTO” del panel izquierdo para aprovechar al máximo el monitoreo de colectivos.</div>
+        <div className="event-meta">Prendé “Buses OTTO” en el panel izquierdo; podés usar tu propia cuenta. Así vas a aprovechar al máximo el monitoreo de colectivos.</div>
         <div className="event-tags">
           <span className="tag is-source">Iniciar sesión</span>
         </div>
