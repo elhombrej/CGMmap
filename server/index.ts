@@ -22,6 +22,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { parseWazeFeed } from "../shared/wazeParser.js";
 import type { ControllerMarkRequest, ControllerMarkResponse, ControllerMarks, ReviewRequest, ReviewResponse, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../shared/types.js";
 import { handleDayReportRequest, readDayReport } from "./dayReport.js";
+import { handleOttoAccountRequest } from "./ottoAccounts.js";
 import { handleRecordingRequest } from "./recordings.js";
 import { handleTravelTimesHistoryRequest, readTravelTimesHistory } from "./travelTimesHistory.js";
 import { SharedCache } from "./sharedCache.js";
@@ -303,6 +304,8 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     if (!isTokenValid(parsedBody.token)) return sendJson(response, { error: AUTH_ERROR_TEXT } satisfies ReviewResponse);
     if (parsedBody.action === "omniaLogin") return sendJson(response, { userName: OMNIA_USER, password: OMNIA_PASSWORD });
     if (parsedBody.action === "controllerMark") return sendJson(response, saveControllerMark(parsedBody as ControllerMarkRequest));
+    const ottoAccountAnswer: unknown = handleOttoAccountRequest(parsedBody);
+    if (ottoAccountAnswer !== undefined) return sendJson(response, ottoAccountAnswer);
     const dayReportAnswer: unknown = handleDayReportRequest(parsedBody);
     if (dayReportAnswer !== undefined) return sendJson(response, dayReportAnswer);
     const historyAnswer: unknown = handleTravelTimesHistoryRequest(parsedBody);

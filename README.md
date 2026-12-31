@@ -48,8 +48,11 @@ written there, even "-", its pin, its notice and its row in the drawer go within
 
 The "Buses OTTO" switch of the left panel shows the buses with live cameras and opens their drawer
 (`src/components/BusCamerasDrawer.tsx`). They come from the OTTO platform (`10.210.2.112`, only inside the CGM network),
-which has its own users: the form under the switch sends the password only to that server and keeps the session until the
-tab closes. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied.
+which has its own users. While the switch is on, the map signs in by itself with a shared account that no other computer with the map is using
+(`src/busCameras/ottoAccounts.ts`, `apps-script/OttoAccounts.gs`): it asks to keep it every minute, a computer that is turned off
+frees it in three, and one that OTTO refuses, or whose session it closes within ten minutes, rests for fifteen while the next is tried. With all of
+them in use the map waits for one. Under "Cuenta de OTTO" the operator can use their own account instead, which goes only to
+that server and lasts until the tab closes, or turn the shared ones off. A click on a bus opens its camera in the drawer, with one or two cameras per row, where the picture can be copied.
 The wheel zooms in on the picture, dragging a rectangle fills the camera with it, and the wheel goes back. The videos
 of the drawer play until their camera is closed, also with the page out of view, and open again by
 themselves when they are cut, with the last picture on screen meanwhile. Between 800 and 300 m before the selected point a
@@ -104,6 +107,8 @@ stand-in (`server/index.ts`) refuse to serve anything.
 - **Omnia:** the map signs in to Omnia by itself (`src/controllers/omniaSession.ts`) with the account the server gives to
   a signed-in page (`POST {"action":"omniaLogin"}`): `OMNIA_USER` / `OMNIA_PASSWORD` if they exist (set with
   `setupOmniaAccount`), otherwise `AUTH_USER` / `AUTH_PASSWORD`. Anyone signed in to the map can read that account.
+- **OTTO:** the shared accounts are the Script Property `OTTO_ACCOUNTS`, set with `setupOttoAccounts` in
+  `apps-script/OttoAccounts.gs` like `setupAuth` above. Anyone signed in to the map can read them.
 - **Local:** put the same three names in `.env` (see `.env.example`).
 
 ## Run locally

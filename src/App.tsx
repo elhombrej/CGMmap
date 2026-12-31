@@ -829,6 +829,7 @@ export function App(): ReactElement {
   const watchesForBusNotices: boolean = settings.notifyApproachingCameraBuses && announcedIncidents.length > 0;
   const busCameras = useBusCameras(map, {
     isOn: hasBusCameraAccess && settings.showCameraBuses,
+    usesSharedAccounts: settings.usesSharedOttoAccounts,
     showAll: settings.showAllCameraBuses,
     showApproaching: settings.showApproachingCameraBuses,
     incidentPoint,
@@ -926,7 +927,10 @@ export function App(): ReactElement {
     setIsBusCamerasOpen(false);
     setPlayRequests({});
   }, []);
+  // Whether the drawer still has to open by itself with the cameras it had, once there is a session.
+  const isDrawerPendingReference = useRef<boolean>(true);
   const changeCameraBuses = useCallback((isOn: boolean): void => {
+    isDrawerPendingReference.current = isOn;
     updateSettings({ showCameraBuses: isOn });
     if (!isOn) closeBusCamerasDrawer();
     else if (busCameras.sessionKey) openBusCamerasDrawer();
@@ -978,12 +982,14 @@ export function App(): ReactElement {
   }, [isDetailDrawerStyle, hasApproachingBuses, incidentPoint, openBusCamerasDrawer]);
   // With nothing to show the drawer stays hidden, and comes back with the next camera.
   const isBusCamerasOpen: boolean = isBusCamerasAllowed && Boolean(busCameras.sessionKey) && (openBusCameras.length > 0 || (!isDetailDrawerStyle && hasApproachingBuses));
-  // After a reload with cameras in the drawer, it opens again with them.
+  // After a reload with cameras in the drawer, or after turning the switch on, it opens again with them.
   useEffect(() => {
-    if (hasBusCameraAccess && settings.showCameraBuses && busCameras.sessionKey && openBusCameras.length) openBusCamerasDrawer();
-    // Only when the server is first reached; later changes have their own handlers.
+    if (!isDrawerPendingReference.current || !hasBusCameraAccess || !settings.showCameraBuses || !busCameras.sessionKey) return;
+    isDrawerPendingReference.current = false;
+    if (openBusCameras.length) openBusCamerasDrawer();
+    // Only with the first session; later changes have their own handlers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasBusCameraAccess]);
+  }, [hasBusCameraAccess, settings.showCameraBuses, busCameras.sessionKey]);
   // The recording of a camera lasts while the camera is open, and at most an hour (src/busCameras/recordingStore.ts).
   useEffect(() => {
     const deleteRecordings = (): void => {
@@ -1356,7 +1362,7 @@ export function App(): ReactElement {
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     if (selection.kind === "ownPoint") {
-      const notice: string = !settings.showCameraBuses ? "Prendé “Buses OTTO” en el panel izquierdo para que este punto avise y grabe." : !busCameras.sessionKey ? "Iniciá sesión en “Buses OTTO” para que este punto avise y grabe." : "";
+      const notice: string = !settings.showCameraBuses ? "Prendé “Buses OTTO” en el panel izquierdo para que este punto avise y grabe." : !busCameras.sessionKey ? "Hace falta una sesión en “Buses OTTO” para que este punto avise y grabe." : "";
       return <OwnPointPopup point={ownPoints.points.find((point: OwnPoint) => point.identifier === selection.identifier)} notice={notice} busList={detailBusList} onRemove={removeOwnPoint} />;
     }
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
