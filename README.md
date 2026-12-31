@@ -135,6 +135,11 @@ The operators' build leaves `src/admin/` out, but the repository and both pages 
 What a tool may do is checked by the server: its action goes in `ADMIN_ACTIONS` (`apps-script/Admin.gs`), which refuses any
 token without the admin role. To add a tool, write that action and its component in `src/admin/AdminTools.tsx`.
 
+"Para publicar" has "Modo automático" there (`src/admin/autoSend/`), kept by `apps-script/AutoSend.gs`. For now it is a
+rehearsal: with the page open, every half hour from 16:30 to 20:00 it shows what each road sign would get, and sends nothing. A
+sign is skipped when one of its numbers is missing, "No publicar", from a reading older than 20 minutes, or very different from
+the previous update.
+
 To try it locally, set `ADMIN_USER` and `ADMIN_PASSWORD` in `.env` and run `VITE_SITE_KIND=admin npm run dev`.
 
 ## Run locally

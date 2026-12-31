@@ -4,12 +4,13 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext, type Context } from "node:vm";
 
+import { readAutoSend, saveAutoSend } from "./autoSend.js";
 import { removeNameVoteOption } from "./nameVote.js";
 
 // `isAdminToken` is the check of server/index.ts, which owns the sign-in. The answer is undefined for an action that is not
 // of the admin site.
 export function createAdminHandler(isAdminToken: (token: unknown) => boolean): (request: { action?: string }) => unknown {
-  const context: Context = createContext({ isAdminToken, removeNameVoteOption });
+  const context: Context = createContext({ isAdminToken, removeNameVoteOption, readAutoSend, saveAutoSend });
   runInContext(readFileSync(new URL("../apps-script/Admin.gs", import.meta.url), "utf8"), context);
   return (request: { action?: string }): unknown => (context.isAdminAction(request.action) ? context.handleAdminAction(request) : undefined);
 }

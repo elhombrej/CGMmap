@@ -8,7 +8,7 @@ export const SLOT_MINUTES: number = 15;
 export const SLOTS_PER_DAY: number = 96;
 
 // Uruguay is UTC-3 all year (no daylight saving), so a fixed offset is exact.
-const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
+export const MONTEVIDEO_OFFSET_MILLISECONDS: number = -3 * 3600000;
 
 // "00:00" ... "23:45".
 export const SLOT_LABELS: string[] = Array.from({ length: SLOTS_PER_DAY }, (_unused: unknown, slotIndex: number) => {

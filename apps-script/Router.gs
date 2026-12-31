@@ -11,6 +11,7 @@
 //   SharedEvents.gs  - shared accidents / stopped vehicles with reviews (doPost lives here)
 //   ControllerMarks.gs - On / Off / opened marks of the Omnia controllers, kept until someone changes them or the failure ends
 //   DayReport.gs     - the day's incidents, controllers and shared edits of the "Reporte de tránsito" document
+//   AutoSend.gs      - the switch of the automatic mode of the road signs, only for the admin site
 //   NameVote.gs      - the vote for the application's name
 //   Recordings.gs    - passes the recordings of incidents from one computer to another; keeps none of them
 //   DiagnosticLog.gs - the dev site's log, kept 6 hours
@@ -48,6 +49,7 @@
 //                     POST <web app url> {"action":"controllerMarkReset","marks":[{"controllerIdentifier":"…","markedAt":0}]}
 //                     POST <web app url> {"action":"dayReportControllers"|"dayReportEdit",…}   see DayReport.gs
 //                     POST <web app url> {"action":"adminRemoveName","optionIdentifier":"…"}   admin site only, see Admin.gs
+//                     POST <web app url> {"action":"adminAutoSend"} | {"action":"adminSetAutoSend","isOn":true|false}   admin site only, see AutoSend.gs
 //                     POST <web app url> {"action":"nameVote"|"nameVoteOption",…}   see NameVote.gs
 //                     POST <web app url> {"action":"recordingSync"|"recordingClaim"|"recordingAsk"|"recordingUpload"|"recordingDownload",…}   see Recordings.gs
 //                     POST <web app url> {"action":"travelTimeHistory","history":{…},"userName":"…"}   see TravelTimesHistory.gs

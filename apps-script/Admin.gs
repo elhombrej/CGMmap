@@ -9,6 +9,8 @@ const ADMIN_ERROR_TEXT = "Esta acción es solo para administradores.";
 
 const ADMIN_ACTIONS = {
   adminRemoveName: (request) => removeNameVoteOption(request.optionIdentifier),   // NameVote.gs
+  adminAutoSend: () => readAutoSend(),                                             // AutoSend.gs
+  adminSetAutoSend: (request) => saveAutoSend(request.isOn),                       // AutoSend.gs
 };
 
 function isAdminAction(action) {
