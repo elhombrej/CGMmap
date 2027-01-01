@@ -861,8 +861,8 @@ export function ControllerPopup({ controller, mark, pastMarks = [], isOnline, on
         </PopupSection>
       )}
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
-      <div className="popup-buses">{busList}</div>
       {serviceDirectory && serviceDirectory !== "error" && <ContactSection contacts={serviceDirectory.contacts} />}
+      <div className="popup-buses">{busList}</div>
       <PopupFooter>
         <ControllerMarkButton state="on" mark={mark} isOnline={isOnline} onMark={markAs} />
         <ControllerMarkButton state="off" mark={mark} isOnline={isOnline} onMark={markAs} />
