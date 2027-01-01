@@ -62,8 +62,8 @@ export function ApproachingBusList({ busCameras, chosenIdentifier, isFoldable = 
 function FoldingTitle({ isOpen, onChangeOpen, children }: { isOpen: boolean; onChangeOpen: (isOpen: boolean) => void; children: ReactNode }): ReactElement {
   return (
     <button type="button" className="section-toggle" aria-expanded={isOpen} onClick={() => onChangeOpen(!isOpen)}>
-      <span className="popup-section-title grow">{children}</span>
       <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={16} className="section-chevron" />
+      <span className="popup-section-title grow">{children}</span>
     </button>
   );
 }

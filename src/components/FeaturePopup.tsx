@@ -909,8 +909,8 @@ function ContactSection({ contacts }: { contacts: ServiceContacts }): ReactEleme
   return (
     <div ref={sectionReference} className={`popup-section contact-section ${isOpen ? "" : "is-collapsed"}`}>
       <button type="button" className="section-toggle" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
-        <span className="popup-section-title grow">Información de contacto</span>
         <Icon name="chevron-down" size={16} className="section-chevron" />
+        <span className="popup-section-title grow">Información de contacto</span>
       </button>
       {isOpen && (
         <DetailTable

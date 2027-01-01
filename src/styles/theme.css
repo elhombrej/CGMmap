@@ -570,11 +570,13 @@ button, input, select { font: inherit; color: inherit; }
 .popup .approaching-empty.is-error .approaching-buses-title { color: var(--adg-danger); }
 /* Why there is no bus is a sentence, written as one so that it fits in a line. */
 .popup .approaching-empty .popup-section-title, .popup .approaching-empty .approaching-buses-title { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
-.approaching-lines { margin: 4px 0 0; color: var(--adg-muted-fg); }
+.approaching-lines { margin: 4px 0 0 16px; color: var(--adg-muted-fg); }
 .popup .approaching-bus { padding: 5px 0; border-left: 0; border-top: 1px solid var(--adg-border); font-size: 12.5px; }
 .popup .approaching-bus.is-chosen { box-shadow: -3px 0 0 #facc15; }
 .popup .incident-recordings-title { margin: 0; }
-.popup .incident-recordings-title > .icon { order: 1; }
+/* The arrow goes before the title, and starts where the rest of the text does. */
+.popup .section-toggle, .popup .incident-recordings-title { gap: 4px; }
+.popup .section-toggle > .icon, .popup .incident-recordings-title > .icon, .report-add > .icon { flex: none; margin-left: -4px; }
 
 .popup-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
 .popup-actions .button { gap: 5px; height: 32px; padding: 0 2px; font-size: 11px; letter-spacing: 0; text-transform: none; }
@@ -1259,7 +1261,7 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .report-remove { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: #666; cursor: pointer; }
 .report-remove:hover { color: #db2424; }
 /* A folding title like "Grabaciones" in "Detalle", in the colours of the paper. */
-.report-add { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 0; border: 0; background: none; color: #555; font: 600 11px/1.5 "Inter", "Segoe UI", system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; text-align: left; cursor: pointer; }
+.report-add { display: flex; align-items: center; gap: 4px; width: 100%; padding: 8px 0; border: 0; background: none; color: #555; font: 600 11px/1.5 "Inter", "Segoe UI", system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; text-align: left; cursor: pointer; }
 .report-add:hover { color: #287c8a; }
 .report-offers { margin-top: 0; border: 1px solid #c9c9c9; font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
 .report-offer { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid #e6e6e6; background: #fff; color: #000; font-size: 13px; line-height: 1.35; text-align: left; cursor: pointer; }

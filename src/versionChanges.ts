@@ -31,7 +31,7 @@ export const VERSION_CHANGES: VersionChanges[] = [
       "En Detalle, los buses con cámara se abren y se cierran. Si ninguno va hacia el punto, al abrir se ven las líneas que pasan.",
       "Los encabezados de Capas, Detalle y Notificaciones son más bajos, para dejar más lugar.",
       "“Agregar al reporte” ya no está en Detalle: los incidentes se agregan desde el reporte, que ahora también ofrece las congestiones.",
-      "En el reporte, “Agregar” se abre y se cierra con la misma flecha que el resto del mapa, y cada fila muestra solo el texto que se entrega.",
+      "En el reporte, “Agregar” se abre y se cierra con una flecha al principio, como en Detalle, y cada fila muestra solo el texto que se entrega.",
     ],
   },
   {

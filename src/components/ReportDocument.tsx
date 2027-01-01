@@ -343,8 +343,8 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
           </tbody>
         </table>
         <button type="button" className="report-add" aria-expanded={isAdding} onClick={() => setOpenSection(isAdding ? null : section)}>
-          <span>{addLabel}{offered.length ? ` · ${offered.length}` : ""}</span>
           <Icon name={isAdding ? "chevron-down" : "chevron-right"} size={16} />
+          <span>{addLabel}{offered.length ? ` · ${offered.length}` : ""}</span>
         </button>
         {isAdding && (
           <div className="report-offers" ref={offersReference}>
