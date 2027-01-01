@@ -21,7 +21,7 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.90.1",
+    version: "2.90.2",
     date: "2027-01-01",
     changes: [
       "Detalle tiene el mismo orden para todo: el lugar, los avisos en una sola fila, los datos y todos los botones abajo.",
