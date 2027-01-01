@@ -368,11 +368,11 @@ function StateButton({ mark, isMarked, isDisabled, onToggle }: StateButtonProps)
   );
 }
 
-// The last thing that happened to the incident: "Abierto" (the first who opened it, and how many more), then "Visto" or
+// The last thing that happened to the incident: "Abierto", then "Visto" or
 // "No ubicable", then "Retirado". When it ended does not matter to the operators, so that one has no time.
 function stateTile(trackedEvent: TrackedEvent): NoticeTile {
   const { review, viewers = [], solvedBy } = trackedEvent;
-  if (!trackedEvent.isActive) return { iconName: MARKS.retired.iconName, color: MARKS.retired.color, value: MARKS.retired.label, detail: solvedBy ? firstNameOf(solvedBy) : "de Waze" };
+  if (!trackedEvent.isActive) return { iconName: MARKS.retired.iconName, color: MARKS.retired.color, value: MARKS.retired.label, title: solvedBy ? `Retirado por ${solvedBy}` : "Retirado de Waze" };
   const people: Array<{ userName: string; at: number }> = review
     ? [{ userName: review.reviewerName, at: review.reviewedAt }]
     : viewers.map((viewer: EventViewer) => ({ userName: viewer.userName, at: viewer.viewedAt }));
@@ -382,11 +382,6 @@ function stateTile(trackedEvent: TrackedEvent): NoticeTile {
     color: review ? MARKS[review.status].color : people.length ? NOTICE_COLORS.opened : NOTICE_COLORS.warning,
     value,
     title: people.length ? `${value} por ${people.map(({ userName, at }) => `${userName} ${formatClockTime(at)}`).join(", ")}` : undefined,
-    detail: people.length > 0 && (
-      <>
-        <span>{firstNameOf(people[0].userName)} <span className="muted">{people.length > 1 ? `y ${people.length - 1} más` : formatClockTime(people[0].at)}</span></span>
-      </>
-    ),
   };
 }
 
@@ -527,7 +522,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
       <NoticeRow
         tiles={[
           isPriority && trackedEvent ? stateTile(trackedEvent) : null,
-          isPostRequired === null ? null : { iconName: "x-logo", color: isPostRequired ? NOTICE_COLORS.good : NOTICE_COLORS.optional, value: isPostRequired ? "Requerido" : "No es requerido", title: isPostRequired ? "Publicar en X es requerido" : "Publicar en X no es requerido" },
+          isPostRequired === null ? null : { iconName: "x-logo", color: isPostRequired ? NOTICE_COLORS.good : NOTICE_COLORS.optional, value: isPostRequired ? "Requerido" : "No requerido", title: isPostRequired ? "Publicar en X es requerido" : "Publicar en X no es requerido" },
           isPriority && trackedEvent?.isActive ? kindTile(trackedEvent, isOnline, onChangeKind) : null,
           canRelocate && trackedEvent ? pointTile(trackedEvent, onStartRelocation, onResetRelocation) : null,
         ]}
@@ -553,7 +548,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="waze" onOpen={onOpenSource} />
-      {/* "No es requerido" already says that no line passes by the point. */}
+      {/* "No requerido" already says that no line passes by the point. */}
       <div className={`popup-buses ${isPostRequired === false ? "is-without-lines" : ""}`}>{busList}</div>
       <PopupFooter>
         {isRelocating && (
@@ -802,8 +797,7 @@ function controllerMarkTile(mark: ControllerMark): NoticeTile {
     iconName: mark.state === "viewed" ? "eye" : "traffic-light",
     color: mark.state === "on" ? NOTICE_COLORS.good : mark.state === "off" ? NOTICE_COLORS.bad : NOTICE_COLORS.opened,
     value: CONTROLLER_MARK_LABELS[mark.state],
-    title: `${CONTROLLER_MARK_LABELS[mark.state]} por ${mark.userName}`,
-    detail: <span>{firstNameOf(mark.userName)} <span className="muted">{formatDateAndTime(mark.markedAt)}</span></span>,
+    title: `${CONTROLLER_MARK_LABELS[mark.state]} por ${mark.userName} ${formatDateAndTime(mark.markedAt)}`,
   };
 }
 
@@ -1137,7 +1131,7 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
       <NoticeRow
         tiles={[
           { iconName: "traffic-light", color: TRAFFIC_LIGHT_COLORS[group.statusKind], value: TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind] },
-          seenReport?.seen ? { iconName: "eye", color: NOTICE_COLORS.good, value: "Visto", detail: <span>{firstNameOf(seenReport.seen.by || "Alguien")} <span className="muted">{formatClockTime(seenReport.seen.at)}</span></span> } : null,
+          seenReport?.seen ? { iconName: "eye", color: NOTICE_COLORS.good, value: "Visto", title: `Visto por ${seenReport.seen.by || "alguien"} ${formatClockTime(seenReport.seen.at)}` } : null,
         ]}
       />
       {group.place.confidence === "doubtful" && (

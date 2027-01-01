@@ -4,7 +4,7 @@ React + Leaflet map of CCTV cameras (Google My Maps), Waze reports, live Montevi
 travel times. Operators share one live view: when someone marks an accident or stopped vehicle as
 **Visto** or **No ubicable**, everyone sees who did it, the pin stops blinking and gets a green or red ring.
 Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
-ring until someone decides, and its "Abierto" notice says who opened it.
+ring until someone decides, and its "Abierto" notice says who opened it under the mouse.
 Omnia controllers work the same way: opening one gives it a light blue ring, and **Encendido** / **Apagado** in its popup a
 green or red one. A mark belongs to one failure: it stays, for days if needed, until someone changes it, clicks "Deshacer",
 or the controller comes back (`src/controllers/controllerMarks.ts`). The marks of today's earlier failures are then

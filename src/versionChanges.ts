@@ -25,7 +25,7 @@ export const VERSION_CHANGES: VersionChanges[] = [
     date: "2027-01-01",
     changes: [
       "Detalle tiene el mismo orden para todo: el lugar, los avisos en una sola fila, los datos y todos los botones abajo.",
-      "En Notificaciones, las etiquetas muestran solo el estado. Quién lo marcó y a qué hora se ve en Detalle.",
+      "En Notificaciones, las etiquetas muestran solo el estado. Quién lo marcó y a qué hora se ve al pasar el mouse, también en Detalle.",
       "“OTTO disponible” aparece en Notificaciones cuando un bus con cámara va hacia el incidente.",
       "Los encabezados de Capas, Detalle y Notificaciones son más bajos, para dejar más lugar.",
       "“Agregar al reporte” ya no está en Detalle: los incidentes se agregan desde el reporte, que ahora también ofrece las congestiones.",
