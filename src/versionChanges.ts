@@ -21,6 +21,14 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.89.0",
+    date: "2027-01-01",
+    changes: [
+      "En el detalle de un siniestro o un vehículo detenido, si el tipo de obstrucción es “Carril”, elegís si son 1 o 2 carriles. Viene en 1.",
+      "“Copiar información” dice cuántos carriles obstruye y hacia dónde, por ejemplo “obstruye 2 carriles al Norte”. En el reporte, los vehículos detenidos también lo dicen.",
+    ],
+  },
+  {
     version: "2.88.0",
     date: "2026-12-31",
     changes: [

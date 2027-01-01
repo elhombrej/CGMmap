@@ -23,10 +23,10 @@ import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
 import { OWN_POINT_COLOR, OWN_POINT_ICON, type OwnPoint } from "../busCameras/ownPoints";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
-import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
+import { DIRECTION_OPTIONS, LANE_OBSTRUCTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
-import { affectationChoices, affectationDetail, describePlace, eventRowKey, lineRowKey } from "../dayReport/reportContent";
+import { affectationChoices, affectationDetail, describePlace, eventRowKey, laneSentence, lineRowKey, stoppedVehicleLine } from "../dayReport/reportContent";
 import { AddToReportButton, type ReportEditing } from "./AddToReportButton";
 import { PostMenuList } from "./PostMenuList";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
@@ -138,7 +138,13 @@ function useSharedReportChoices(source: ReportSource, identifier: string, isShar
 
 // "Dirección" and "Tipo de obstrucción" as two rows of the detail table, each with a small dropdown holding the
 // incident sheet's options. "Dirección" can be left as "Sin dato" when Waze gave none.
-function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<ReportChoices>) => void): Array<[string, ReactNode]> {
+// With `hasLaneRow` (accidents and stopped vehicles) "Carril" has a third row with how many, in place of the sheet's
+// "Dos carriles" in the list; the choice stays in the sheet's words for "Copiar fila" and the report.
+function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<ReportChoices>) => void, hasLaneRow: boolean = false): Array<[string, ReactNode]> {
+  const isLaneShown: boolean = hasLaneRow && LANE_OBSTRUCTIONS.includes(choices.obstruction);
+  const [oneLane, twoLanes] = LANE_OBSTRUCTIONS;
+  const obstruction: string = isLaneShown ? oneLane : choices.obstruction;
+  const options: string[] = OBSTRUCTION_OPTIONS.filter((option: string) => !hasLaneRow || option !== twoLanes);
   return [
     [
       "Dirección",
@@ -151,12 +157,21 @@ function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<Rep
     ],
     [
       "Tipo de obstrucción",
-      <select key="obstruction" className="select-input row-select" aria-label="Tipo de obstrucción" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
+      <select key="obstruction" className="select-input row-select" aria-label="Tipo de obstrucción" value={obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
         {/* "Sin afectación" is only a choice of the report, and shows here when it was picked there. */}
-        {[...OBSTRUCTION_OPTIONS, ...(OBSTRUCTION_OPTIONS.includes(choices.obstruction) ? [] : [choices.obstruction])].map((option: string) => (
+        {[...options, ...(options.includes(obstruction) ? [] : [obstruction])].map((option: string) => (
           <option key={option} value={option}>{option}</option>
         ))}
       </select>,
+    ],
+    [
+      "Carriles obstruidos",
+      isLaneShown && (
+        <select key="lanes" className="select-input row-select" aria-label="Carriles obstruidos" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
+          <option value={oneLane}>1 carril</option>
+          <option value={twoLanes}>2 carriles</option>
+        </select>
+      ),
     ],
   ];
 }
@@ -511,7 +526,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
               ? `${alert.confidence}/10${alert.thumbsUpCount > 0 ? ` · ${alert.thumbsUpCount} ${alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : ""}${wazeFetchedAt ? ` · actualizado ${formatTimeAgo(wazeFetchedAt)}` : ""}`
               : "",
           ],
-          ...reportChoiceRows(choices, changeChoices),
+          ...reportChoiceRows(choices, changeChoices, isPriority),
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="waze" onOpen={onOpenSource} />
@@ -544,6 +559,8 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
               cornerStreet: settled.crossStreetBefore,
               farStreet: settled.crossStreetAfter,
               direction: choices.direction,
+              // Waze's other reports (a pothole, a broken light) do not say that they block a lane.
+              lanes: isPriority ? laneSentence(choices) : "",
             });
           }}
         />
@@ -559,7 +576,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
             onNotify={onNotify}
             buildRow={async () => {
               const place: string = describePlace(await settledLocation(source.coordinates, source.street, location), source.street);
-              return isCrash ? { section: "accidents", place, detail: affectationDetail(choices) } : { section: "observations", place: `Vehículo detenido en ${place}${choices.direction ? `, dirección ${choices.direction}` : ""}` };
+              return isCrash ? { section: "accidents", place, detail: affectationDetail(choices) } : { section: "observations", place: stoppedVehicleLine(place, choices) };
             }}
           />
         )}

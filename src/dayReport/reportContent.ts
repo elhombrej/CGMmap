@@ -13,7 +13,7 @@
 
 import type { ControllerMark, ControllerMarkHistory, ControllerMarks, DayReportController, DayReportEdit, DayReportEvent, DayReportResponse, DayReportSection, LatitudeLongitude, PastControllerMark } from "../../shared/types";
 import type { OmniaController } from "../controllers/useControllerStatus";
-import { DEFAULT_OBSTRUCTION, DIRECTION_OPTIONS, directionFromHeading, type ReportChoices } from "../events/eventReportRow";
+import { DEFAULT_OBSTRUCTION, DIRECTION_OPTIONS, LANE_OBSTRUCTIONS, directionFromHeading, type ReportChoices } from "../events/eventReportRow";
 import { distanceMeters } from "../map/geometry";
 import type { StreetLocation } from "../geocoding/streetLookup";
 import { SAME_INCIDENT_METERS } from "../trafficLights/incidentSources";
@@ -173,6 +173,17 @@ export function affectationDetail({ obstruction, direction }: ReportChoices): st
   return direction && obstruction !== NO_OBSTRUCTION ? `${sentence} ${towards(direction)}` : sentence;
 }
 
+// "obstruye 2 carriles al Norte", to go on with a sentence about the incident; empty when it does not block lanes.
+export function laneSentence(choices: ReportChoices): string {
+  return LANE_OBSTRUCTIONS.includes(choices.obstruction) ? affectationDetail(choices).replace("Obstruye", "obstruye") : "";
+}
+
+// The line of a stopped vehicle in "Observaciones": "Vehículo detenido en A y B, obstruye 1 carril al Norte".
+export function stoppedVehicleLine(place: string, choices: ReportChoices): string {
+  const ending: string = laneSentence(choices) || (choices.direction ? `dirección ${choices.direction}` : "");
+  return `Vehículo detenido en ${place}${ending ? `, ${ending}` : ""}`;
+}
+
 // Every sentence the dropdowns can make, to go back from a stored one to its two choices.
 const CHOICES_BY_DETAIL: Map<string, ReportChoices> = new Map(
   ["", ...Object.keys(OBSTRUCTION_SENTENCES)].flatMap((obstruction: string) =>
@@ -278,14 +289,13 @@ function incidentCandidates(report: DayReportResponse, locationOf: (coordinates:
     const comment: string = members.find((member: DayReportEvent) => member.comment)?.comment ?? "";
     const place: string = describePlace(locationOf(first.coordinates, first.street), first.street);
     const isAccident: boolean = first.kind === "accident";
+    const choices: ReportChoices = { obstruction: DEFAULT_OBSTRUCTION, direction: directionFromHeading(members.find((member: DayReportEvent) => typeof member.heading === "number")?.heading ?? null) };
     return [{
       // An older report of the incident can be opened later and become the first: a row already changed keeps its name.
       key: keys.map(eventRowKey).find((key: string) => report.edits[key]) ?? eventRowKey(keys[0]),
       section: isAccident ? "accidents" : "observations",
-      place: isAccident ? place : `Vehículo detenido en ${place}`,
-      detail: isAccident
-        ? affectationDetail({ obstruction: DEFAULT_OBSTRUCTION, direction: directionFromHeading(members.find((member: DayReportEvent) => typeof member.heading === "number")?.heading ?? null) })
-        : "",
+      place: isAccident ? place : stoppedVehicleLine(place, choices),
+      detail: isAccident ? affectationDetail(choices) : "",
       source: [clockLabel(first.startedAt), first.label, review ? `Visto por ${review.reviewerName}` : `Abierto por ${openedBy}, sin marcar`, comment].filter(Boolean).join(" · "),
       isIncluded: isAccident && Boolean(review) && endedAt === null,
       startedAt: first.startedAt,

@@ -188,6 +188,8 @@ The sidebar tiles open their own right drawers, which load their information as 
     add with a click, and congestions and stopped vehicles have "Agregar al reporte" in "Detalle", Monday to Friday until 18:00.
     The "Afectación" of an accident says what it blocks and in which direction ("Obstruye 2 carriles al Norte"): the
     same two dropdowns as in its "Detalle" on the map, filled in the same way and shared by everybody in both places.
+    In "Detalle", "Carril" has a row to say if it is 1 or 2, also for stopped vehicles; "Copiar información" and the
+    line of a stopped vehicle in "Observaciones" say it too. "Copiar fila" writes 2 as the sheet's "Dos carriles".
     The "Motivo" of a traffic light starts empty: the operator picks it from a list or writes another one.
     The day's events, controllers and edits are Script Properties `dr:<day>:...` (`apps-script/DayReport.gs`), read
     with `?src=dayreport` and deleted on a later day. The controllers come from browsers with the CGM Conector.
