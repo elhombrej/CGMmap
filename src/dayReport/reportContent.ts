@@ -6,8 +6,7 @@
 //   accidents         marked "Visto" and still active in Waze, with what they block and in which direction. Both start like
 //                     the dropdowns of the incident's detail on the map (FeaturePopup.tsx) and are shared with them. One that ended leaves by itself and is only offered, marked "Se retiró", unless an operator
 //                     added it by hand. Opened ones without a decision are only offered; "No ubicable" is left out
-//   observations      nothing goes in by itself. Stopped vehicles are offered here, and "Agregar al reporte" in the detail
-//                     of a congestion, an accident or a stopped vehicle (AddToReportButton.tsx) puts them in from the map
+//   observations      nothing goes in by itself. Stopped vehicles are offered here; a congestion is written by hand
 //   traffic lights    controllers that Omnia has off or flashing at the time of the delivery, the ones marked "Apagado",
 //                     and off or flashing corners of the sheet marked "Visto". The rest of the day is only offered.
 
@@ -47,15 +46,6 @@ export function dayStartOf(now: number): number {
 
 export function isDeliveryOpen(delivery: Delivery, now: number): boolean {
   return now < dayStartOf(now) + delivery.lastMinute * MINUTE_MILLISECONDS;
-}
-
-// Report time is Monday to Friday until 18:00: outside it the map does not offer "Agregar al reporte". The document can be
-// opened at any time.
-const REPORT_TIME_LAST_MINUTE: number = 18 * 60;
-
-export function isReportTime(now: number): boolean {
-  const weekday: number = new Date(now + MONTEVIDEO_OFFSET_MILLISECONDS).getUTCDay();
-  return weekday >= 1 && weekday <= 5 && now < dayStartOf(now) + REPORT_TIME_LAST_MINUTE * MINUTE_MILLISECONDS;
 }
 
 // The one to work on now: the first that can still be opened.
@@ -212,9 +202,6 @@ export function isAffectationMissing(detail: string): boolean {
 // The keys of the rows that come from the map. Apps Script only takes letters, digits and a few signs in them.
 export function eventRowKey(identifier: string): string {
   return `event:${identifier.replace(/[^\w.,-]/g, "-")}`;
-}
-export function lineRowKey(identifier: string): string {
-  return `line:${identifier.replace(/[^\w.,-]/g, "-")}`;
 }
 
 // Omnia's statuses that mean off or flashing, in the operators' words. The partial ones are only offered.

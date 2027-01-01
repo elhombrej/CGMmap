@@ -26,8 +26,8 @@ import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeA
 import { DIRECTION_OPTIONS, LANE_OBSTRUCTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
-import { affectationChoices, affectationDetail, describePlace, eventRowKey, laneSentence, lineRowKey, stoppedVehicleLine } from "../dayReport/reportContent";
-import { AddToReportButton, type ReportEditing } from "./AddToReportButton";
+import { affectationChoices, affectationDetail, eventRowKey, laneSentence } from "../dayReport/reportContent";
+import type { ReportEditing } from "../dayReport/useDayReport";
 import { PostMenuList } from "./PostMenuList";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
@@ -566,18 +566,6 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         {trackedEvent && (trackedEvent.isActive || isRetired) && (
           <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
         )}
-        {isPriority && (
-          <AddToReportButton
-            reportEditing={reportEditing}
-            rowKeys={rowKeys}
-            isIncluded={isCrash && trackedEvent?.review?.status === "confirmed" && trackedEvent.isActive}
-            onNotify={onNotify}
-            buildRow={async () => {
-              const place: string = describePlace(await settledLocation(source.coordinates, source.street, location), source.street);
-              return isCrash ? { section: "accidents", place, detail: affectationDetail(choices) } : { section: "observations", place: stoppedVehicleLine(place, choices) };
-            }}
-          />
-        )}
         <CopyInfoButton
           onNotify={onNotify}
           text={async () => {
@@ -668,10 +656,9 @@ interface LinePopupProps {
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   hasPoliceNearby?: boolean;
-  reportEditing: ReportEditing;
 }
 
-export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false, reportEditing }: LinePopupProps): ReactElement | null {
+export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
   const streetLookup: StreetLocationState = useStreetLocation(middlePoint, line?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -684,17 +671,6 @@ export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby =
       {line.layer === "jams" && (
         <PopupFooter>
           <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
-          <AddToReportButton
-            reportEditing={reportEditing}
-            rowKeys={[lineRowKey(line.identifier)]}
-            isIncluded={false}
-            onNotify={onNotify}
-            buildRow={async () => ({
-              section: "observations",
-              // Waze's level 5 is a blocked street.
-              place: `${line.jam?.level === 5 ? "Tránsito cortado" : "Tránsito enlentecido"} en ${describePlace(await settledLocation(middlePoint, line.street, location), line.street)}${choices.direction ? `, dirección ${choices.direction}` : ""}`,
-            })}
-          />
           <PostButtons
             presets={SLOW_TRAFFIC_PRESETS}
             values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}

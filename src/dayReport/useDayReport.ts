@@ -1,6 +1,6 @@
 // The shared "Reporte de tránsito" document as this browser sees it: reads ?src=dayreport (apps-script/DayReport.gs)
-// every 10 seconds while the document, or something of the map that can be added to it, is on screen, and sends each change an operator makes. A change shows at once and
-// goes back if the server refuses it. App.tsx calls it; ReportDocument.tsx and AddToReportButton.tsx use the answer.
+// every 10 seconds while the document, or an incident of the map, is on screen, and sends each change an operator makes. A change shows at once and
+// goes back if the server refuses it. App.tsx calls it; ReportDocument.tsx and FeaturePopup.tsx use the answer.
 //
 // `useControllerDayLog` is the other half: browsers that can read Omnia tell the server which controllers are off or
 // flashing, so the document has the whole day and also works in the browsers without the CGM Conector. App.tsx calls it.
@@ -21,6 +21,14 @@ export interface DayReport {
   report: DayReportResponse | null;
   errorMessage: string;
   // Changes one row for everyone; null forgets what was changed in it.
+  changeRow: (key: string, edit: DayReportEdit | null) => void;
+}
+
+// What the detail of an accident needs to show and change its "Afectación", shared with the document (App.tsx builds it).
+export interface ReportEditing {
+  edits: Record<string, DayReportEdit>;
+  // False until the changes of the others were read: writing over a row before that could undo one of them.
+  isLoaded: boolean;
   changeRow: (key: string, edit: DayReportEdit | null) => void;
 }
 

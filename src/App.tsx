@@ -52,7 +52,6 @@ import { useVideoNotices, type VideoNotice } from "./busCameras/useVideoNotices"
 import { useIncidentApproaches, type ApproachingCameraBus, type IncidentApproaches } from "./busCameras/useIncidentApproaches";
 import { useIncidentRecordings, type IncidentRecordings as IncidentRecordingsData } from "./busCameras/useIncidentRecordings";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
-import type { ReportEditing } from "./components/AddToReportButton";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
 import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
@@ -78,7 +77,7 @@ import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./senso
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
-import { useControllerDayLog, useDayReport } from "./dayReport/useDayReport";
+import { useControllerDayLog, useDayReport, type ReportEditing } from "./dayReport/useDayReport";
 import { useOutdatedControllerMarks } from "./controllers/useOutdatedControllerMarks";
 import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor, controllerStatusTextColor } from "./map/mapLayers";
@@ -1350,8 +1349,8 @@ export function App(): ReactElement {
     ) : null),
     [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, isRecordingListOpen, changeRecordingListOpen],
   );
-  // The shared "Reporte de tránsito" document, read while it or something that can be added to it is open.
-  const dayReport = useDayReport(isCommunicationOpen || selection?.kind === "line" || selectedIncident !== undefined, settings.userName, notify);
+  // The shared "Reporte de tránsito" document, read while it or an incident is open: both show and change the "Afectación".
+  const dayReport = useDayReport(isCommunicationOpen || selectedIncident !== undefined, settings.userName, notify);
   const reportEdits = dayReport.report?.edits;
   const changeReportRow = dayReport.changeRow;
   const reportEditing: ReportEditing = useMemo(() => ({ edits: reportEdits ?? {}, isLoaded: reportEdits !== undefined, changeRow: changeReportRow }), [reportEdits, changeReportRow]);
@@ -1391,7 +1390,7 @@ export function App(): ReactElement {
         />
       );
     }
-    if (selection.kind === "line") return <LinePopup reportEditing={reportEditing} line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
+    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "trafficLight") return <TrafficLightPopup busList={detailBusList} group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
