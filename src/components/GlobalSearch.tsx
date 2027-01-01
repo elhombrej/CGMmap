@@ -463,7 +463,7 @@ export function GlobalSearch({ cameras, trackedEvents, serviceItems, onOpenServi
               <span className="grow">
                 <span className="search-row-title">{describeEvent(trackedEvent)}</span>
                 <span className="small muted">
-                  {trackedEvent.isActive ? "Activo" : "Se retiró"} · {formatTimeAgo(trackedEvent.publishedAt || trackedEvent.firstSeenAt)}
+                  {formatTimeAgo(trackedEvent.publishedAt || trackedEvent.firstSeenAt)}
                   {trackedEvent.review ? ` · ${trackedEvent.review.status === "confirmed" ? "Visto" : "No ubicable"}` : ""}
                 </span>
               </span>

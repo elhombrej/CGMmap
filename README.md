@@ -4,10 +4,10 @@ React + Leaflet map of CCTV cameras (Google My Maps), Waze reports, live Montevi
 travel times. Operators share one live view: when someone marks an accident or stopped vehicle as
 **Visto** or **No ubicable**, everyone sees who did it, the pin stops blinking and gets a green or red ring.
 Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
-ring until someone decides, and the popup lists who opened it ("Abierto por").
+ring until someone decides, and the "Estado" notice of the popup says who opened it.
 Omnia controllers work the same way: opening one gives it a light blue ring, and **Encendido** / **Apagado** in its popup a
-green or red one. A mark belongs to one failure: it stays, for days if needed, until someone changes it, clicks "Quitar
-marca", or the controller comes back (`src/controllers/controllerMarks.ts`). The marks of today's earlier failures are then
+green or red one. A mark belongs to one failure: it stays, for days if needed, until someone changes it, clicks "Deshacer",
+or the controller comes back (`src/controllers/controllerMarks.ts`). The marks of today's earlier failures are then
 listed in its "Detalle" as information. The marks do not change Omnia, and a controller out of "On" keeps blinking under
 its ring.
 The search box in the top bar finds streets, street numbers, corners ("Rivera y Artigas") and places in
@@ -171,14 +171,16 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 The sidebar tiles open their own right drawers, which load their information as soon as they are opened:
 
 - **Tiempos de viaje:** the minutes to publish and the raw Acyclica table.
-- **"Se retiró":** an accident or stopped vehicle that leaves Waze goes off the map and the report at once. One that an
+- **"Marcar como retirado":** an accident or stopped vehicle that leaves Waze goes off the map and the report at once. One that an
   operator marks with the button in "Detalle" (`action: "solve"`, shared, with "Deshacer") leaves the report and stays
   faded on the map for 10 minutes, so it can be taken back. A later Waze report there is a new incident, with its own
   notice, unless Waze only dropped it for less than 10 minutes. In a Waze report of a traffic light the button is "Ya
   funciona": it takes the fault off everyone's map.
-- **Accident or stopped vehicle:** "Cambiar a accidente" / "Cambiar a vehículo detenido" in "Detalle" changes what an
+- **Accident or stopped vehicle:** "Cambiar", in the "Tipo" notice of "Detalle", changes what an
   incident is for everyone (`action: "changeKind"`, `src/waze/incidentKind.ts`). Waze's own kind is kept apart, so the
   next refresh does not undo it, and another Waze report of the same incident gets the changed kind too.
+- **Order of "Detalle":** every type has the place, the notices in one row, the table, the sections, and all its buttons
+  pinned at the bottom (`src/components/FeaturePopup.tsx`: `PopupHeader`, `NoticeRow`, `PopupFooter`). Nothing is said twice.
 - **Reporte de comunicación:** two tabs in a drawer that can be resized and opens on the first one.
   - **Documento:** the daily "Reporte de tránsito" for the 16:45 and 17:30 deliveries, one document shared by
     everybody, downloaded as Word or PDF (`src/dayReport/`). Date, time and travel times fill in by themselves, and a

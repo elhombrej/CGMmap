@@ -1079,7 +1079,7 @@ export function App(): ReactElement {
       .forEach((identifier: string) => sendReview(identifier, status));
   }, [sendReview, eventsByIdentifier, sharedTrackedEvents]);
 
-  // On / Off / "Quitar marca" of a controller popup. Like a review it needs a name, which everybody else sees.
+  // On / Off / "Deshacer" of a controller popup. Like a review it needs a name, which everybody else sees.
   const sendControllerMark = sharedState.sendControllerMark;
   const handleControllerMark = useCallback((controllerIdentifier: string, state: ControllerMarkState | null): void => {
     if (!settingsReference.current.userName) {
@@ -1344,7 +1344,7 @@ export function App(): ReactElement {
   const detailBusList: ReactNode = useMemo(
     () => (isDetailDrawerStyle ? (
       <>
-        <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
+        <ApproachingBusList hasTitle busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
         {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={isRecordingListOpen} onChangeOpen={changeRecordingListOpen} />}
       </>
     ) : null),
@@ -1819,6 +1819,7 @@ export function App(): ReactElement {
         onOpenSensor={openSensor}
         // Under the same condition as their notices (handleControllerChanges).
         downControllers={settings.watchControllers || settings.keepDownControllers ? alarmedControllers : NO_CONTROLLERS}
+        busesByIncident={incidentApproaches.busesByIncident}
         busNotices={busNotices}
         onOpenBusNotice={openBusNotice}
         videoNotices={videoNotices}

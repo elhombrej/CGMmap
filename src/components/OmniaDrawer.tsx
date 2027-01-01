@@ -12,7 +12,7 @@ import type { MapSelection } from "../map/MapView";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import { Icon } from "../icons";
 import { controllerStatusColor } from "../map/mapLayers";
-import { firstNameOf, formatClockTime, formatTimeAgo } from "../format";
+import { formatClockTime, formatTimeAgo } from "../format";
 import { SourceTags } from "./AlertsDrawer";
 
 
@@ -93,7 +93,7 @@ export function ControllerRow({ controller, mark, isNew, sources, isLastOpened, 
         </div>
         <div className="event-tags">
           <span className="tag is-not-found">{controller.status}</span>
-          {mark && <span className={`tag ${CONTROLLER_MARK_CLASSES[mark.state]}`}>{CONTROLLER_MARK_LABELS[mark.state]} · {firstNameOf(mark.userName)}</span>}
+          {mark && <span className={`tag ${CONTROLLER_MARK_CLASSES[mark.state]}`} title={`${CONTROLLER_MARK_LABELS[mark.state]} por ${mark.userName}`}>{CONTROLLER_MARK_LABELS[mark.state]}</span>}
           <SourceTags sources={sources} current="controller" />
         </div>
       </div>

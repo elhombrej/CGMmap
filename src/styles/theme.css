@@ -173,11 +173,15 @@ button, input, select { font: inherit; color: inherit; }
 .side-panel.right.is-hidden { transform: translateX(100%); }
 /* The same height in every drawer, with or without a second line, so the bars line up side by side. */
 .panel-header {
-  display: flex; align-items: center; gap: 12px; flex: none; min-height: 76px; padding: 10px 16px 10px 20px;
+  display: flex; align-items: center; gap: 8px; flex: none; min-height: 48px; padding: 5px 10px 5px 20px;
   background: var(--adg-fg); color: var(--adg-bg);
 }
 .panel-header .eyebrow { color: var(--adg-teal); }
-.panel-header .split-title { margin: 0; }
+.panel-header .split-title { margin: 0; font-size: 18px; }
+/* Who is online (or the count of Omnia) goes beside the title, not under it, and is cut when it does not fit. */
+.panel-header .grow:has(> .online-strip) { display: flex; align-items: baseline; gap: 12px; }
+.panel-header .online-strip { display: block; flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-header .online-dot { display: inline-block; margin-right: 7px; }
 .panel-header .split-title em { color: inherit; opacity: .7; }
 .panel-header .grow { flex: 1; min-width: 0; }
 .panel-scroll { flex: 1; overflow-y: auto; scrollbar-width: thin; }
@@ -241,7 +245,7 @@ button, input, select { font: inherit; color: inherit; }
 .icon.is-spinning svg { animation: icon-spin 1s linear infinite; }
 @keyframes icon-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .icon.is-spinning svg { animation: none; } }
-.nearby-cameras { list-style: none; margin: 6px 0 0; padding: 0; }
+.nearby-cameras { list-style: none; margin: 0; padding: 0; }
 .nearby-camera { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--adg-border); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .nearby-camera:hover, .nearby-camera:focus-visible { background: var(--adg-muted); color: var(--adg-teal-ink); }
 /* The place picked in the address search: a dark square pin with a teal edge, and the street drawn in teal. */
@@ -342,6 +346,8 @@ button, input, select { font: inherit; color: inherit; }
 .tag.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }
 .tag.is-viewed { border-color: var(--review-viewed); color: #2a7fb8; }
 :root[data-theme="dark"] .tag.is-viewed { color: var(--review-viewed); }
+.tag.is-bus { border-color: #7c3aed; color: #7c3aed; }
+:root[data-theme="dark"] .tag.is-bus { border-color: #a78bfa; color: #a78bfa; }
 .tag.is-pending { border-color: var(--review-pending); color: #a16207; }
 :root[data-theme="dark"] .tag.is-pending { color: var(--review-pending); }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--adg-muted-fg); }
@@ -484,10 +490,6 @@ button, input, select { font: inherit; color: inherit; }
 .app-shell.has-detail.has-drawer.drawer-wide .map-canvas { right: calc(var(--wide-drawer-width) + var(--detail-width) + var(--omnia-extra)); }
 
 /* "Publicar en X": one button, with a list of post types when there are several. */
-.post-note { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--note-color); background: color-mix(in srgb, var(--note-color) 10%, transparent); font-size: 13px; line-height: 1.4; }
-.post-note .icon { color: var(--note-color); flex: none; margin-top: 1px; }
-.post-note.is-required { --note-color: #059669; }
-.post-note.is-optional { --note-color: #ea580c; }
 .button.is-solve { border-color: #1a7f45; background: #1a7f45; color: #fff; }
 .post-menu { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; }
 .post-menu > .button.is-posted { border-color: #059669; color: #059669; }
@@ -512,91 +514,87 @@ button, input, select { font: inherit; color: inherit; }
 .comment-form input:focus { border-bottom-color: var(--adg-teal); }
 .comment-form .text-link:disabled { opacity: .4; cursor: default; }
 
-/* Popup content */
-.popup { padding: 16px 18px 14px; }
+/* Popup content. Every kind has the same parts in the same order, with one gap between them, 16px at the sides, and the same
+   height for notices and buttons: header, notices, table, sections, and the buttons at the bottom (FeaturePopup.tsx). */
+.popup { --popup-side: 18px; display: flex; flex-direction: column; gap: 12px; padding: 14px var(--popup-side); }
 .popup-head { display: flex; align-items: center; gap: 12px; padding-right: 18px; }
-.popup-title { font-size: 15px; font-weight: 500; line-height: 1.25; }
+.popup-head .eyebrow { letter-spacing: .18em; }
+.popup-title { font-size: 15px; font-weight: 600; line-height: 1.3; }
+.popup-subtitle { font-size: 12.5px; line-height: 1.35; color: var(--adg-muted-fg); }
 .popup-copy-name { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 6px; padding: 3px; border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: 0.55; cursor: pointer; }
 .popup-copy-name:hover, .popup-copy-name:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.08); }
-.popup-section { margin-top: 14px; }
-.popup-section-title { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--adg-muted-fg); }
-.popup-section .popup-table { margin-top: 4px; }
-.popup-subsection { margin-top: 8px; padding: 6px 10px 8px; border: 1px solid var(--adg-border); border-radius: 8px; }
+.popup-note { margin: 0; }
+.popup .grow { flex: 1; min-width: 0; }
+.popup .text-link { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.popup .notice-actions .text-link { font-size: 11px; text-align: left; }
+
+/* The colored notices: tiles of one width in a single row; one alone is a line. */
+.notice-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.notice { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 6px 7px; border-top: 3px solid var(--notice-color); background: color-mix(in srgb, var(--notice-color) 10%, transparent); font-size: 11px; line-height: 1.3; }
+.notice strong { font-weight: 600; }
+.notice-label { display: flex; align-items: center; gap: 4px; color: var(--adg-muted-fg); font-size: 10.5px; }
+.notice .icon, .notice-line .icon { flex: none; color: var(--notice-color); }
+.notice-detail > span { display: block; }
+.notice-detail .muted { white-space: nowrap; }
+.notice-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-top: auto; padding-top: 2px; }
+.notice-actions .text-link:disabled { opacity: .45; cursor: default; }
+.notice-row.is-single .notice, .notice-line { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 32px; padding: 6px 10px; border-top: 0; border-left: 3px solid var(--notice-color); background: color-mix(in srgb, var(--notice-color) 10%, transparent); font-size: 12.5px; line-height: 1.35; }
+.notice-row.is-single .notice-label > span:last-child { display: none; }
+:root[data-theme="dark"] .notice[style*="#171717"] { --notice-color: var(--adg-fg) !important; }
+.notice-line .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+.popup-section-title, .popup .approaching-buses-title, .popup .incident-recordings-title { margin: 0 0 4px; padding: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; line-height: 1.5; text-transform: uppercase; color: var(--adg-muted-fg); }
+.popup-section, .popup-buses { font-size: 12.5px; line-height: 1.45; }
+.popup-section p { margin: 0; }
+.popup-subsection { margin-top: 8px; padding: 6px 10px 8px; border: 1px solid var(--adg-border); }
 .popup-subsection-title { font-size: 13px; font-weight: 600; }
-.popup-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-.popup-table td { padding: 3px 0; vertical-align: top; border-top: 1px solid var(--adg-border); }
-.popup-table td:first-child { color: var(--adg-muted-fg); width: 40%; padding-right: 10px; font-size: 12px; }
-.popup-html { margin-top: 8px; max-height: 240px; overflow: auto; }
+.popup-table { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.4; }
+.popup-table td { padding: 5px 0; vertical-align: top; border-top: 1px solid var(--adg-border); }
+.popup-table tr:last-child td { border-bottom: 1px solid var(--adg-border); }
+.popup-table td:first-child { width: 112px; padding-right: 12px; color: var(--adg-muted-fg); }
+.popup-html { max-height: 240px; overflow: auto; }
 .popup-html img { max-width: 220px; height: auto; }
 .popup-html table td { padding: 2px 8px 2px 0; }
-.popup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
-.popup-actions .button { flex: 1; padding: 10px 8px; }
-/* Event drawer (detail-panel): the copy and publish buttons stay at the bottom of the drawer, whatever loads
+
+/* The popup of the map is narrower than the drawer: two notices per line. */
+.map-popup .notice-row:not(.is-single) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* The buses on their way and what they recorded, as two more sections. */
+.popup-buses { display: flex; flex-direction: column; gap: 12px; }
+.popup-buses:empty { display: none; }
+.popup-buses.is-without-lines .approaching-empty:not(.is-error) { display: none; }
+.popup .approaching-buses, .popup .incident-recordings { margin: 0; padding: 0; border: 0; }
+.popup .approaching-none { display: block; margin: 0; padding: 0; border: 0; font-size: 12.5px; }
+.popup .approaching-none::before { display: none; }
+.popup .approaching-bus { padding: 5px 0; border-left: 0; border-top: 1px solid var(--adg-border); font-size: 12.5px; }
+.popup .approaching-bus.is-chosen { box-shadow: -3px 0 0 #facc15; }
+.popup .incident-recordings-title { margin: 0; }
+.popup .incident-recordings-title > .icon { order: 1; }
+
+.popup-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+.popup-actions .button { gap: 5px; height: 32px; padding: 0 2px; font-size: 11px; letter-spacing: 0; text-transform: none; }
+/* The floating window on the map is narrower than the drawer: one button per line, so no label is cut. */
+.map-popup .popup-actions { grid-template-columns: minmax(0, 1fr); }
+.popup-actions.is-pinned { margin: 0 calc(-1 * var(--popup-side)) -14px; padding: 12px var(--popup-side); border-top: 1px solid var(--adg-border); }
+/* "Publicar en X" is one more cell, and its list opens across the whole width above the buttons. */
+.popup-actions .post-menu { display: contents; }
+.popup-actions .post-menu-list { grid-column: 1 / -1; order: -1; }
+/* A button left alone in the last row takes both columns. */
+.popup-actions > .button:last-child:nth-child(odd),
+.popup-actions > .post-menu:last-child:nth-child(odd) > .button { grid-column: 1 / -1; }
+/* Event drawer (detail-panel): the buttons stay at the bottom of the drawer, whatever loads
    above them, so they never move under the mouse. "Publicar en X" opens its list upward, inside the view. */
+.detail-panel .panel-header { padding-left: 16px; }
 .detail-panel .panel-scroll { display: flex; flex-direction: column; }
-.detail-panel .popup { flex: 1 0 auto; display: flex; flex-direction: column; padding: 8px 14px; }
-/* Compact, so an incident leaves room for the list of buses on their way to it. */
-.detail-panel .popup-head { gap: 10px; }
-.detail-panel .popup-head .event-badge { width: 28px; height: 28px; }
-.detail-panel .popup-title { font-size: 14px; }
-.detail-panel .popup-table { margin-top: 6px; font-size: 12.5px; line-height: 1.4; }
-.detail-panel .popup-table td { padding: 2px 0; }
-.detail-panel .popup-table td:first-child { width: 1%; padding-right: 12px; white-space: nowrap; }
-.detail-panel .popup-table .row-select { padding-top: 0; padding-bottom: 0; border-bottom: 0; font-size: 12.5px; }
-.detail-panel .relocation-block, .detail-panel .post-note { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
-.detail-panel .relocation-block > .grow { display: flex; flex-wrap: wrap; gap: 0 10px; }
-.detail-panel .relocation-actions { margin-top: 0; }
-.detail-panel .relocation-actions .text-link { letter-spacing: .05em; }
-.detail-panel .state-line, .detail-panel .viewers-line, .detail-panel .review-banner { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
-.detail-panel .popup-actions { gap: 6px 8px; margin-top: 8px; }
-.detail-panel .popup-actions .button { padding: 6px 4px; letter-spacing: .08em; }
-.detail-panel .review-placeholder { min-height: 30px; }
-.detail-panel .approaching-buses, .detail-panel .approaching-none { margin: 8px -14px; padding: 6px; border-top: 1px solid var(--adg-border); }
-.detail-panel .approaching-none { padding: 8px 14px; }
-/* The buttons under it already bring a line. */
-.detail-panel .approaching-buses:has(+ .is-pinned), .detail-panel .approaching-none:has(+ .is-pinned) { border-bottom: 0; }
-.detail-panel .approaching-bus { padding: 4px 8px; font-size: 12.5px; }
-.detail-panel .approaching-buses-title { margin-bottom: 2px; }
-.detail-panel .popup-actions.is-pinned {
-  position: sticky; bottom: 0; z-index: 1; margin: auto -14px -8px; padding: 8px 14px;
-  background: var(--adg-bg); border-top: 1px solid var(--adg-border);
-}
-/* Two equal columns; a button left alone in the last row takes both. "Publicar en X" is one more cell, and its list opens
-   across the whole width above the buttons. */
-.detail-panel .popup-actions.is-pinned { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* In plain letters: "Marcar como no ubicable" has to fit half the width. */
-.detail-panel .popup-actions.is-pinned .button, .detail-panel .popup-actions.is-review .button { gap: 5px; padding: 6px 2px; font-size: 11px; letter-spacing: 0; text-transform: none; }
-.detail-panel .popup-actions.is-pinned .post-menu { display: contents; }
-.detail-panel .popup-actions.is-pinned .post-menu-list { grid-column: 1 / -1; order: -1; }
-.detail-panel .popup-actions.is-pinned > .button:last-child:nth-child(odd),
-.detail-panel .popup-actions.is-pinned > .post-menu:last-child:nth-child(odd) > .button { grid-column: 1 / -1; }
-.review-placeholder { min-height: 41px; }
-/* The marks of a controller (ControllerMarkSection in FeaturePopup.tsx). */
-.review-button.is-confirm { border-color: var(--review-confirmed); color: var(--review-confirmed); }
-.review-button.is-confirm:hover, .review-button.is-confirm.is-selected { background: var(--review-confirmed); color: #fff; }
-.review-button.is-not-found { border-color: var(--review-not-found); color: var(--review-not-found); }
-.review-button.is-not-found:hover, .review-button.is-not-found.is-selected { background: var(--review-not-found); color: #fff; }
-.viewers-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--review-viewed); background: var(--adg-muted); font-size: 13px; line-height: 1.5; }
-.viewers-line > .icon, .viewers-line > svg { flex: none; margin-top: 3px; color: var(--review-viewed); }
-.viewers-line strong { font-weight: 600; }
-.review-banner { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-left: 3px solid; background: var(--adg-muted); }
-/* Today's marks of failures that are over (ControllerMarkSection in FeaturePopup.tsx). */
-.past-marks { margin: 8px 0; line-height: 1.5; }
-.review-banner.is-confirmed { border-color: var(--review-confirmed); }
-.review-banner.is-not-found { border-color: var(--review-not-found); }
-.review-banner strong { font-weight: 600; }
-/* The marks of an incident (StateLine and StateButton in FeaturePopup.tsx): one look, one colour each. */
-.state-line, .state-button { --state-color: var(--review-viewed); }
-.state-line.is-confirmed, .state-button.is-confirmed { --state-color: var(--review-confirmed); }
-.state-line.is-not_found, .state-button.is-not_found { --state-color: var(--review-not-found); }
-.state-line.is-retired, .state-button.is-retired { --state-color: var(--adg-teal-ink); }
+.detail-panel .popup { --popup-side: 16px; flex: 1 0 auto; padding: 12px var(--popup-side); }
+.detail-panel .popup-head .event-badge { width: 32px; height: 32px; }
+.detail-panel .popup-actions.is-pinned { position: sticky; bottom: 0; z-index: 1; margin-top: auto; margin-bottom: -12px; background: var(--adg-bg); }
+/* The marks of an incident or a controller (StateButton and ControllerMarkButton in FeaturePopup.tsx): one colour each. */
+.state-button.is-confirmed { --state-color: var(--review-confirmed); }
+.state-button.is-not_found { --state-color: var(--review-not-found); }
+.state-button.is-retired { --state-color: var(--adg-teal-ink); }
 .state-button { border-color: var(--state-color); color: var(--state-color); }
 .state-button:hover:not(:disabled) { border-color: var(--state-color); background: var(--state-color); color: var(--adg-bg); }
-.popup-actions.is-review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.state-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--state-color); background: var(--adg-muted); font-size: 13px; line-height: 1.5; }
-.state-line > .icon, .state-line > svg { flex: none; margin-top: 3px; color: var(--state-color); }
-.state-label { text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 500; color: var(--adg-muted-fg); }
-.state-line strong { font-weight: 600; }
 .text-link { border: 0; background: none; padding: 0; cursor: pointer; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-teal-ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Travel-times drawer (wide right panel) ---------- */
@@ -833,8 +831,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .connector-steps { margin: 0; padding-left: 18px; line-height: 1.6; }
 .connector-box .button { text-decoration: none; }
 .work-summary { margin-top: 4px; line-height: 1.4; }
-.work-phones { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; }
-.work-description { white-space: pre-line; font-size: 13px; line-height: 1.5; max-height: 180px; padding-top: 8px; border-top: 1px solid var(--adg-border); }
+.work-phones { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.work-description { white-space: pre-line; font-size: 13px; line-height: 1.5; max-height: 180px; }
 
 /* Folding sidebar sections (Sidebar.tsx FoldingSection). */
 .section-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; }
@@ -855,8 +853,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 
 /* Popup extras (FeaturePopup.tsx). */
 .thumbs-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--adg-muted-fg); }
-.expected-event { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 10px; border: 1px solid #ca8a04; background: color-mix(in srgb, #ca8a04 10%, transparent); color: inherit; text-align: left; cursor: pointer; font-size: 13px; line-height: 1.4; }
-.expected-event:hover { border-color: var(--adg-teal); }
+.expected-event { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-left: 3px solid #ca8a04; background: color-mix(in srgb, #ca8a04 10%, transparent); color: inherit; text-align: left; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
+.expected-event:hover { background: color-mix(in srgb, #ca8a04 18%, transparent); }
 .expected-event .icon { color: #a16207; flex: none; margin-top: 1px; }
 .expected-event .small { display: block; }
 
@@ -887,12 +885,6 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 @media (prefers-reduced-motion: reduce) { .sensor-pin.is-down::after { animation: none; transform: rotate(45deg) scale(1.35); opacity: .6; } }
 .event-badge.is-sensor { border-radius: 0; transform: rotate(45deg); }
 .event-badge.is-sensor > * { transform: rotate(-45deg); }
-
-/* State line of the sensor popup (SensorPopup in FeaturePopup.tsx). */
-.sensor-state { margin: 4px 0 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; border-left: 3px solid; }
-.sensor-state.is-working { color: #15803d; border-color: #16a34a; background: rgba(22, 163, 74, .08); }
-.sensor-state.is-down { color: #b91c1c; border-color: #db2424; background: rgba(219, 36, 36, .08); }
-.sensor-state.is-ignored { color: var(--adg-muted-fg); border-color: #8a8a8a; background: var(--adg-muted); }
 
 /* "Dirección" and "Tipo de obstrucción" in the event popups (ReportChoicesFields, FeaturePopup.tsx). */
 .report-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
@@ -936,10 +928,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 }
 .event-badge.is-controller > * { position: relative; }
 
-/* State line of the controller popup (ControllerPopup in FeaturePopup.tsx). */
-.controller-state { margin: 4px 0 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; border-left: 3px solid var(--pin-color); background: color-mix(in srgb, var(--pin-color) 10%, transparent); }
 
-:root[data-theme="dark"] .controller-state[style*="#171717"] { border-left-color: var(--adg-fg); background: var(--adg-muted); }
+
 
 /* Traffic-light reports (createTrafficLightMarker in mapLayers.ts): an upright dark body with three lights,
    framed in the state colour. New reports of the last hours blink; doubtful places get a dashed frame. */
@@ -970,9 +960,7 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 @media (prefers-reduced-motion: reduce) { .traffic-light-pin.is-recent::after { animation: none; transform: scale(1.3); opacity: .6; } }
 
 /* Traffic-light popup and the "Sin ubicar" list (FeaturePopup.tsx, Sidebar.tsx). */
-.place-warning { display: flex; gap: 8px; margin: 6px 0 8px; padding: 8px 10px; font-size: 12px; background: rgba(245, 158, 11, .1); border-left: 3px solid #f59e0b; }
-.place-warning .icon { color: #b45309; flex: none; margin-top: 1px; }
-.traffic-light-reports { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.traffic-light-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .traffic-light-reports li { display: grid; gap: 1px; padding: 6px 8px; background: var(--adg-muted); border-left: 3px solid var(--report-color, #f59e0b); font-size: 12px; }
 .traffic-light-reports .report-line { display: flex; gap: 8px; align-items: baseline; }
 .traffic-light-reports .report-line .grow { min-width: 0; }
@@ -1017,7 +1005,8 @@ td.publish-value { width: 1%; padding-left: 8px; text-align: right; white-space:
 .map-pin .pin-count { position: absolute; z-index: 3; top: -8px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #121212; color: #fff; border: 1.5px solid #fff; font: 600 10px/13px var(--adg-font, system-ui), sans-serif; text-align: center; pointer-events: none; }
 
 /* "Fuentes en esta esquina" (FeaturePopup.tsx SourcesBlock): the sheet, Omnia and Waze sides of one traffic-light problem. */
-.sources-block { margin: 10px 0 4px; display: grid; gap: 4px; }
+.sources-block { display: grid; gap: 4px; }
+.sources-block .popup-section-title { margin: 0; }
 .source-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid var(--adg-border); background: var(--adg-muted); color: inherit; font: inherit; font-size: 12px; text-align: left; }
 button.source-line { cursor: pointer; }
 button.source-line:hover { border-color: var(--adg-fg); }
@@ -1079,21 +1068,9 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .pin-bubble.is-open { opacity: .55; transform: scale(.8); }
 .leaflet-marker-icon.is-in-bubble { visibility: hidden; pointer-events: none; }
 
-/* Controller popup: "Abrir web" is a link styled as a button; the note under it offers the cgi page. */
 .popup-actions a.button { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.controller-web-note { margin: 10px 0 0; }
-.controller-web-down { flex-basis: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-left: 3px solid var(--review-not-found); background: var(--adg-muted); }
-.controller-web-down .icon, .controller-web-down svg { flex: none; color: var(--review-not-found); }
-.popup-actions .controller-web-note { flex-basis: 100%; margin: 0; }
 /* The cameras at the corner of a controller (ControllerPopup). */
 /* Background web check of a controller out of "On" (ControllerWebButton). */
-.controller-web-status { flex-basis: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--adg-muted); font-size: 13px; }
-.controller-web-status.is-checking { border-left: 3px solid var(--adg-teal); color: var(--adg-muted-fg); }
-.controller-web-status.is-available { border-left: 3px solid #16a34a; }
-.controller-web-status.is-available svg { color: #16a34a; flex: none; }
-.controller-web-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--adg-border); border-top-color: var(--adg-teal); animation: controller-web-spin .8s linear infinite; }
-@keyframes controller-web-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .controller-web-spinner { animation: none; } }
 /* App mark beside "Mapa CGM" in the top bar: the same map icon as the browser tab (public/favicon.svg). */
 
 /* UTE outage zones (src/ute/useUteOutages.ts): colour key in the sidebar, and a slow pulse on red zones. */
@@ -1110,25 +1087,18 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 /* Initial login page (src/components/LoginGate.tsx): the dialog card centred on the page background. */
 .login-page { min-height: 100%; display: grid; place-items: center; padding: 16px; background: var(--adg-muted); }
 
-/* Antel / UTE service numbers in the controller popup. */
-.service-block { margin: 8px 0 4px; display: grid; gap: 8px; }
-.service-company-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--adg-muted-fg); margin-bottom: 4px; }
-/* The folded contact numbers under them (ContactSection). */
-.contact-section { padding: 10px 0; border-top: 1px solid var(--adg-border); border-bottom: 1px solid var(--adg-border); }
-.contact-section .service-company-title { margin-bottom: 0; }
+/* The folded contact numbers and the Antel / UTE service numbers in the controller popup. */
+.contact-section .popup-section-title { margin: 0; }
+.contact-section .popup-table { margin-top: 6px; }
 .contact-section.is-collapsed .section-chevron { transform: rotate(-90deg); }
-.service-values { display: flex; flex-wrap: wrap; gap: 6px; }
-.service-value { padding: 4px 8px; border: 1px solid var(--adg-border); background: var(--adg-muted); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.service-value:hover { border-color: var(--adg-fg); }
+.service-values { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.service-value { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: copy; }
+.service-value:hover { color: var(--adg-teal-ink); text-decoration: underline; text-underline-offset: 3px; }
 
-/* "Reubicar": the note under the detail table and the draggable pin on the map. */
-.relocation-block { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--adg-border); font-size: 13px; line-height: 1.4; }
-.relocation-block .icon { flex: none; margin-top: 2px; color: var(--adg-muted-fg); }
-.relocation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
-.relocation-actions .button { flex: none; padding: 6px 12px; }
+/* "Reubicar": the draggable pin on the map. */
 .relocation-pin { color: #7c3aed; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); cursor: grab; }
 .relocation-pin svg { fill: #fff; }
-.popup-table .row-select { width: 100%; padding-top: 3px; padding-bottom: 3px; font-size: 13px; }
+.popup-table .row-select { width: calc(100% + 4px); margin-left: -4px; padding-top: 0; padding-bottom: 0; border-bottom: 0; font-size: 12.5px; }
 
 /* ---------- Bus cameras: drawer (src/components/BusCamerasDrawer.tsx) and purple buses on the map ---------- */
 .bus-marker.has-camera { --bus-color: #7c3aed; }
@@ -1185,8 +1155,6 @@ svg.icon-festive, .icon svg.icon-festive { display: none; }
 .approaching-bus-distance { flex: none; color: var(--adg-muted-fg); }
 /* What the buses recorded of an accident or stopped vehicle (src/components/IncidentRecordings.tsx). */
 .incident-recordings { margin: 8px -14px; padding: 6px 14px; border-top: 1px solid var(--adg-border); }
-.detail-panel .approaching-buses:has(+ .incident-recordings), .detail-panel .approaching-none:has(+ .incident-recordings) { margin-bottom: 0; border-bottom: 0; }
-.approaching-buses + .incident-recordings, .approaching-none + .incident-recordings { margin-top: 0; }
 .incident-recordings-title { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
 .incident-recordings-title .grow, .incident-recording-row .grow { flex: 1; min-width: 0; }
 .incident-recordings-live { display: inline-flex; align-items: center; gap: 5px; }

@@ -38,6 +38,8 @@ import { SENSOR_COLORS, TRAFFIC_LIGHT_COLORS } from "../map/mapLayers";
 import { Icon } from "../icons";
 import { describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import type { LatitudeLongitude } from "../../shared/types";
+import { formatDistance } from "../busCameras/useBusCameras";
+import type { ApproachingCameraBus } from "../busCameras/useIncidentApproaches";
 import type { MapSelection } from "../map/MapView";
 import type { TrafficLightSources } from "../trafficLights/incidentSources";
 import { trafficLightGroupIdentifier } from "../trafficLights/useTrafficLightReports";
@@ -71,6 +73,8 @@ interface AlertsDrawerProps {
   onOpenSensor: (sensor: AcyclicaSensor) => void;
   // Omnia controllers not "On" right now, listed only in "Recientes".
   downControllers: OmniaController[];
+  // The camera buses on their way to each incident, nearest first (src/busCameras/useIncidentApproaches.ts): "OTTO disponible".
+  busesByIncident: Map<string, ApproachingCameraBus[]>;
   // Camera buses on their way to an incident that nobody marked, listed only in "Recientes".
   busNotices: BusNotice[];
   onOpenBusNotice: (notice: BusNotice) => void;
@@ -177,6 +181,7 @@ export function AlertsDrawer(props: AlertsDrawerProps): ReactElement {
       isUnread={props.unreadIdentifiers.has(trackedEvent.identifier)}
       isLastOpened={isEventLastOpened(trackedEvent)}
       now={props.now}
+      nearestBus={props.busesByIncident.get(trackedEvent.identifier)?.[0]}
       onOpen={() => props.onOpenEvent(trackedEvent)}
     />
   );
@@ -421,9 +426,9 @@ function TrafficLightRow({ report, isNew, sources, isLookingUpPlaces, isLastOpen
           <div className="event-tags">
             <span className={`tag ${report.statusKind === "new" ? "is-pending" : ""}`}>{report.status || "Sin gestión"}</span>
             {report.seen && report.statusKind !== "resolved" && (
-              <span className="tag is-confirmed">
+              <span className="tag is-confirmed" title={`Visto por ${report.seen.by || "alguien"} ${formatClockTime(report.seen.at)}`}>
                 <Icon name="eye" size={12} />
-                Visto · {report.seen.by || "alguien"} · {formatClockTime(report.seen.at)}
+                Visto
               </span>
             )}
             {report.solvedNote && <span className="tag">{report.solvedNote}</span>}
@@ -531,11 +536,13 @@ interface EventRowProps {
   isUnread: boolean;
   isLastOpened: boolean;
   now: number;
+  // The nearest camera bus on its way to it, if any.
+  nearestBus?: ApproachingCameraBus;
   onOpen: () => void;
 }
 
 // One event in the list: badge with the same ring as the map pin, title, times and status tags.
-function EventRow({ trackedEvent, isUnread, isLastOpened, now, onOpen }: EventRowProps): ReactElement {
+function EventRow({ trackedEvent, isUnread, isLastOpened, nearestBus, now, onOpen }: EventRowProps): ReactElement {
   const review = trackedEvent.review;
   // Same ring as the map pin: the review decision wins, then light blue once someone opened the event.
   const viewers: EventViewer[] = trackedEvent.viewers ?? [];
@@ -554,23 +561,25 @@ function EventRow({ trackedEvent, isUnread, isLastOpened, now, onOpen }: EventRo
         </div>
         <div className="event-tags">
           {(trackedEvent.memberIdentifiers?.length ?? 1) > 1 && <span className="tag" title="Reportes similares combinados en uno">{trackedEvent.memberIdentifiers?.length} reportes</span>}
-          {trackedEvent.isActive ? (
-            <span className="tag is-active">Activo</span>
-          ) : (
-            <span className="tag is-finished" title="Ya no está activo en Waze">Se retiró {formatTimeAgo(trackedEvent.endedAt ?? trackedEvent.lastSeenAt, now)}</span>
-          )}
+          {/* Only the state: who and when are in "Detalle", and here for the mouse. */}
           {review ? (
-            <span className={`tag ${review.status === "confirmed" ? "is-confirmed" : "is-not-found"}`}>
+            <span className={`tag ${review.status === "confirmed" ? "is-confirmed" : "is-not-found"}`} title={`Por ${review.reviewerName} ${formatClockTime(review.reviewedAt)}`}>
               <Icon name={review.status === "confirmed" ? "eye" : "eye-off"} size={12} />
-              {review.status === "confirmed" ? "Visto" : "No ubicable"} · {firstNameOf(review.reviewerName)} · {formatClockTime(review.reviewedAt)}
+              {review.status === "confirmed" ? "Visto" : "No ubicable"}
             </span>
           ) : (
             <span className="tag is-pending">Pendiente</span>
           )}
           {!review && viewers.length > 0 && (
-            <span className="tag is-viewed">
+            <span className="tag is-viewed" title={`Por ${viewers.map((viewer: EventViewer) => viewer.userName).join(", ")}`}>
               <Icon name="eye" size={12} />
-              Abierto · {viewers.map((viewer: EventViewer) => firstNameOf(viewer.userName)).join(", ")}
+              Abierto
+            </span>
+          )}
+          {trackedEvent.isActive && nearestBus && (
+            <span className="tag is-bus" title={`${nearestBus.bus.busNumber} va hacia el punto, a ${formatDistance(nearestBus.distanceLeft)}`}>
+              <Icon name="bus" size={12} />
+              OTTO disponible
             </span>
           )}
         </div>

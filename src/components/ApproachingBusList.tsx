@@ -11,13 +11,22 @@ interface ApproachingBusListProps {
   busCameras: BusCameras;
   // The bus marked on the map.
   chosenIdentifier: string | null;
+  // In "Detalle" the text about why there is none goes under its own title, like the other sections.
+  hasTitle?: boolean;
   onLocate: (identifier: string, coordinates: [number, number]) => void;
 }
 
-export function ApproachingBusList({ busCameras, chosenIdentifier, onLocate }: ApproachingBusListProps): ReactElement | null {
+export function ApproachingBusList({ busCameras, chosenIdentifier, hasTitle = false, onLocate }: ApproachingBusListProps): ReactElement | null {
   const { approachingBuses, approachingSummary, hasNoApproachingBuses, pointLinesNote } = busCameras;
   if (hasNoApproachingBuses) {
-    return <div className={`status-line approaching-none ${approachingSummary.isError ? "is-error" : ""}`} role="status">{approachingSummary.message}</div>;
+    const summary: ReactElement = <div className={`status-line approaching-none ${approachingSummary.isError ? "is-error" : ""}`} role="status">{approachingSummary.message}</div>;
+    if (!hasTitle) return summary;
+    return (
+      <section className={`approaching-empty ${approachingSummary.isError ? "is-error" : ""}`} aria-label="Buses con cámara">
+        <h3 className="approaching-buses-title">Buses con cámara</h3>
+        {summary}
+      </section>
+    );
   }
   if (!approachingBuses.length) return null;
   return (

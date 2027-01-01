@@ -21,6 +21,16 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.90.0",
+    date: "2027-01-01",
+    changes: [
+      "Detalle tiene el mismo orden para todo: el lugar, los avisos en una sola fila, los datos y todos los botones abajo.",
+      "En Notificaciones, las etiquetas muestran solo el estado. Quién lo marcó y a qué hora se ve en Detalle.",
+      "“OTTO disponible” aparece en Notificaciones cuando un bus con cámara va hacia el incidente.",
+      "Los encabezados de Capas, Detalle y Notificaciones son más bajos, para dejar más lugar.",
+    ],
+  },
+  {
     version: "2.89.0",
     date: "2027-01-01",
     changes: [
