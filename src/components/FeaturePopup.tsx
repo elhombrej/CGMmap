@@ -265,12 +265,11 @@ const NOTICE_COLORS = {
 
 // One colored notice. In a row with others it is a small tile; alone it is a line across the popup.
 interface NoticeTile {
-  label: string;
+  // Left out where the icon says it all (the logo of X).
+  label?: string;
   iconName: string;
   color: string;
   value: string;
-  // Instead of `value` when it is the only notice, where the label is not seen.
-  valueAlone?: string;
   detail?: ReactNode;
   // The whole text, for the mouse: the tiles are narrow.
   title?: string;
@@ -284,9 +283,9 @@ function NoticeRow({ tiles }: { tiles: Array<NoticeTile | null> }): ReactElement
   return (
     <div className={`notice-row ${shown.length === 1 ? "is-single" : ""}`}>
       {shown.map((tile: NoticeTile) => (
-        <div key={tile.label} className="notice" style={{ ["--notice-color" as string]: tile.color }} title={tile.title}>
-          <span className="notice-label"><Icon name={tile.iconName} size={12} /><span>{tile.label}</span></span>
-          <strong>{(shown.length === 1 && tile.valueAlone) || tile.value}</strong>
+        <div key={tile.label ?? tile.iconName} className="notice" style={{ ["--notice-color" as string]: tile.color }} title={tile.title}>
+          <span className="notice-label"><Icon name={tile.iconName} size={12} />{tile.label && <span>{tile.label}</span>}</span>
+          <strong>{tile.value}</strong>
           {tile.detail && <span className="notice-detail">{tile.detail}</span>}
           {tile.actions && (
             <span className="notice-actions">
@@ -535,7 +534,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
       <NoticeRow
         tiles={[
           isPriority && trackedEvent ? stateTile(trackedEvent) : null,
-          isPostRequired === null ? null : { label: "En X", iconName: "x-logo", color: isPostRequired ? NOTICE_COLORS.good : NOTICE_COLORS.optional, value: isPostRequired ? "Requerido" : "No es requerido", valueAlone: isPostRequired ? "Publicar en X es requerido" : "Publicar en X no es requerido" },
+          isPostRequired === null ? null : { iconName: "x-logo", color: isPostRequired ? NOTICE_COLORS.good : NOTICE_COLORS.optional, value: isPostRequired ? "Requerido" : "No es requerido", title: isPostRequired ? "Publicar en X es requerido" : "Publicar en X no es requerido" },
           isPriority && trackedEvent?.isActive ? kindTile(trackedEvent, isOnline, onChangeKind) : null,
           canRelocate && trackedEvent ? pointTile(trackedEvent, onStartRelocation, onResetRelocation) : null,
         ]}
@@ -1054,7 +1053,7 @@ function useTransportLineNames(coordinates: LatitudeLongitude | undefined): stri
   return lineNames;
 }
 
-// "Publicar en X": a single button. With one preset it publishes at once; with several it opens a short list of
+// "Publicar", with the logo of X: a single button. With one preset it publishes at once; with several it opens a short list of
 // them to pick from. Publishing opens the post with its text and copies its picture, to paste into it.
 // Choosing a post means it was published: the button then reads "Publicado" (kept in this browser, per place and
 // kind of post, for a day) and still lets the operator post again.
@@ -1094,8 +1093,8 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
   const hasChoices: boolean = presets.length > 1;
   return (
     <div className="post-menu">
-      <button className={`button ${postedAt ? "is-posted" : ""}`} aria-expanded={hasChoices ? isOpen : undefined} onClick={() => (hasChoices ? setIsOpen(!isOpen) : publish(presets[0]))} title={postedAt ? `Publicado a las ${formatClockTime(postedAt)}. Tocá para publicar de nuevo` : hasChoices ? "Elegir el tipo de post" : presets[0].label}>
-        <Icon name={postedAt ? "check" : "x-logo"} size={postedAt ? 14 : 12} /> {postedAt ? "Publicado en X" : "Publicar en X"}{hasChoices && <Icon name="chevron-down" size={14} />}
+      <button aria-label={postedAt ? undefined : "Publicar en X"} className={`button ${postedAt ? "is-posted" : ""}`} aria-expanded={hasChoices ? isOpen : undefined} onClick={() => (hasChoices ? setIsOpen(!isOpen) : publish(presets[0]))} title={postedAt ? `Publicado a las ${formatClockTime(postedAt)}. Tocá para publicar de nuevo` : hasChoices ? "Elegir el tipo de post" : presets[0].label}>
+        <Icon name={postedAt ? "check" : "x-logo"} size={postedAt ? 14 : 12} /> {postedAt ? "Publicado en X" : "Publicar"}{hasChoices && <Icon name="chevron-down" size={14} />}
       </button>
       {hasChoices && isOpen && (
         <PostMenuList presets={presets} previewValues={values} listReference={menuReference} onPublish={publish} />
