@@ -38,9 +38,7 @@ export interface OmniaController {
   // Omnia's status text, as sent ("On", "Sin Info", "Oscuro", …).
   status: string;
   isAlarm: boolean;
-  roadsideUnitStatus: string;
   plan: string;
-  activeAlarmCount: number;
   // When this browser first saw the current alarm; null if it was already alarmed when monitoring started.
   alarmSince: number | null;
   // Omnia's "Tiempo" column: when the controller last reported a status. For a controller that is down this is the
@@ -69,9 +67,7 @@ interface OmniaFeature {
     title?: string;
     description?: string;
     controllerstatus?: string;
-    roadsideunitstatus?: string;
     roadsideunitplan?: string;
-    activealarms?: number;
   };
 }
 
@@ -101,9 +97,7 @@ export function parseOmniaControllers(text: string): Array<Omit<OmniaController,
       coordinates: mercatorToLatitudeLongitude(point[0], point[1]),
       status,
       isAlarm: status !== NORMAL_CONTROLLER_STATUS,
-      roadsideUnitStatus: properties.roadsideunitstatus ?? "",
       plan: (properties.roadsideunitplan ?? "").trim(),
-      activeAlarmCount: Number(properties.activealarms) || 0,
     }];
   });
 }

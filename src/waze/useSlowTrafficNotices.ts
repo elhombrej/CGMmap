@@ -37,7 +37,7 @@ const PATH_STEP_METERS: number = 40;
 // A point closer than this to one already kept adds nothing.
 const SAME_POINT_METERS: number = 10;
 const DELAY_LEVEL: number = 4;
-const BLOCKED_LEVEL: number = 5;
+export const BLOCKED_LEVEL: number = 5;
 // Below level 5, a line that costs a driver less than this is not worth a notice (a red light, for example).
 const MINIMUM_DELAY_SECONDS: number = 60;
 
@@ -112,7 +112,7 @@ function labelOfLevel(level: number): SlowTraffic["label"] {
 }
 
 // A blocked street has no delay or speed worth telling.
-function describeLine({ level, delaySeconds, speedKmh }: NonNullable<WazeLineFeature["jam"]>): string {
+export function describeLine({ level, delaySeconds, speedKmh }: NonNullable<WazeLineFeature["jam"]>): string {
   return [
     `Nivel ${level}`,
     delaySeconds > 0 ? `Retraso ${Math.round(delaySeconds / 60)} min` : "",

@@ -172,7 +172,7 @@ export function PlanCheckDrawer({ isOpen, operatorName, controllers, onClose, on
             <Icon name="copy" size={14} /> Copiar columna
           </button>
           <button type="button" className="button" onClick={() => void copyEmail()} disabled={!exceptions.length || isRunningThisShift}>
-            <Icon name="copy" size={14} /> Copiar correo
+            <Icon name="copy" size={14} /> Copiar excepciones
           </button>
         </div>
         <div className={`status-line ${hasProblem ? "is-error" : result && !isRunningThisShift ? "is-ok" : ""}`}>{statusMessage}</div>
@@ -201,7 +201,7 @@ export function PlanCheckDrawer({ isOpen, operatorName, controllers, onClose, on
         )}
         {exceptions.length > 0 && (
           <>
-            <div className="field-label plan-check-heading">Excepciones (lo que copia "Copiar correo")</div>
+            <div className="field-label plan-check-heading">Excepciones</div>
             <table className="travel-table plan-check-table">
               <thead>
                 <tr>

@@ -478,7 +478,7 @@ function BlankPostTile({ onNotify }: { onNotify: (message: string, isSuccess: bo
   return (
     <>
       <button className={`launch-tile ${isOpen ? "is-active" : ""}`} onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
-        <Icon name="send" size={20} />
+        <Icon name="x-logo" size={18} />
         <span className="grow">
           <span className="tile-title" style={{ display: "block" }}>Publicar en X</span>
           <span className="small muted">Post en blanco para completar a mano</span>

@@ -21,6 +21,29 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
+    version: "2.90.1",
+    date: "2027-01-01",
+    changes: [
+      "Detalle tiene el mismo orden para todo: el lugar, los avisos en una sola fila, los datos y todos los botones abajo.",
+      "El pulgar arriba a la derecha muestra el apoyo de otros conductores al reporte, de 0 a 10 según Waze.",
+      "En Notificaciones, las etiquetas muestran solo el estado. Quién lo marcó y a qué hora se ve al pasar el mouse, también en Detalle.",
+      "“OTTO disponible” aparece en Notificaciones cuando un bus con cámara va hacia el incidente.",
+      "En Detalle, los buses con cámara se abren y se cierran. Si ninguno va hacia el punto, al abrir se ven las líneas que pasan.",
+      "Los encabezados de Capas, Detalle y Notificaciones son más bajos, para dejar más lugar.",
+      "“Agregar al reporte” ya no está en Detalle: los incidentes se agregan desde el reporte, que ahora también ofrece las congestiones.",
+      "En el reporte, “Agregar” se abre y se cierra con una flecha al principio, como en Detalle, y cada fila muestra solo el texto que se entrega.",
+      "En “Validar planes”, el botón “Copiar correo” ahora se llama “Copiar excepciones”. Copia lo mismo que antes.",
+    ],
+  },
+  {
+    version: "2.89.0",
+    date: "2027-01-01",
+    changes: [
+      "En el detalle de un siniestro o un vehículo detenido, si el tipo de obstrucción es “Carril”, elegís si son 1 o 2 carriles. Viene en 1.",
+      "“Copiar información” dice cuántos carriles obstruye y hacia dónde, por ejemplo “obstruye 2 carriles al Norte”. En el reporte, los vehículos detenidos también lo dicen.",
+    ],
+  },
+  {
     version: "2.88.0",
     date: "2026-12-31",
     changes: [
