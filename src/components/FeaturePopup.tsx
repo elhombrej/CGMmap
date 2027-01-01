@@ -359,8 +359,8 @@ type MarkName = "confirmed" | "not_found" | "retired";
 
 // `label` is the state in the notice; `action` is what the button does.
 const MARKS: Record<MarkName, { label: string; action: string; iconName: string; color: string }> = {
-  confirmed: { label: "Visto", action: "Marcar como visto", iconName: "eye", color: NOTICE_COLORS.good },
-  not_found: { label: "No ubicable", action: "Marcar como no ubicable", iconName: "eye-off", color: NOTICE_COLORS.bad },
+  confirmed: { label: "Visto", action: "Visto", iconName: "eye", color: NOTICE_COLORS.good },
+  not_found: { label: "No ubicable", action: "No ubicable", iconName: "eye-off", color: NOTICE_COLORS.bad },
   retired: { label: "Retirado", action: "Marcar como retirado", iconName: "check", color: NOTICE_COLORS.ended },
 };
 
@@ -410,7 +410,7 @@ interface ReviewButtonsProps {
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
 }
 
-// "Marcar como visto" and "Marcar como no ubicable". The other one changes the mark. Both are in their place, off, while the
+// "Visto" and "No ubicable". The other one changes the mark. Both are in their place, off, while the
 // shared state loads and on an incident marked "Retirado".
 function ReviewButtons({ trackedEvent, isOnline, onReview }: ReviewButtonsProps): ReactElement {
   const isRetired: boolean = Boolean(trackedEvent && !trackedEvent.isActive && trackedEvent.solvedBy);
@@ -1180,7 +1180,7 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
       <PopupFooter>
         {openKeys.length > 0 && !seenReport && (
           <button type="button" className="button state-button is-confirmed" onClick={() => onMark(openKeys, "seen")} title="Alguien lo está atendiendo: los nuevos reportes de esta esquina no vuelven a avisar">
-            <Icon name="eye" size={14} /> Marcar como visto
+            <Icon name="eye" size={14} /> Visto
           </button>
         )}
         {openKeys.length > 0 ? (
