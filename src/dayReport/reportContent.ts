@@ -6,18 +6,20 @@
 //   accidents         marked "Visto" and still active in Waze, with what they block and in which direction. Both start like
 //                     the dropdowns of the incident's detail on the map (FeaturePopup.tsx) and are shared with them. One that ended leaves by itself and is only offered, marked "Se retiró", unless an operator
 //                     added it by hand. Opened ones without a decision are only offered; "No ubicable" is left out
-//   observations      nothing goes in by itself. Stopped vehicles are offered here; a congestion is written by hand
+//   observations      nothing goes in by itself. Stopped vehicles are offered here, and the worst congestions that
+//                     are on the map at that moment
 //   traffic lights    controllers that Omnia has off or flashing at the time of the delivery, the ones marked "Apagado",
 //                     and off or flashing corners of the sheet marked "Visto". The rest of the day is only offered.
 
-import type { ControllerMark, ControllerMarkHistory, ControllerMarks, DayReportController, DayReportEdit, DayReportEvent, DayReportResponse, DayReportSection, LatitudeLongitude, PastControllerMark } from "../../shared/types";
+import type { ControllerMark, ControllerMarkHistory, ControllerMarks, DayReportController, DayReportEdit, DayReportEvent, DayReportResponse, DayReportSection, LatitudeLongitude, PastControllerMark, WazeLineFeature } from "../../shared/types";
 import type { OmniaController } from "../controllers/useControllerStatus";
-import { DEFAULT_OBSTRUCTION, DIRECTION_OPTIONS, LANE_OBSTRUCTIONS, directionFromHeading, type ReportChoices } from "../events/eventReportRow";
+import { DEFAULT_OBSTRUCTION, DIRECTION_OPTIONS, LANE_OBSTRUCTIONS, defaultReportChoices, directionFromHeading, type ReportChoices } from "../events/eventReportRow";
 import { distanceMeters } from "../map/geometry";
 import type { StreetLocation } from "../geocoding/streetLookup";
 import { SAME_INCIDENT_METERS } from "../trafficLights/incidentSources";
 import type { TrafficLightGroup, TrafficLightReport } from "../trafficLights/useTrafficLightReports";
 import { INCIDENT_GAP_MILLISECONDS, isSamePlace } from "../waze/eventGroups";
+import { BLOCKED_LEVEL, describeLine } from "../waze/useSlowTrafficNotices";
 
 const MINUTE_MILLISECONDS: number = 60000;
 // Uruguay is UTC-3 all year.
@@ -127,8 +129,6 @@ export interface ReportRow {
   key: string;
   place: string;
   detail: string;
-  source: string;
-  endedAt: number | null;
   isCustom: boolean;
 }
 
@@ -199,9 +199,43 @@ export function isAffectationMissing(detail: string): boolean {
   return choices !== undefined && (!choices.obstruction || (!choices.direction && needsDirection(choices.obstruction)));
 }
 
+// How many congestions are offered, the worst first: each one needs its corners looked up.
+const OFFERED_JAMS: number = 15;
+
+// The congestions of the map to offer: the blocked streets first, then the longest delays.
+export function worstJams(lines: WazeLineFeature[]): WazeLineFeature[] {
+  return lines
+    .filter((line: WazeLineFeature) => line.jam && line.coordinates.length > 0)
+    .sort((first: WazeLineFeature, second: WazeLineFeature) => second.jam!.level - first.jam!.level || second.jam!.delaySeconds - first.jam!.delaySeconds)
+    .slice(0, OFFERED_JAMS);
+}
+
+export function middleOfLine(line: WazeLineFeature): LatitudeLongitude {
+  return line.coordinates[Math.floor(line.coordinates.length / 2)];
+}
+
+function jamCandidates(jams: WazeLineFeature[], locationOf: (coordinates: LatitudeLongitude, street: string) => StreetLocation | null): ReportCandidate[] {
+  return jams.map((line: WazeLineFeature): ReportCandidate => {
+    const { direction } = defaultReportChoices({ line });
+    return {
+      key: lineRowKey(line.identifier),
+      section: "observations",
+      place: `${line.jam!.level >= BLOCKED_LEVEL ? "Tránsito cortado" : "Tránsito enlentecido"} en ${describePlace(locationOf(middleOfLine(line), line.street), line.street)}${direction ? `, dirección ${direction}` : ""}`,
+      detail: "",
+      source: `Congestión · ${describeLine(line.jam!)}`,
+      isIncluded: false,
+      startedAt: line.publishedAt,
+      endedAt: null,
+    };
+  });
+}
+
 // The keys of the rows that come from the map. Apps Script only takes letters, digits and a few signs in them.
 export function eventRowKey(identifier: string): string {
   return `event:${identifier.replace(/[^\w.,-]/g, "-")}`;
+}
+function lineRowKey(identifier: string): string {
+  return `line:${identifier.replace(/[^\w.,-]/g, "-")}`;
 }
 
 // Omnia's statuses that mean off or flashing, in the operators' words. The partial ones are only offered.
@@ -375,15 +409,18 @@ function trafficLightCandidates(report: DayReportResponse, { controllers, marks:
 export function buildCandidates(
   report: DayReportResponse,
   trafficLights: TrafficLightInputs,
+  jams: WazeLineFeature[],
   locationOf: (coordinates: LatitudeLongitude, street: string) => StreetLocation | null,
   ends: Map<string, number | null>,
   delivery: Delivery,
   now: number,
 ): ReportCandidate[] {
   const cutoff: number = Math.min(now, deliveryTime(delivery, now));
-  return [...trafficLightCandidates(report, trafficLights, cutoff, dayStartOf(now)), ...incidentCandidates(report, locationOf, ends, deliveryTime(delivery, now) + ENDS_COUNT_AFTER_DELIVERY_MILLISECONDS, now)]
+  const ofTheDay: ReportCandidate[] = [...trafficLightCandidates(report, trafficLights, cutoff, dayStartOf(now)), ...incidentCandidates(report, locationOf, ends, deliveryTime(delivery, now) + ENDS_COUNT_AFTER_DELIVERY_MILLISECONDS, now)]
     .filter((candidate: ReportCandidate) => candidate.startedAt <= cutoff)
     .sort((first: ReportCandidate, second: ReportCandidate) => first.startedAt - second.startedAt);
+  // After the incidents, and in their own order.
+  return [...ofTheDay, ...jamCandidates(jams, locationOf).filter((candidate: ReportCandidate) => candidate.startedAt <= cutoff)];
 }
 
 export interface SectionRows {
@@ -403,14 +440,14 @@ export function applyEdits(section: RowSection, candidates: ReportCandidate[], e
     // What was written for the other section does not fit in this one; whether the row is in or out does.
     const edit: DayReportEdit | undefined = ownEdit && ownEdit.section !== section ? { state: ownEdit.state, section } : ownEdit;
     const isShown: boolean = edit?.state === "added" || (candidate.isIncluded && edit?.state !== "removed");
-    if (isShown) rows.push({ key: candidate.key, place: edit?.place ?? candidate.place, detail: edit?.detail ?? candidate.detail, source: candidate.source, endedAt: candidate.endedAt, isCustom: false });
+    if (isShown) rows.push({ key: candidate.key, place: edit?.place ?? candidate.place, detail: edit?.detail ?? candidate.detail, isCustom: false });
     // A corrected row that ended is offered with the operator's words.
     else offered.push({ ...candidate, place: edit?.place ?? candidate.place, detail: edit?.detail ?? candidate.detail });
   });
   Object.entries(edits)
     .filter(([key, edit]: [string, DayReportEdit]) => edit.section === section && edit.state === "added" && !known.has(key))
     .sort(([firstKey], [secondKey]) => firstKey.localeCompare(secondKey))
-    .forEach(([key, edit]: [string, DayReportEdit]) => rows.push({ key, place: edit.place ?? "", detail: edit.detail ?? "", source: edit.userName ? `Agregado por ${edit.userName}` : "", endedAt: null, isCustom: true }));
+    .forEach(([key, edit]: [string, DayReportEdit]) => rows.push({ key, place: edit.place ?? "", detail: edit.detail ?? "", isCustom: true }));
   offered.sort((first: ReportCandidate, second: ReportCandidate) => Number(first.endedAt !== null) - Number(second.endedAt !== null));
   return { rows, offered };
 }

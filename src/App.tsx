@@ -168,6 +168,8 @@ const MINIMUM_MAP_WIDTH: number = 250;
 const MINIMUM_MAP_STRIP: number = 90;
 
 const NO_CONTROLLERS: OmniaController[] = [];
+// The report gets the same empty list each time while there is no Waze data.
+const NO_LINES: WazeLineFeature[] = [];
 
 export function App(): ReactElement {
   const [settings, updateSettings] = usePersistentSettings();
@@ -1860,6 +1862,7 @@ export function App(): ReactElement {
         controllerMarkHistory={sharedState.controllerMarkHistory}
         trafficLightGroups={trafficLights.groups}
         incidentEnds={incidentEnds}
+        jams={wazeSnapshot?.lines ?? NO_LINES}
         onClose={() => setIsCommunicationOpen(false)}
         onNotify={notify}
       />

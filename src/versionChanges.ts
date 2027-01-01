@@ -28,8 +28,8 @@ export const VERSION_CHANGES: VersionChanges[] = [
       "En Notificaciones, las etiquetas muestran solo el estado. Quién lo marcó y a qué hora se ve en Detalle.",
       "“OTTO disponible” aparece en Notificaciones cuando un bus con cámara va hacia el incidente.",
       "Los encabezados de Capas, Detalle y Notificaciones son más bajos, para dejar más lugar.",
-      "“Agregar al reporte” ya no está en Detalle: los incidentes se agregan desde el reporte. Una congestión se suma con “Escribir otro”.",
-      "En el reporte, “Agregar” se abre y se cierra con la misma flecha que el resto del mapa.",
+      "“Agregar al reporte” ya no está en Detalle: los incidentes se agregan desde el reporte, que ahora también ofrece las congestiones.",
+      "En el reporte, “Agregar” se abre y se cierra con la misma flecha que el resto del mapa, y cada fila muestra solo el texto que se entrega.",
     ],
   },
   {

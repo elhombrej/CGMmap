@@ -7,7 +7,7 @@
 // fixed width (theme.css, .report-panel).
 
 import { useEffect, useState, type ReactElement } from "react";
-import type { ControllerMarkHistory, ControllerMarks } from "../../shared/types";
+import type { ControllerMarkHistory, ControllerMarks, WazeLineFeature } from "../../shared/types";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import type { DayReport } from "../dayReport/useDayReport";
 import { Icon } from "../icons";
@@ -31,6 +31,7 @@ interface CommunicationDrawerProps {
   controllerMarkHistory: ControllerMarkHistory;
   trafficLightGroups: TrafficLightGroup[];
   incidentEnds: Map<string, number | null>;
+  jams: WazeLineFeature[];
   onClose: () => void;
   onNotify: (message: string, isOk: boolean) => void;
 }
@@ -77,6 +78,7 @@ export function CommunicationDrawer(props: CommunicationDrawerProps): ReactEleme
           controllerMarkHistory={props.controllerMarkHistory}
           trafficLightGroups={props.trafficLightGroups}
           incidentEnds={props.incidentEnds}
+          jams={props.jams}
           onNotify={onNotify}
         />
       </div>
