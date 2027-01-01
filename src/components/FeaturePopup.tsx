@@ -25,6 +25,7 @@ import { OWN_POINT_COLOR, OWN_POINT_ICON, type OwnPoint } from "../busCameras/ow
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
 import { DIRECTION_OPTIONS, LANE_OBSTRUCTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
+import { wazeAlertKind } from "../waze/wazeKinds";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
 import { affectationChoices, affectationDetail, eventRowKey, laneSentence } from "../dayReport/reportContent";
 import type { ReportEditing } from "../dayReport/useDayReport";
@@ -572,12 +573,17 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
           onNotify={onNotify}
           text={async () => {
             const settled: StreetLocation = await settledLocation(source.coordinates, source.street, location);
+            const street: string = settled.streetName || source.street;
+            const incidentKind: PriorityEventKind | null | undefined = alert?.priorityKind ?? trackedEvent?.kind;
             return buildIncidentText({
-              incident: (alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? "Siniestro" : (alert?.priorityKind ?? trackedEvent?.kind) === "stopped" ? "Vehículo detenido" : describeEvent(source),
-              street: settled.streetName || source.street,
+              // The sentence adds the streets itself, so the report goes in by its label alone. describeEvent brings the
+              // description or the city, for a point where no street is known.
+              incident: incidentKind === "accident" ? "Siniestro" : incidentKind === "stopped" ? "Vehículo detenido" : street ? source.label : describeEvent(source),
+              street,
               cornerStreet: settled.crossStreetBefore,
               farStreet: settled.crossStreetAfter,
-              direction: choices.direction,
+              // A broken traffic light obstructs no direction.
+              direction: alert && wazeAlertKind(alert) === "trafficLight" ? "" : choices.direction,
               // Waze's other reports (a pothole, a broken light) do not say that they block a lane.
               lanes: isPriority ? laneSentence(choices) : "",
             });
