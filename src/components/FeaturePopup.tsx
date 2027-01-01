@@ -568,7 +568,6 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
           </>
         )}
         {isPriority && <ReviewButtons trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
-        <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         <CopyInfoButton
           onNotify={onNotify}
           text={async () => {
@@ -584,6 +583,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
             });
           }}
         />
+        <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         {trackedEvent && (trackedEvent.isActive || isRetired) && (
           <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
         )}
