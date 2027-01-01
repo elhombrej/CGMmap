@@ -1,6 +1,5 @@
 // One-time message that asks the operators to mark the incidents that are no longer there. App.tsx shows
-// it once per browser (settings.keepTrafficUpdatedSeenAt), never in the same visit as the OTTO announcement
-// (OttoUpdateDialog.tsx). The button it talks about is in the detail of an accident, a stopped vehicle or a Waze report of a traffic light. Built on the
+// it once per browser (settings.keepTrafficUpdatedSeenAt). The button it talks about is in the detail of an accident, a stopped vehicle or a Waze report of a traffic light. Built on the
 // same .dialog card as NameDialog.tsx (style: .keep-traffic-updated-icon in src/styles/theme.css).
 
 import type { ReactElement } from "react";

@@ -60,9 +60,7 @@ import type { ViaPublicaWork } from "./viaPublica/viaPublica";
 import { NameDialog, type OperatorName } from "./components/NameDialog";
 import { NameVotePanel } from "./components/NameVotePanel";
 import { KeepTrafficUpdatedDialog } from "./components/KeepTrafficUpdatedDialog";
-import { OttoUpdateDialog } from "./components/OttoUpdateDialog";
 import { VersionChangesDialog } from "./components/VersionChangesDialog";
-import { SwitchSpotlight } from "./components/SwitchSpotlight";
 import { Icon } from "./icons";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "./format";
 import { createCameraProximity, createWazeAreaFilter, type WazeAreaFilter } from "./waze/wazeArea";
@@ -957,40 +955,8 @@ export function App(): ReactElement {
     if (!isOn) closeBusCamerasDrawer();
     else if (busCameras.sessionKey) openBusCamerasDrawer();
   }, [updateSettings, openBusCamerasDrawer, closeBusCamerasDrawer, busCameras.sessionKey]);
-  const closeOttoUpdate = useCallback((): void => updateSettings({ ottoUpdateSeenAt: Date.now() }), [updateSettings]);
-  // The OTTO update announcement, the first time this browser opens the map with it. Not for an operator who is signed in
-  // to OTTO: they know it, so it counts as seen, and does not show either when that session ends. The session of the tab
-  // is known from the first render, so it never flashes.
-  const isSignedInToOtto: boolean = Boolean(busCameras.sessionKey);
-  const isOttoUpdateOpen: boolean = !settings.ottoUpdateSeenAt && !isSignedInToOtto;
-  useEffect(() => {
-    if (isSignedInToOtto && !settings.ottoUpdateSeenAt) closeOttoUpdate();
-  }, [isSignedInToOtto, settings.ottoUpdateSeenAt, closeOttoUpdate]);
-  // The message about marking incidents that are gone, once per browser. Whoever has not seen the OTTO announcement when
-  // the page opens gets it on the next visit, so there are never two messages in a row.
-  const [hadSeenOttoUpdate] = useState<boolean>(() => Boolean(settings.ottoUpdateSeenAt));
-  const isKeepTrafficUpdatedOpen: boolean = hadSeenOttoUpdate && !settings.keepTrafficUpdatedSeenAt;
-  // Its button, and the reminder in "Recientes": unfolds the sign-in form under "Buses OTTO" in the left panel, with the switch on.
-  const goToBusCameraSignIn = useCallback((): void => {
-    const { collapsedSections, openSwitchOptions } = settingsReference.current;
-    setIsSidebarOpen(true);
-    updateSettings({
-      collapsedSections: collapsedSections.filter((key: string) => key !== "layers"),
-      openSwitchOptions: [...openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"],
-    });
-    changeCameraBuses(true);
-  }, [updateSettings, changeCameraBuses]);
-  // "Listo" in that reminder: shows where "Buses OTTO" is, for next time. Nothing happens on a computer without that row,
-  // except in local development, where the row of Waze stands in for it.
-  const [isPointingToOtto, setIsPointingToOtto] = useState<boolean>(false);
-  const pointToBusCameras = useCallback((): void => {
-    if (!hasBusCameraAccess && !import.meta.env.DEV) return;
-    setIsSidebarOpen(true);
-    // On a phone the notifications cover the panel.
-    if (isNarrowScreen()) closeRightPanel("alerts");
-    updateSettings({ collapsedSections: settingsReference.current.collapsedSections.filter((key: string) => key !== "layers") });
-    setIsPointingToOtto(true);
-  }, [hasBusCameraAccess, closeRightPanel, updateSettings]);
+  // The message about marking incidents that are gone, once per browser.
+  const isKeepTrafficUpdatedOpen: boolean = !settings.keepTrafficUpdatedSeenAt;
   // The detail of the incident is a drawer, or a popup of the map with "Detalle en ventana flotante".
   const isDetailDrawerStyle: boolean = settings.detailStyle === "drawer";
   // The detail drawer lists the buses on their way to the incident. Without it the cameras drawer does, so it opens when
@@ -1403,7 +1369,7 @@ export function App(): ReactElement {
     if (selection.kind === "transport") return <TransportPopup hit={transportHit} />;
     if (selection.kind === "place") return <PlacePopup place={pickedPlace} nearbyCameras={nearbyCameras} onPickCamera={pickCamera} onClear={clearPlace} />;
     if (selection.kind === "ownPoint") {
-      const notice: string = !settings.showCameraBuses ? "Prendé “Buses OTTO” en el panel izquierdo para que este punto avise y grabe." : !busCameras.sessionKey ? "Hace falta una sesión en “Buses OTTO” para que este punto avise y grabe." : "";
+      const notice: string = !settings.showCameraBuses ? "Prendé “Buses OTTO” en el panel izquierdo para que este punto avise y grabe." : !busCameras.sessionKey ? "“Buses OTTO” todavía no está conectado. Este punto avisa y graba cuando se conecte." : "";
       return <OwnPointPopup point={ownPoints.points.find((point: OwnPoint) => point.identifier === selection.identifier)} notice={notice} busList={detailBusList} onRemove={removeOwnPoint} />;
     }
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
@@ -1827,9 +1793,6 @@ export function App(): ReactElement {
         onOpenVideoNotice={openVideoNotice}
         slowTrafficNotices={slowTrafficNotices}
         onOpenSlowTraffic={openSlowTraffic}
-        isSignedInToOtto={isSignedInToOtto}
-        onOpenOttoReminder={() => (hasBusCameraAccess ? goToBusCameraSignIn() : notify("“Buses OTTO” solo aparece en las computadoras que llegan al servidor de OTTO.", false))}
-        onClearOttoReminder={pointToBusCameras}
         controllerMarks={sharedState.controllerMarks}
         onOpenController={openController}
         trafficLightSourcesAt={trafficLightSourcesAt}
@@ -1977,13 +1940,8 @@ export function App(): ReactElement {
           onCancel={() => setIsNameDialogOpen(false)}
         />
       )}
-      {isPointingToOtto && <SwitchSpotlight switchKeys={import.meta.env.DEV ? ["cameraBuses", "waze"] : ["cameraBuses"]} onEnd={() => setIsPointingToOtto(false)} />}
       {!isNameDialogOpen && isKeepTrafficUpdatedOpen && <KeepTrafficUpdatedDialog onClose={() => updateSettings({ keepTrafficUpdatedSeenAt: Date.now() })} />}
       {isVersionChangesOpen && <VersionChangesDialog onClose={closeVersionChanges} />}
-      {/* Once per browser, after the name is in. */}
-      {!isNameDialogOpen && isOttoUpdateOpen && (
-        <OttoUpdateDialog canSignIn={hasBusCameraAccess} onSignIn={() => { closeOttoUpdate(); goToBusCameraSignIn(); }} onClose={closeOttoUpdate} />
-      )}
     </div>
   );
 }

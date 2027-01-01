@@ -161,8 +161,7 @@ function SwitchWithOptions({ switchKey, label, meta, problem, isChecked, onChang
     updateSettings({ openSwitchOptions: isOpen ? settings.openSwitchOptions.filter((key: string) => key !== switchKey) : [...settings.openSwitchOptions, switchKey] });
   return (
     <div className={`switch-with-options ${isOpen ? "is-open" : ""}`} ref={wrapperReference}>
-      {/* The key is how SwitchSpotlight.tsx finds the row. */}
-      <div className="switch-line" data-switch-key={switchKey}>
+      <div className="switch-line">
         {children ? (
           <button type="button" className="switch-options-toggle" onClick={toggle} aria-expanded={isOpen} title={isOpen ? `Ocultar opciones de ${label}` : `Opciones de ${label}`} aria-label={`Opciones de ${label}`}>
             <Icon name="chevron-down" size={14} className="section-chevron" />
@@ -278,13 +277,13 @@ export function Sidebar(props: SidebarProps): ReactElement {
             </a>
             <UnplacedTrafficLights reports={props.unplacedTrafficLightReports} />
           </SwitchWithOptions>
-          {/* Turning it on signs in with a shared account. Without those, its options open, where the sign-in form is. */}
+          {/* Turning it on signs in with a shared account. With those turned off, its options open, where the sign-in form is. */}
           {props.hasBusCameraAccess && (
             <SwitchWithOptions
               switchKey="cameraBuses"
               problem={settings.showCameraBuses ? busCameras.errorMessage : ""}
               label="Buses OTTO"
-              meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : busCameras.automaticSignInState === "working" ? "ingresando…" : busCameras.automaticSignInState === "allInUse" ? "cuentas en uso" : "falta ingresar") : ""}
+              meta={settings.showCameraBuses ? (busCameras.sessionKey ? (busCameras.hasLoaded ? String(connectedCameraBusCount) : "") : busCameras.automaticSignInState === "working" ? "conectando…" : busCameras.automaticSignInState === "allInUse" ? "cuentas en uso" : settings.usesSharedOttoAccounts ? "sin conexión" : "falta ingresar") : ""}
               isChecked={settings.showCameraBuses}
               onChange={(isChecked) => {
                 if (isChecked && !busCameras.sessionKey && !settings.usesSharedOttoAccounts) updateSettings({ openSwitchOptions: [...settings.openSwitchOptions.filter((key: string) => key !== "cameraBuses"), "cameraBuses"] });
