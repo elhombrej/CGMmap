@@ -200,7 +200,7 @@ The sidebar tiles open their own right drawers, which load their information as 
 - **Validar planes** (needs CGM Conector): the signal plan each corner of the
   operators' sheet was running at 08:00 or 17:00 today, against the expected one. The corners and expected
   plans are in `src/planCheck/expectedPlans.ts`; edit that file when the sheet changes. "Copiar columna"
-  pastes the 1 / 0 column and the operator's name into the sheet, "Copiar correo" the exceptions table
+  pastes the 1 / 0 column and the operator's name into the sheet, "Copiar excepciones" the exceptions table
   into Outlook.
 
 ## Local testing
