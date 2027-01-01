@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactElement } from "re
 import type { ControllerMarkHistory, ControllerMarks, DayReportEdit } from "../../shared/types";
 import { fetchApiText } from "../api";
 import { saveFile } from "../busCameras/videoSnapshot";
+import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import type { OmniaController } from "../controllers/useControllerStatus";
 import {
   affectationChoices,
@@ -152,6 +153,7 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
   // Null follows the clock: the first delivery that can still be opened.
   const [pickedDelivery, setPickedDelivery] = useState<DeliveryName | null>(null);
   const [openSection, setOpenSection] = useState<RowSection | null>(null);
+  const offersReference = useRevealOnOpen<HTMLDivElement>(openSection !== null);
   const [travelMinutes, setTravelMinutes] = useState<{ key: string; minutes: Map<string, string> } | null>(null);
   const [travelError, setTravelError] = useState<boolean>(false);
   const [preparing, setPreparing] = useState<"word" | "pdf" | null>(null);
@@ -330,11 +332,12 @@ export function ReportDocument({ isShown, dayReport, controllers, controllerMark
             ))}
           </tbody>
         </table>
-        <button type="button" className={`report-add ${isAdding ? "is-open" : ""}`} aria-expanded={isAdding} onClick={() => setOpenSection(isAdding ? null : section)}>
-          <Icon name="plus" size={14} /> {addLabel}{offered.length ? ` (${offered.length})` : ""}
+        <button type="button" className="report-add" aria-expanded={isAdding} onClick={() => setOpenSection(isAdding ? null : section)}>
+          <span>{addLabel}{offered.length ? ` · ${offered.length}` : ""}</span>
+          <Icon name={isAdding ? "chevron-down" : "chevron-right"} size={16} />
         </button>
         {isAdding && (
-          <div className="report-offers">
+          <div className="report-offers" ref={offersReference}>
             {offered.map((candidate: ReportCandidate) => (
               <button key={candidate.key} type="button" className="report-offer" onClick={() => addCandidate(candidate)}>
                 <Icon name="plus" size={16} />

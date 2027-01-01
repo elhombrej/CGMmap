@@ -29,6 +29,7 @@ export const VERSION_CHANGES: VersionChanges[] = [
       "“OTTO disponible” aparece en Notificaciones cuando un bus con cámara va hacia el incidente.",
       "Los encabezados de Capas, Detalle y Notificaciones son más bajos, para dejar más lugar.",
       "“Agregar al reporte” ya no está en Detalle: los incidentes se agregan desde el reporte. Una congestión se suma con “Escribir otro”.",
+      "En el reporte, “Agregar” se abre y se cierra con la misma flecha que el resto del mapa.",
     ],
   },
   {
