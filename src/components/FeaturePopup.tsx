@@ -995,7 +995,7 @@ function ControllerWebNotice({ controller }: { controller: OmniaController }): R
   if (webState?.state !== "down") return null;
   return (
     <NoticeLine iconName="wifi-off" color={NOTICE_COLORS.bad}>
-      <strong>La web del controlador no responde.</strong> Probé {primaryAddress.replace("http://", "")} y la página cgi.
+      <strong>La web del controlador no responde.</strong> Sin respuesta en {primaryAddress.replace("http://", "")} ni en la página cgi.
     </NoticeLine>
   );
 }
