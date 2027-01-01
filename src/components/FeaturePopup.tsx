@@ -568,9 +568,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
           </>
         )}
         {isPriority && <ReviewButtons trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
-        {trackedEvent && (trackedEvent.isActive || isRetired) && (
-          <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
-        )}
+        <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
         <CopyInfoButton
           onNotify={onNotify}
           text={async () => {
@@ -586,7 +584,9 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
             });
           }}
         />
-        <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+        {trackedEvent && (trackedEvent.isActive || isRetired) && (
+          <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
+        )}
         {/* Like the sheet's reports: Waze drivers rarely report a fixed light again, so the pin would stay for
             hours. "Ya funciona" takes the corner's Waze faults off every operator's map. */}
         {alert && onRemoveWazeFaults && trafficLightSources && (
