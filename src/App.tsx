@@ -52,7 +52,6 @@ import { useVideoNotices, type VideoNotice } from "./busCameras/useVideoNotices"
 import { useIncidentApproaches, type ApproachingCameraBus, type IncidentApproaches } from "./busCameras/useIncidentApproaches";
 import { useIncidentRecordings, type IncidentRecordings as IncidentRecordingsData } from "./busCameras/useIncidentRecordings";
 import { TravelTimesDrawer } from "./components/TravelTimesDrawer";
-import type { ReportEditing } from "./components/AddToReportButton";
 import { CommunicationDrawer } from "./components/CommunicationDrawer";
 import { PlanCheckDrawer } from "./components/PlanCheckDrawer";
 import { ViaPublicaDrawer } from "./components/ViaPublicaDrawer";
@@ -78,7 +77,7 @@ import { useSensorStatus, type AcyclicaSensor, type SensorChange } from "./senso
 import { useUteOutages, type UteZone, type UteZoneChange } from "./ute/useUteOutages";
 import type { SearchServiceItem } from "./components/GlobalSearch";
 import { scheduleControllerWebChecks } from "./controllers/controllerWebStatus";
-import { useControllerDayLog, useDayReport } from "./dayReport/useDayReport";
+import { useControllerDayLog, useDayReport, type ReportEditing } from "./dayReport/useDayReport";
 import { useOutdatedControllerMarks } from "./controllers/useOutdatedControllerMarks";
 import { NORMAL_CONTROLLER_STATUS, useControllerStatus, type ControllerChange, type OmniaController } from "./controllers/useControllerStatus";
 import { controllerStatusColor, controllerStatusTextColor } from "./map/mapLayers";
@@ -169,6 +168,8 @@ const MINIMUM_MAP_WIDTH: number = 250;
 const MINIMUM_MAP_STRIP: number = 90;
 
 const NO_CONTROLLERS: OmniaController[] = [];
+// The report gets the same empty list each time while there is no Waze data.
+const NO_LINES: WazeLineFeature[] = [];
 
 export function App(): ReactElement {
   const [settings, updateSettings] = usePersistentSettings();
@@ -1079,7 +1080,7 @@ export function App(): ReactElement {
       .forEach((identifier: string) => sendReview(identifier, status));
   }, [sendReview, eventsByIdentifier, sharedTrackedEvents]);
 
-  // On / Off / "Quitar marca" of a controller popup. Like a review it needs a name, which everybody else sees.
+  // On / Off / "Deshacer" of a controller popup. Like a review it needs a name, which everybody else sees.
   const sendControllerMark = sharedState.sendControllerMark;
   const handleControllerMark = useCallback((controllerIdentifier: string, state: ControllerMarkState | null): void => {
     if (!settingsReference.current.userName) {
@@ -1344,14 +1345,14 @@ export function App(): ReactElement {
   const detailBusList: ReactNode = useMemo(
     () => (isDetailDrawerStyle ? (
       <>
-        <ApproachingBusList busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
+        <ApproachingBusList key={selection?.identifier} isFoldable busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
         {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={isRecordingListOpen} onChangeOpen={changeRecordingListOpen} />}
       </>
     ) : null),
-    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, isRecordingListOpen, changeRecordingListOpen],
+    [isDetailDrawerStyle, selection?.identifier, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, isRecordingListOpen, changeRecordingListOpen],
   );
-  // The shared "Reporte de tránsito" document, read while it or something that can be added to it is open.
-  const dayReport = useDayReport(isCommunicationOpen || selection?.kind === "line" || selectedIncident !== undefined, settings.userName, notify);
+  // The shared "Reporte de tránsito" document, read while it or an incident is open: both show and change the "Afectación".
+  const dayReport = useDayReport(isCommunicationOpen || selectedIncident !== undefined, settings.userName, notify);
   const reportEdits = dayReport.report?.edits;
   const changeReportRow = dayReport.changeRow;
   const reportEditing: ReportEditing = useMemo(() => ({ edits: reportEdits ?? {}, isLoaded: reportEdits !== undefined, changeRow: changeReportRow }), [reportEdits, changeReportRow]);
@@ -1391,7 +1392,7 @@ export function App(): ReactElement {
         />
       );
     }
-    if (selection.kind === "line") return <LinePopup reportEditing={reportEditing} line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
+    if (selection.kind === "line") return <LinePopup line={linesByIdentifier.get(selection.identifier)} operatorFirstName={operatorFirstName} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "work") return <WorkPopup work={worksByIdentifier.get(selection.identifier)} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} />;
     if (selection.kind === "trafficLight") return <TrafficLightPopup busList={detailBusList} group={trafficLightGroupsByIdentifier.get(selection.identifier)} onMark={markTrafficLights} onNotify={notify} hasPoliceNearby={hasPoliceNearSelection} trafficLightSources={selectionTrafficLightSources} onOpenSource={openSource} />;
     if (selection.kind === "sensor") return <SensorPopup sensor={sensorsByIdentifier.get(selection.identifier)} now={now} onCopied={notify} />;
@@ -1819,6 +1820,7 @@ export function App(): ReactElement {
         onOpenSensor={openSensor}
         // Under the same condition as their notices (handleControllerChanges).
         downControllers={settings.watchControllers || settings.keepDownControllers ? alarmedControllers : NO_CONTROLLERS}
+        busesByIncident={incidentApproaches.busesByIncident}
         busNotices={busNotices}
         onOpenBusNotice={openBusNotice}
         videoNotices={videoNotices}
@@ -1860,6 +1862,7 @@ export function App(): ReactElement {
         controllerMarkHistory={sharedState.controllerMarkHistory}
         trafficLightGroups={trafficLights.groups}
         incidentEnds={incidentEnds}
+        jams={wazeSnapshot?.lines ?? NO_LINES}
         onClose={() => setIsCommunicationOpen(false)}
         onNotify={notify}
       />

@@ -48,6 +48,10 @@ export const DIRECTION_OPTIONS: string[] = ["Este", "Oeste", "Norte", "Sur", "No
 // What an accident or a stopped vehicle starts with: Waze does not say how much of the street it takes.
 export const DEFAULT_OBSTRUCTION: string = "Carril";
 
+// The sheet has one choice for each number of lanes: the first is one lane, the second two. The detail of an accident or
+// a stopped vehicle (reportChoiceRows in FeaturePopup.tsx) shows them as "Carril" plus a row with the number.
+export const LANE_OBSTRUCTIONS: string[] = ["Carril", "Dos carriles"];
+
 // What the operator picked in the popup; an empty direction means "unknown" and is copied empty.
 export interface ReportChoices {
   obstruction: string;

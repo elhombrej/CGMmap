@@ -16,18 +16,18 @@ import { findCameraLink } from "../map/cameraLink";
 import { CAMERA_COLOR, SENSOR_COLORS, type PinRingState } from "../map/mapLayers";
 import type { AcyclicaSensor } from "../sensors/useSensorStatus";
 import type { OmniaController } from "../controllers/useControllerStatus";
-import { CONTROLLER_MARK_CLASSES, CONTROLLER_MARK_LABELS } from "../controllers/controllerMarks";
+import { CONTROLLER_MARK_LABELS } from "../controllers/controllerMarks";
 import { controllerStatusColor, controllerStatusTextColor } from "../map/mapLayers";
 import { knownLocation, lookUpLocation, type StreetLocation } from "../geocoding/streetLookup";
 import { useRevealOnOpen } from "../hooks/useRevealOnOpen";
 import { Icon } from "../icons";
 import { OWN_POINT_COLOR, OWN_POINT_ICON, type OwnPoint } from "../busCameras/ownPoints";
 import { copyPlainText, describeEvent, firstNameOf, formatClockTime, formatTimeAgo } from "../format";
-import { DIRECTION_OPTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
+import { DIRECTION_OPTIONS, LANE_OBSTRUCTIONS, OBSTRUCTION_OPTIONS, buildEventReportRow, defaultReportChoices, type ReportChoices, type ReportSource } from "../events/eventReportRow";
 import { buildIncidentText } from "../events/incidentText";
 import { CLOSED_STREET_PRESETS, CRASH_PRESETS, SLOW_TRAFFIC_PRESETS, TRAFFIC_LIGHT_PRESETS, publishOnX, type PostValues, type XPreset } from "../social/xPost";
-import { affectationChoices, affectationDetail, describePlace, eventRowKey, lineRowKey } from "../dayReport/reportContent";
-import { AddToReportButton, type ReportEditing } from "./AddToReportButton";
+import { affectationChoices, affectationDetail, eventRowKey, laneSentence } from "../dayReport/reportContent";
+import type { ReportEditing } from "../dayReport/useDayReport";
 import { PostMenuList } from "./PostMenuList";
 import type { TrafficLightMarkState } from "../trafficLights/resolution";
 import type { TrafficLightGroup, TrafficLightReport, TrafficLightStatusKind } from "../trafficLights/useTrafficLightReports";
@@ -78,12 +78,12 @@ function useStreetLocation(coordinates: LatitudeLongitude | undefined, fallbackS
   return { location: fallback, isLoading: latitude !== undefined };
 }
 
-// The "Entre" row: "Rivera y Soca" between two corners, or "esquina Rivera" right at one. While the lookup runs
-// the row says so, and when nothing was found it says "Sin dato", so the row is always there and the drawer
-// does not jump when the answer arrives.
-function crossStreetsRow({ location, isLoading }: StreetLocationState): string {
-  if (isLoading) return "Buscando…";
-  return crossStreetsText(location) || "Sin dato";
+// The corners under the title: "entre Rivera y Soca", or "esquina Rivera" right at one. The line is always there, also
+// while the lookup runs and when nothing was found, so the drawer does not jump when the answer arrives.
+function cornersSubtitle({ location, isLoading }: StreetLocationState): string {
+  if (isLoading) return "Buscando esquinas…";
+  const text: string = crossStreetsText(location);
+  return text ? (text.startsWith("esquina") ? text : `entre ${text}`) : "Esquinas sin dato";
 }
 
 function crossStreetsText(location: StreetLocation): string {
@@ -138,7 +138,13 @@ function useSharedReportChoices(source: ReportSource, identifier: string, isShar
 
 // "Dirección" and "Tipo de obstrucción" as two rows of the detail table, each with a small dropdown holding the
 // incident sheet's options. "Dirección" can be left as "Sin dato" when Waze gave none.
-function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<ReportChoices>) => void): Array<[string, ReactNode]> {
+// With `hasLaneRow` (accidents and stopped vehicles) "Carril" has a third row with how many, in place of the sheet's
+// "Dos carriles" in the list; the choice stays in the sheet's words for "Copiar fila" and the report.
+function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<ReportChoices>) => void, hasLaneRow: boolean = false): Array<[string, ReactNode]> {
+  const isLaneShown: boolean = hasLaneRow && LANE_OBSTRUCTIONS.includes(choices.obstruction);
+  const [oneLane, twoLanes] = LANE_OBSTRUCTIONS;
+  const obstruction: string = isLaneShown ? oneLane : choices.obstruction;
+  const options: string[] = OBSTRUCTION_OPTIONS.filter((option: string) => !hasLaneRow || option !== twoLanes);
   return [
     [
       "Dirección",
@@ -150,13 +156,22 @@ function reportChoiceRows(choices: ReportChoices, onChange: (change: Partial<Rep
       </select>,
     ],
     [
-      "Tipo de obstrucción",
-      <select key="obstruction" className="select-input row-select" aria-label="Tipo de obstrucción" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
+      "Obstrucción",
+      <select key="obstruction" className="select-input row-select" aria-label="Tipo de obstrucción" value={obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
         {/* "Sin afectación" is only a choice of the report, and shows here when it was picked there. */}
-        {[...OBSTRUCTION_OPTIONS, ...(OBSTRUCTION_OPTIONS.includes(choices.obstruction) ? [] : [choices.obstruction])].map((option: string) => (
+        {[...options, ...(options.includes(obstruction) ? [] : [obstruction])].map((option: string) => (
           <option key={option} value={option}>{option}</option>
         ))}
       </select>,
+    ],
+    [
+      "Carriles",
+      isLaneShown && (
+        <select key="lanes" className="select-input row-select" aria-label="Carriles obstruidos" value={choices.obstruction} onChange={(changeEvent) => onChange({ obstruction: changeEvent.target.value })}>
+          <option value={oneLane}>1 carril</option>
+          <option value={twoLanes}>2 carriles</option>
+        </select>
+      ),
     ],
   ];
 }
@@ -194,15 +209,17 @@ interface PopupHeaderProps {
   ringState?: PinRingState;
   // Extra class on the badge, e.g. "is-sensor" to draw it as a diamond like the sensor pin.
   badgeClass?: string;
-  // The name the small copy button next to the title copies. Without it (and without `onCopied`) there is no button.
-  copyText?: string;
-  // What the copy button says it copies ("nombre" by default, "URL" for cameras with a web address).
-  copyLabel?: string;
-  onCopied?: (message: string, isOk: boolean) => void;
+  // Under the title, what places it better: "entre Rivera y Soca".
+  subtitle?: string;
+  // At the right end, across from the badge: what the other drivers say (DriversScore).
+  aside?: ReactNode;
 }
 
-// Round badge plus eyebrow and title, shared by every popup variant. With `copyText` a small copy button sits next to the title.
-function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "", copyText, copyLabel = "nombre", onCopied }: PopupHeaderProps): ReactElement {
+// Every variant of the popup keeps the same order: PopupHeader (the type and the place, which nothing below repeats),
+// NoticeRow (the colored notices), DetailTable, sections, and PopupFooter with all the buttons.
+
+// Round badge plus the type, the place and its corners.
+function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "", subtitle = "", aside }: PopupHeaderProps): ReactElement {
   const ringClass: string =
     ringState === "confirmed" ? "is-confirmed" : ringState === "not_found" ? "is-not-found" : ringState === "viewed" ? "is-viewed" : "";
   return (
@@ -212,26 +229,109 @@ function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeC
       </span>
       <div>
         <div className="eyebrow">{eyebrow}</div>
-        <div className="popup-title">
-          {title}
-          {copyText && onCopied && (
-            <button
-              type="button"
-              className="popup-copy-name"
-              title={`Copiar ${copyLabel}: ${copyText}`}
-              aria-label={`Copiar ${copyLabel}`}
-              onClick={async () => {
-                const isCopied: boolean = await copyPlainText(copyText);
-                onCopied(isCopied ? `Copiado: ${copyText}` : "No se pudo copiar", isCopied);
-              }}
-            >
-              <Icon name="copy" size={13} />
-            </button>
-          )}
-        </div>
+        <div className="popup-title">{title}</div>
+        {subtitle && <div className="popup-subtitle">{subtitle}</div>}
       </div>
+      {aside}
     </div>
   );
+}
+
+// The thumbs up of a Waze report. The feed sends "nThumbsUp" as 0 for every report, so the number is Waze's "confidence",
+// its score from 0 to 10 for the reactions of other drivers. A real count shows under the mouse if Waze ever sends one.
+function DriversScore({ alert, wazeFetchedAt }: { alert: WazeAlertFeature; wazeFetchedAt: number | null }): ReactElement {
+  const { confidence, thumbsUpCount } = alert;
+  const explanation: string = [
+    `Apoyo de otros conductores según Waze: ${confidence} de 10`,
+    thumbsUpCount > 0 ? `${thumbsUpCount} ${thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : "",
+    wazeFetchedAt ? `actualizado ${formatTimeAgo(wazeFetchedAt)}` : "",
+  ].filter(Boolean).join(" · ");
+  return (
+    <span className="drivers-score" role="img" aria-label={explanation} title={explanation}>
+      <Icon name="thumbs-up" size={18} /> {confidence}
+    </span>
+  );
+}
+
+// The buttons of a popup, all of them and always at the bottom: two equal columns, the last one alone takes both.
+function PopupFooter({ children }: { children: ReactNode }): ReactElement {
+  return <div className="popup-actions is-pinned">{children}</div>;
+}
+
+// Copies the name of what is open ("Copiar nombre"), or a camera's web address.
+function CopyTextButton({ text, label = "Copiar nombre", onCopied }: { text: string; label?: string; onCopied: (message: string, isOk: boolean) => void }): ReactElement {
+  const copy = async (): Promise<void> => {
+    const isCopied: boolean = await copyPlainText(text);
+    onCopied(isCopied ? `Copiado: ${text}` : "No se pudo copiar", isCopied);
+  };
+  return (
+    <button type="button" className="button" title={text} onClick={() => void copy()}>
+      <Icon name="copy" size={14} /> {label}
+    </button>
+  );
+}
+
+// The colours of the notices: what each one means is the same in every popup.
+const NOTICE_COLORS = {
+  good: "#16a34a",
+  bad: "#db2424",
+  warning: "#d97706",
+  optional: "#ea580c",
+  opened: "#4aa8e8",
+  ended: "#287c8a",
+  neutral: "#8a8a8a",
+} as const;
+
+// One colored notice. In a row with others it is a small tile; alone it is a line across the popup.
+interface NoticeTile {
+  iconName: string;
+  color: string;
+  value: string;
+  detail?: ReactNode;
+  // Who did it and when, in full, for the mouse: the tiles are narrow.
+  title?: string;
+  actions?: Array<{ label: string; title: string; isDisabled?: boolean; onClick: () => void }>;
+}
+
+// The colored notices of a popup, side by side in a single row.
+function NoticeRow({ tiles }: { tiles: Array<NoticeTile | null> }): ReactElement | null {
+  const shown: NoticeTile[] = tiles.filter((tile: NoticeTile | null): tile is NoticeTile => tile !== null);
+  if (!shown.length) return null;
+  return (
+    <div className={`notice-row ${shown.length === 1 ? "is-single" : ""}`}>
+      {shown.map((tile: NoticeTile) => (
+        <div key={`${tile.iconName} ${tile.value}`} className="notice" style={{ ["--notice-color" as string]: tile.color }} title={tile.title}>
+          <Icon name={tile.iconName} size={14} />
+          <strong>{tile.value}</strong>
+          {tile.detail && <span className="notice-detail">{tile.detail}</span>}
+          {tile.actions && (
+            <span className="notice-actions">
+              {tile.actions.map(({ label, title, isDisabled, onClick }) => (
+                // The second click of a double click would undo the first at once.
+                <button key={label} type="button" className="text-link" title={title} aria-label={title} disabled={isDisabled} onClick={(clickEvent) => clickEvent.detail <= 1 && onClick()}>
+                  {label}
+                </button>
+              ))}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// A notice whose text needs the whole width, under the row.
+function NoticeLine({ iconName, color, children }: { iconName: string; color: string; children: ReactNode }): ReactElement {
+  return (
+    <div className="notice-line" role="status" style={{ ["--notice-color" as string]: color }}>
+      <Icon name={iconName} size={15} />
+      <span className="grow">{children}</span>
+    </div>
+  );
+}
+
+function OfflineNotice(): ReactElement {
+  return <NoticeLine iconName="wifi-off" color={NOTICE_COLORS.bad}>Sin conexión con el servidor.</NoticeLine>;
 }
 
 // Two-column label/value table that skips empty values.
@@ -253,16 +353,15 @@ function DetailTable({ rows }: { rows: Array<[string, ReactNode]> }): ReactEleme
 }
 
 // ---- The shared states of an accident or stopped vehicle ----
-// All of them look the same and stay in the same place: one StateLine that says who did it and when, and one StateButton
-// per mark, which turns into "Deshacer" where it is.
+// One notice ("Estado") says who did it and when, and one StateButton per mark turns into "Deshacer" where it is.
 
 type MarkName = "confirmed" | "not_found" | "retired";
 
-// `label` is the state in the line; `action` is what the button does.
-const MARKS: Record<MarkName, { label: string; action: string; iconName: string }> = {
-  confirmed: { label: "Visto", action: "Marcar como visto", iconName: "eye" },
-  not_found: { label: "No ubicable", action: "Marcar como no ubicable", iconName: "eye-off" },
-  retired: { label: "Retirado", action: "Marcar como retirado", iconName: "check" },
+// `label` is the state in the notice; `action` is what the button does.
+const MARKS: Record<MarkName, { label: string; action: string; iconName: string; color: string }> = {
+  confirmed: { label: "Visto", action: "Visto", iconName: "eye", color: NOTICE_COLORS.good },
+  not_found: { label: "No ubicable", action: "No ubicable", iconName: "eye-off", color: NOTICE_COLORS.bad },
+  retired: { label: "Retirado", action: "Marcar como retirado", iconName: "check", color: NOTICE_COLORS.ended },
 };
 
 interface StateButtonProps {
@@ -288,57 +387,41 @@ function StateButton({ mark, isMarked, isDisabled, onToggle }: StateButtonProps)
   );
 }
 
-// The last thing that happened to the incident: "Abierto por" (everyone who opened it, in order), then "Visto por" or
-// "No ubicable por", then "Retirado por", or "Se retiró de Waze" when nobody marked it.
-function StateLine({ trackedEvent }: { trackedEvent: TrackedEvent }): ReactElement | null {
+// The last thing that happened to the incident: "Abierto", then "Visto" or
+// "No ubicable", then "Retirado". When it ended does not matter to the operators, so that one has no time.
+function stateTile(trackedEvent: TrackedEvent): NoticeTile {
   const { review, viewers = [], solvedBy } = trackedEvent;
-  const endedAt: number = trackedEvent.endedAt ?? trackedEvent.lastSeenAt;
-  const mark: MarkName | null = !trackedEvent.isActive ? "retired" : review ? review.status : null;
-  if (!mark && viewers.length === 0) return null;
-  const people: Array<{ userName: string; at: number }> = !trackedEvent.isActive
-    ? solvedBy ? [{ userName: solvedBy, at: trackedEvent.solvedAt ?? endedAt }] : []
-    : review
-      ? [{ userName: review.reviewerName, at: review.reviewedAt }]
-      : viewers.map((viewer: EventViewer) => ({ userName: viewer.userName, at: viewer.viewedAt }));
-  return (
-    <div className={`state-line is-${mark ?? "opened"}`}>
-      <Icon name={mark ? MARKS[mark].iconName : "eye"} size={14} />
-      <span>
-        <span className="state-label">{people.length ? `${mark ? MARKS[mark].label : "Abierto"} por` : "Se retiró de Waze"}</span>{" "}
-        {people.length === 0 && <span className="muted">{formatClockTime(endedAt)}</span>}
-        {people.map(({ userName, at }, index: number) => (
-          <span key={userName}>
-            {index > 0 && ", "}
-            <strong title={userName}>{firstNameOf(userName)}</strong> <span className="muted">{formatClockTime(at)}</span>
-          </span>
-        ))}
-      </span>
-    </div>
-  );
+  if (!trackedEvent.isActive) return { iconName: MARKS.retired.iconName, color: MARKS.retired.color, value: MARKS.retired.label, title: solvedBy ? `Retirado por ${solvedBy}` : "Retirado de Waze" };
+  const people: Array<{ userName: string; at: number }> = review
+    ? [{ userName: review.reviewerName, at: review.reviewedAt }]
+    : viewers.map((viewer: EventViewer) => ({ userName: viewer.userName, at: viewer.viewedAt }));
+  const value: string = review ? MARKS[review.status].label : people.length ? "Abierto" : "Pendiente";
+  return {
+    iconName: review ? MARKS[review.status].iconName : "eye",
+    color: review ? MARKS[review.status].color : people.length ? NOTICE_COLORS.opened : NOTICE_COLORS.warning,
+    value,
+    title: people.length ? `${value} por ${people.map(({ userName, at }) => `${userName} ${formatClockTime(at)}`).join(", ")}` : undefined,
+  };
 }
 
-interface ReviewSectionProps {
+interface ReviewButtonsProps {
   trackedEvent: TrackedEvent | undefined;
   isOnline: boolean;
   onReview: (eventIdentifier: string, status: ReviewStatus | null) => void;
 }
 
-// "Marcar como visto" and "Marcar como no ubicable". The other one changes the mark. An incident marked "Retirado" keeps them in place, off.
-function ReviewSection({ trackedEvent, isOnline, onReview }: ReviewSectionProps): ReactElement {
-  // Same height as the two review buttons, so the drawer does not jump when the shared state arrives.
-  if (!trackedEvent) return <div className="popup-actions review-placeholder small muted">Cargando estado compartido…</div>;
-  const isRetired: boolean = !trackedEvent.isActive && Boolean(trackedEvent.solvedBy);
+// "Visto" and "No ubicable". The other one changes the mark. Both are in their place, off, while the
+// shared state loads and on an incident marked "Retirado".
+function ReviewButtons({ trackedEvent, isOnline, onReview }: ReviewButtonsProps): ReactElement {
+  const isRetired: boolean = Boolean(trackedEvent && !trackedEvent.isActive && trackedEvent.solvedBy);
   const renderButton = (status: ReviewStatus): ReactElement => {
-    const isMarked: boolean = !isRetired && trackedEvent.review?.status === status;
-    return <StateButton mark={status} isMarked={isMarked} isDisabled={!isOnline || isRetired} onToggle={() => onReview(trackedEvent.identifier, isMarked ? null : status)} />;
+    const isMarked: boolean = !isRetired && trackedEvent?.review?.status === status;
+    return <StateButton mark={status} isMarked={isMarked} isDisabled={!trackedEvent || !isOnline || isRetired} onToggle={() => trackedEvent && onReview(trackedEvent.identifier, isMarked ? null : status)} />;
   };
   return (
     <>
-      <div className="popup-actions is-review">
-        {renderButton("confirmed")}
-        {renderButton("not_found")}
-      </div>
-      {!isOnline && <p className="small" style={{ color: "var(--adg-danger)", margin: "8px 0 0" }}>Sin conexión con el servidor.</p>}
+      {renderButton("confirmed")}
+      {renderButton("not_found")}
     </>
   );
 }
@@ -383,75 +466,33 @@ interface AlertPopupProps {
   reportEditing: ReportEditing;
 }
 
-// "¿El punto es incorrecto?": the operator drags the incident's pin to where it really is (the map shows a draggable
-// pin), saves it for everyone, and later reports near it join the same incident. A corrected point can go back to Waze's.
-function RelocationBlock({ trackedEvent, relocation, onStart, onSave, onCancel, onReset }: {
-  trackedEvent: TrackedEvent;
-  relocation: { identifier: string; coordinates: LatitudeLongitude } | null | undefined;
-  onStart?: (identifier: string, coordinates: LatitudeLongitude) => void;
-  onSave?: () => void;
-  onCancel?: () => void;
-  onReset?: (identifier: string) => void;
-}): ReactElement {
-  const isRelocating: boolean = relocation?.identifier === trackedEvent.identifier;
-  return (
-    <div className="relocation-block">
-      <Icon name="map-pin" size={14} />
-      <div className="grow">
-        {isRelocating ? (
-          <>
-            <span>Arrastrá el punto del mapa al lugar exacto y guardá.</span>
-            <span className="relocation-actions">
-              <button className="button primary" onClick={onSave}>Guardar ubicación</button>
-              <button className="text-link" onClick={onCancel}>Cancelar</button>
-            </span>
-          </>
-        ) : (
-          <>
-            <span>
-              {trackedEvent.validatedCoordinates
-                ? `Ubicación validada por ${firstNameOf(trackedEvent.validatedBy ?? "")}${trackedEvent.validatedAt ? ` · ${formatClockTime(trackedEvent.validatedAt)}` : ""}.`
-                : "¿El punto del incidente es incorrecto?"}
-            </span>
-            <span className="relocation-actions">
-              <button className="text-link" onClick={() => onStart?.(trackedEvent.identifier, trackedEvent.coordinates)}>Reubicar</button>
-              {trackedEvent.validatedCoordinates && (
-                <button className="text-link" onClick={() => onReset?.(trackedEvent.identifier)}>Volver a la de Waze</button>
-              )}
-            </span>
-          </>
-        )}
-      </div>
-    </div>
-  );
+// "Punto": where the incident is. "Reubicar" lets the operator drag its pin to where it really is (the map shows a draggable
+// pin), for everyone, and later reports near it join the same incident. A corrected point can go back to Waze's.
+function pointTile(trackedEvent: TrackedEvent, onStart?: (identifier: string, coordinates: LatitudeLongitude) => void, onReset?: (identifier: string) => void): NoticeTile {
+  const isCorrected: boolean = Boolean(trackedEvent.validatedCoordinates);
+  return {
+    iconName: "map-pin",
+    color: NOTICE_COLORS.neutral,
+    value: isCorrected ? "Corregido" : "Punto Waze",
+    title: isCorrected ? `Corregido por ${trackedEvent.validatedBy ?? ""} ${trackedEvent.validatedAt ? formatClockTime(trackedEvent.validatedAt) : ""}` : undefined,
+    actions: [
+      { label: "Reubicar", title: "¿El punto del incidente es incorrecto? Reubicar", onClick: () => onStart?.(trackedEvent.identifier, trackedEvent.coordinates) },
+      ...(isCorrected ? [{ label: "Volver", title: "Volver a la ubicación de Waze", onClick: () => onReset?.(trackedEvent.identifier) }] : []),
+    ],
+  };
 }
 
-// "¿No es un accidente?": the operator changes an accident to a stopped vehicle, or the other way round, for everyone.
-function KindBlock({ trackedEvent, isOnline, onChangeKind }: {
-  trackedEvent: TrackedEvent;
-  isOnline: boolean;
-  onChangeKind: (trackedEvent: TrackedEvent, kind: PriorityEventKind) => void;
-}): ReactElement {
+// "Tipo": the operator changes an accident to a stopped vehicle, or the other way round, for everyone.
+function kindTile(trackedEvent: TrackedEvent, isOnline: boolean, onChangeKind: (trackedEvent: TrackedEvent, kind: PriorityEventKind) => void): NoticeTile {
   const { kind, wazeKind, correctedBy, correctedAt } = trackedEvent;
   const newKind: PriorityEventKind = otherIncidentKind(kind);
-  return (
-    <div className="relocation-block">
-      <Icon name={trackedEvent.iconName} size={14} />
-      <div className="grow">
-        <span>
-          {wazeKind
-            ? `Cambiado a ${incidentKindLabel(kind).toLowerCase()} por ${firstNameOf(correctedBy ?? "")}${correctedAt ? ` · ${formatClockTime(correctedAt)}` : ""}`
-            : `¿No es un ${incidentKindLabel(kind).toLowerCase()}?`}
-        </span>
-        <span className="relocation-actions">
-          {/* The second click of a double click would change it back at once. */}
-          <button className="text-link" disabled={!isOnline} title="Lo cambia para todos" onClick={(clickEvent) => clickEvent.detail <= 1 && onChangeKind(trackedEvent, newKind)}>
-            Cambiar a {incidentKindLabel(newKind).toLowerCase()}
-          </button>
-        </span>
-      </div>
-    </div>
-  );
+  return {
+    iconName: trackedEvent.iconName,
+    color: NOTICE_COLORS.neutral,
+    value: incidentKindLabel(kind),
+    title: wazeKind ? `Cambiado por ${correctedBy ?? ""} ${correctedAt ? formatClockTime(correctedAt) : ""}` : undefined,
+    actions: [{ label: "Cambiar", title: `Cambiar a ${incidentKindLabel(newKind).toLowerCase()}, para todos`, isDisabled: !isOnline, onClick: () => onChangeKind(trackedEvent, newKind) }],
+  };
 }
 
 // "Posible evento previsto": a permitted work, closure or parking reservation right where a vehicle stopped
@@ -487,53 +528,49 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
   const isRetired: boolean = Boolean(trackedEvent && !trackedEvent.isActive && trackedEvent.solvedBy);
   // Combined reports (src/waze/eventGroups.ts): how many Waze reports this one stands for.
   const reportCount: number = trackedEvent?.memberIdentifiers?.length ?? alert?.reportCount ?? 1;
-  const eyebrow: string = (trackedEvent
-    ? trackedEvent.isActive
-      ? `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · activo`
-      : `${trackedEvent.kind === "accident" ? "Accidente" : "Vehículo detenido"} · se retiró`
-    : "Reporte Waze") + (reportCount > 1 ? ` · ${reportCount} reportes` : "");
+  const kind: PriorityEventKind | null | undefined = trackedEvent?.kind ?? alert?.priorityKind;
+  const eyebrow: string = (kind ? incidentKindLabel(kind) : source.label || "Reporte Waze") + (reportCount > 1 ? ` · ${reportCount} reportes` : "");
+  const title: string = location.streetName || source.street || source.description || source.city || source.label;
+  const canRelocate: boolean = Boolean(isPriority && trackedEvent && (trackedEvent.isActive || isRetired));
+  const isRelocating: boolean = canRelocate && relocation?.identifier === trackedEvent?.identifier;
+  // Whether a crash has to be published on X: only on a bus route. Nothing is said while that is unknown.
+  const isPostRequired: boolean | null = isCrash && transportLineNames !== null ? transportLineNames.length > 0 : null;
   return (
     <div className="popup">
-      <PopupHeader iconName={source.iconName} color={source.color} title={describeEvent(source)} eyebrow={eyebrow} ringState={ringState} />
+      <PopupHeader iconName={source.iconName} color={source.color} title={title} subtitle={cornersSubtitle(streetLookup)} eyebrow={eyebrow} ringState={ringState} aside={alert && <DriversScore alert={alert} wazeFetchedAt={wazeFetchedAt} />} />
+      <NoticeRow
+        tiles={[
+          isPriority && trackedEvent ? stateTile(trackedEvent) : null,
+          isPostRequired === null ? null : { iconName: "x-logo", color: isPostRequired ? NOTICE_COLORS.good : NOTICE_COLORS.optional, value: isPostRequired ? "Requerido" : "No requerido", title: isPostRequired ? "Publicar en X es requerido" : "Publicar en X no es requerido" },
+          isPriority && trackedEvent?.isActive ? kindTile(trackedEvent, isOnline, onChangeKind) : null,
+          canRelocate && trackedEvent ? pointTile(trackedEvent, onStartRelocation, onResetRelocation) : null,
+        ]}
+      />
+      {isRelocating && <NoticeLine iconName="map-pin" color={NOTICE_COLORS.ended}>Arrastrá el punto del mapa al lugar exacto y guardá.</NoticeLine>}
+      {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
+      {isPriority && !isOnline && <OfflineNotice />}
       <DetailTable
         rows={[
-          ["Calle", location.streetName || source.street],
-          ["Entre", crossStreetsRow(streetLookup)],
           ["Ciudad", cityIfNotMontevideo(source.city)],
-          ["Descripción", source.description],
-          ["Publicado", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
-          ["Confiabilidad", alert ? `${alert.reliability}/10` : ""],
-          // The feed sends "nThumbsUp" as 0 for every report, so Waze's "confidence" (its score from other drivers'
-          // reactions) is what tells whether anyone backed the report. A real count shows if Waze ever sends one.
-          [
-            "Apoyo de conductores",
-            alert
-              ? `${alert.confidence}/10${alert.thumbsUpCount > 0 ? ` · ${alert.thumbsUpCount} ${alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : ""}${wazeFetchedAt ? ` · actualizado ${formatTimeAgo(wazeFetchedAt)}` : ""}`
-              : "",
-          ],
-          ...reportChoiceRows(choices, changeChoices),
+          ["Descripción", source.description === title ? "" : source.description],
+          ["Inicio", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
+          ...reportChoiceRows(choices, changeChoices, isPriority),
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="waze" onOpen={onOpenSource} />
-      {isPriority && trackedEvent && (trackedEvent.isActive || isRetired) && (
-        <RelocationBlock trackedEvent={trackedEvent} relocation={relocation} onStart={onStartRelocation} onSave={onSaveRelocation} onCancel={onCancelRelocation} onReset={onResetRelocation} />
-      )}
-      {isPriority && trackedEvent?.isActive && <KindBlock trackedEvent={trackedEvent} isOnline={isOnline} onChangeKind={onChangeKind} />}
-      {nearbyWork && <NearbyWorkNote nearbyWork={nearbyWork} onOpenWork={onOpenWork} />}
-      {/* Only for crashes: whether "Publicar en X" is required, because the crash is on a bus route (emerald) or not (orange).
-          The lines themselves are said by the section of the buses (ApproachingBusList.tsx). */}
-      {isCrash && transportLineNames !== null && (
-        <div className={`post-note ${transportLineNames.length > 0 ? "is-required" : "is-optional"}`}>
-          <Icon name="send" size={16} />
-          <span>
-            {transportLineNames.length > 0 ? "Publicar en X es requerido" : "Publicar en X no es requerido"}
-          </span>
-        </div>
-      )}
-      {isPriority && trackedEvent && <StateLine trackedEvent={trackedEvent} />}
-      {isPriority && <ReviewSection trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
-      {busList}
-      <div className="popup-actions is-pinned">
+      {/* "No requerido" already says that no line passes by the point. */}
+      <div className={`popup-buses ${isPostRequired === false ? "is-without-lines" : ""}`}>{busList}</div>
+      <PopupFooter>
+        {isRelocating && (
+          <>
+            <button type="button" className="button primary" onClick={onSaveRelocation}>Guardar ubicación</button>
+            <button type="button" className="button" onClick={onCancelRelocation}>Cancelar</button>
+          </>
+        )}
+        {isPriority && <ReviewButtons trackedEvent={trackedEvent} isOnline={isOnline} onReview={onReview} />}
+        {trackedEvent && (trackedEvent.isActive || isRetired) && (
+          <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
+        )}
         <CopyInfoButton
           onNotify={onNotify}
           text={async () => {
@@ -544,32 +581,12 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
               cornerStreet: settled.crossStreetBefore,
               farStreet: settled.crossStreetAfter,
               direction: choices.direction,
+              // Waze's other reports (a pothole, a broken light) do not say that they block a lane.
+              lanes: isPriority ? laneSentence(choices) : "",
             });
           }}
         />
-        {trackedEvent && (trackedEvent.isActive || isRetired) && (
-          <StateButton mark="retired" isMarked={isRetired} isDisabled={!isOnline} onToggle={() => onSolve(trackedEvent, !isRetired)} />
-        )}
         <CopyRowButton source={{ alert, trackedEvent }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
-        {isPriority && (
-          <AddToReportButton
-            reportEditing={reportEditing}
-            rowKeys={rowKeys}
-            isIncluded={isCrash && trackedEvent?.review?.status === "confirmed" && trackedEvent.isActive}
-            onNotify={onNotify}
-            buildRow={async () => {
-              const place: string = describePlace(await settledLocation(source.coordinates, source.street, location), source.street);
-              return isCrash ? { section: "accidents", place, detail: affectationDetail(choices) } : { section: "observations", place: `Vehículo detenido en ${place}${choices.direction ? `, dirección ${choices.direction}` : ""}` };
-            }}
-          />
-        )}
-        {(alert?.priorityKind ?? trackedEvent?.kind) && (
-          <PostButtons
-            presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
-            values={{ place: [location.streetName || source.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
-            onNotify={onNotify}
-          />
-        )}
         {/* Like the sheet's reports: Waze drivers rarely report a fixed light again, so the pin would stay for
             hours. "Ya funciona" takes the corner's Waze faults off every operator's map. */}
         {alert && onRemoveWazeFaults && trafficLightSources && (
@@ -582,7 +599,14 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
             <Icon name="check" size={14} /> Ya funciona
           </button>
         )}
-      </div>
+        {(alert?.priorityKind ?? trackedEvent?.kind) && (
+          <PostButtons
+            presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
+            values={{ place: [location.streetName || source.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
+            onNotify={onNotify}
+          />
+        )}
+      </PopupFooter>
     </div>
   );
 }
@@ -593,33 +617,39 @@ export function WorkPopup({ work, onNotify, hasPoliceNearby = false }: { work: V
   if (!work) return null;
   return (
     <div className="popup">
-      <PopupHeader iconName="construction" color={work.color} title={work.streets} eyebrow={`Vía pública · ${work.kindLabel}`} copyText={work.streets} onCopied={onNotify} />
-      <PopupSection title="Obra">
-        <DetailTable rows={[["Estado", work.stateLabel], ["Fechas", work.dateText], ["Motivo", work.reasonLabel]]} />
-      </PopupSection>
-      {(work.companyName || work.contactName || work.requestNumber || work.phoneNumbers.length > 0) && (
-        <PopupSection title="Contacto">
-          <DetailTable rows={[["Empresa", work.companyName], ["Referente", work.contactName], ["Solicitud", work.requestNumber]]} />
-          {work.phoneNumbers.length > 0 && (
-            <div className="work-phones">
-              {work.phoneNumbers.map((phone: string) => (
-                <a key={phone} className="text-link" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
-                  {phone}
-                </a>
-              ))}
-            </div>
-          )}
-        </PopupSection>
-      )}
+      <PopupHeader iconName="construction" color={work.color} title={work.streets} eyebrow={`Vía pública · ${work.kindLabel}`} />
+      <NoticeRow tiles={[work.stateLabel ? { iconName: "construction", color: work.color, value: work.stateLabel } : null]} />
+      <DetailTable
+        rows={[
+          ["Fechas", work.dateText],
+          ["Motivo", work.reasonLabel],
+          ["Empresa", work.companyName],
+          ["Referente", work.contactName],
+          [
+            "Teléfono",
+            work.phoneNumbers.length > 0 && (
+              <span className="work-phones">
+                {work.phoneNumbers.map((phone: string) => (
+                  <a key={phone} className="text-link" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
+                    {phone}
+                  </a>
+                ))}
+              </span>
+            ),
+          ],
+          ["Solicitud", work.requestNumber],
+        ]}
+      />
       {work.description && (
         <PopupSection title="Detalle del permiso">
           <div className="popup-html work-description">{work.description}</div>
         </PopupSection>
       )}
-      <div className="popup-actions">
+      <PopupFooter>
         <CopyInfoButton onNotify={onNotify} text={`${work.kindLabel || "Obras"} por ${work.streets}.`} />
+        <CopyTextButton text={work.streets} onCopied={onNotify} />
         <PostButtons presets={CLOSED_STREET_PRESETS} values={{ place: work.streets, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
-      </div>
+      </PopupFooter>
     </div>
   );
 }
@@ -631,10 +661,9 @@ interface LinePopupProps {
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   hasPoliceNearby?: boolean;
-  reportEditing: ReportEditing;
 }
 
-export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false, reportEditing }: LinePopupProps): ReactElement | null {
+export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby = false }: LinePopupProps): ReactElement | null {
   const middlePoint: LatitudeLongitude | undefined = line ? line.coordinates[Math.floor(line.coordinates.length / 2)] : undefined;
   const streetLookup: StreetLocationState = useStreetLocation(middlePoint, line?.street ?? "");
   const location: StreetLocation = streetLookup.location;
@@ -642,60 +671,37 @@ export function LinePopup({ line, operatorFirstName, onNotify, hasPoliceNearby =
   if (!line) return null;
   return (
     <div className="popup">
-      <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={line.street || line.name} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
-      <DetailTable rows={[["Calle", location.streetName || line.street], ["Entre", crossStreetsRow(streetLookup)], ["Ciudad", cityIfNotMontevideo(line.city)], ...line.details, ...(line.layer === "jams" ? reportChoiceRows(choices, changeChoices) : [])]} />
+      <PopupHeader iconName={line.layer === "jams" ? "turtle" : "route"} color={line.color} title={location.streetName || line.street || line.name} subtitle={cornersSubtitle(streetLookup)} eyebrow={line.layer === "jams" ? "Congestión" : "Irregularidad"} />
+      <DetailTable rows={[["Ciudad", cityIfNotMontevideo(line.city)], ...line.details, ...(line.layer === "jams" ? reportChoiceRows(choices, changeChoices) : [])]} />
       {line.layer === "jams" && (
-        <>
-          <div className="popup-actions is-pinned">
-            <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
-            <AddToReportButton
-              reportEditing={reportEditing}
-              rowKeys={[lineRowKey(line.identifier)]}
-              isIncluded={false}
-              onNotify={onNotify}
-              buildRow={async () => ({
-                section: "observations",
-                // Waze's level 5 is a blocked street.
-                place: `${line.jam?.level === 5 ? "Tránsito cortado" : "Tránsito enlentecido"} en ${describePlace(await settledLocation(middlePoint, line.street, location), line.street)}${choices.direction ? `, dirección ${choices.direction}` : ""}`,
-              })}
-            />
-            <PostButtons
-              presets={SLOW_TRAFFIC_PRESETS}
-              values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
-              onNotify={onNotify}
-            />
-          </div>
-        </>
+        <PopupFooter>
+          <CopyRowButton source={{ line }} choices={choices} operatorFirstName={operatorFirstName} onNotify={onNotify} />
+          <PostButtons
+            presets={SLOW_TRAFFIC_PRESETS}
+            values={{ place: [location.streetName || line.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
+            onNotify={onNotify}
+          />
+        </PopupFooter>
       )}
     </div>
   );
 }
 
 // A CCTV camera from My Maps, with a button to copy what the video system needs: its web address for the
-// cameras watched in a browser (Antel TV), otherwise its name. The copy button in the header does the same.
+// cameras watched in a browser (Antel TV), besides its name.
 export function CameraPopup({ camera, onCopied }: { camera: CameraFeature | undefined; onCopied: (message: string, isOk: boolean) => void }): ReactElement | null {
   if (!camera) return null;
   const link: string = findCameraLink(camera);
   return (
     <div className="popup">
-      <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} copyText={link || camera.name} copyLabel={link ? "URL" : "nombre"} onCopied={onCopied} />
+      <PopupHeader iconName="cctv" color={CAMERA_COLOR} title={camera.name} eyebrow={camera.layerName} />
       <DetailTable rows={camera.extraFields} />
       {/* The description is sanitised in parseKml.ts before it gets here. */}
       {camera.descriptionHtml && <div className="popup-html" dangerouslySetInnerHTML={{ __html: camera.descriptionHtml }} />}
-      {/* The name is copied from the header; only the web address (Antel TV cameras) needs its own button. */}
-      {link && (
-        <div className="popup-actions">
-          <button
-            className="button"
-            onClick={async () => {
-              const isCopied: boolean = await copyPlainText(link);
-              onCopied(isCopied ? `Copiado: ${link}` : "No se pudo copiar", isCopied);
-            }}
-          >
-            <Icon name="copy" size={14} /> Copiar URL
-          </button>
-        </div>
-      )}
+      <PopupFooter>
+        <CopyTextButton text={camera.name} onCopied={onCopied} />
+        {link && <CopyTextButton text={link} label="Copiar URL" onCopied={onCopied} />}
+      </PopupFooter>
     </div>
   );
 }
@@ -724,10 +730,7 @@ export function TransportPopup({ hit }: { hit: TransportHit | null }): ReactElem
   const lineNames: string[] = [...new Set(hit.routes.map((route: TransportRoute) => route.lineName))];
   return (
     <div className="popup">
-      <PopupHeader iconName="route" color="#d9707a" title={hit.isLoading ? "Buscando líneas…" : lineNames.length ? `Línea${lineNames.length === 1 ? "" : "s"} ${lineNames.join(", ")}` : "Sin líneas aquí"} eyebrow="Líneas de transporte" />
-      <PopupSection title="Ubicación">
-        <DetailTable rows={[["Calle", streetLookup.location.streetName], ["Entre", crossStreetsRow(streetLookup)]]} />
-      </PopupSection>
+      <PopupHeader iconName="route" color="#d9707a" title={hit.isLoading ? "Buscando líneas…" : lineNames.length ? `Línea${lineNames.length === 1 ? "" : "s"} ${lineNames.join(", ")}` : "Sin líneas aquí"} eyebrow="Líneas de transporte" subtitle={streetLookup.isLoading || streetLookup.location.streetName ? [streetLookup.location.streetName, cornersSubtitle(streetLookup)].filter(Boolean).join(" ") : ""} />
       <PopupSection title={hit.routes.length ? `Recorridos (${hit.routes.length})` : "Recorridos"}>
         {hit.errorMessage && <p className="small muted">No se pudo leer la capa: {hit.errorMessage}. Solo funciona desde la red de la IM.</p>}
         {!hit.isLoading && !hit.errorMessage && !hit.routes.length && <p className="small muted">No hay recorridos justo en el punto clicado. Probá más cerca de la línea.</p>}
@@ -759,81 +762,53 @@ interface SensorPopupProps {
   onCopied: (message: string, isOk: boolean) => void;
 }
 
-// An Acyclica sensor clicked on the map (src/sensors/useSensorStatus.ts gives the data, MapView draws the pin).
-// Shows its state, when it last reported, its device number, the street and cross streets it is on (looked up
-// once when the popup opens, see useStreetLocation) and its coordinates, with a button to copy the name.
+// An Acyclica sensor clicked on the map (src/sensors/useSensorStatus.ts gives the data, MapView draws the pin): its state,
+// when it last reported and its device number. Its name already is the corner it is on.
 export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactElement | null {
-  const streetLookup: StreetLocationState = useStreetLocation(sensor?.coordinates, "");
-  const location: StreetLocation = streetLookup.location;
   if (!sensor) return null;
   const state: "working" | "down" | "ignored" = sensor.isIgnored ? "ignored" : sensor.isDown ? "down" : "working";
-  const stateLabel: string = state === "working" ? "Funcionando" : state === "down" ? "Caído (sin datos hace más de 15 min)" : "Fuera de servicio (ignorado)";
+  const iconName: string = state === "down" ? "wifi-off" : "radio";
+  const stateNotice: Pick<NoticeTile, "value" | "detail" | "color"> =
+    state === "working" ? { value: "Funcionando", color: NOTICE_COLORS.good } : state === "down" ? { value: "Caído", detail: "sin datos hace más de 15 min", color: NOTICE_COLORS.bad } : { value: "Fuera de servicio", detail: "ignorado", color: NOTICE_COLORS.neutral };
   const lastReportText: string = sensor.lastReport ? `${formatDateAndTime(sensor.lastReport)} · ${formatTimeAgo(sensor.lastReport, now)}` : "Nunca";
   return (
     <div className="popup">
-      <PopupHeader iconName={state === "down" ? "wifi-off" : "radio"} color={SENSOR_COLORS[state]} title={sensor.name} eyebrow="Sensor Acyclica" badgeClass="is-sensor" copyText={sensor.name} onCopied={onCopied} />
-      <div className={`sensor-state is-${state}`}>{stateLabel}</div>
-      <DetailTable
-        rows={[
-          ["Último dato", lastReportText],
-          ["Calle", location.streetName],
-          ["Entre", crossStreetsRow(streetLookup)],
-          ["Dispositivo", `N.º ${sensor.identifier}`],
-        ]}
-      />
+      <PopupHeader iconName={iconName} color={SENSOR_COLORS[state]} title={sensor.name} eyebrow="Sensor Acyclica" badgeClass="is-sensor" />
+      <NoticeRow tiles={[{ iconName, ...stateNotice }]} />
+      <DetailTable rows={[["Último dato", lastReportText], ["Dispositivo", `N.º ${sensor.identifier}`]]} />
+      <PopupFooter>
+        <CopyTextButton text={sensor.name} onCopied={onCopied} />
+      </PopupFooter>
     </div>
   );
 }
 
-interface ControllerMarkSectionProps {
-  mark: ControllerMark | undefined;
-  pastMarks: PastControllerMark[] | undefined;
-  isOnline: boolean;
-  onMark: (state: ControllerMarkState | null) => void;
+// "Encendido" and "Apagado" of a controller, shared by everyone, in the colours of the incidents' marks and like them: the
+// one that is set turns into "Deshacer". App sends the clicks through useSharedState.sendControllerMark.
+function ControllerMarkButton({ state, mark, isOnline, onMark }: { state: "on" | "off"; mark: ControllerMark | undefined; isOnline: boolean; onMark: (state: ControllerMarkState | null) => void }): ReactElement {
+  const isMarked: boolean = mark?.state === state;
+  const label: string = state === "on" ? "Encendido" : "Apagado";
+  return (
+    <button
+      type="button"
+      className={`button state-button ${state === "on" ? "is-confirmed" : "is-not_found"}`}
+      disabled={!isOnline}
+      title={isMarked ? `Quitar la marca “${label}” para todos` : `Marcar como ${label.toLowerCase()} para todos`}
+      onClick={(clickEvent) => clickEvent.detail <= 1 && onMark(isMarked ? null : state)}
+    >
+      <Icon name={isMarked ? "undo" : state === "on" ? "check" : "x"} size={14} /> {isMarked ? "Deshacer" : label}
+    </button>
+  );
 }
 
-// The shared "Encendido" / "Apagado" mark of a controller, in the colours of the incidents' review: who opened or marked it and when,
-// the two buttons (the current one filled) and "Quitar marca". Used by ControllerPopup; App sends the clicks through
-// useSharedState.sendControllerMark. The date is shown because a mark stays for days, for as long as the
-// failure lasts. The marks of today's earlier failures are one plain line each, which is not the state of the controller.
-function ControllerMarkSection({ mark, pastMarks = [], isOnline, onMark }: ControllerMarkSectionProps): ReactElement {
-  return (
-    <>
-      {mark && (
-        <div className={mark.state === "viewed" ? "viewers-line" : `review-banner ${CONTROLLER_MARK_CLASSES[mark.state]}`}>
-          <Icon name={mark.state === "viewed" ? "eye" : "traffic-light"} size={mark.state === "viewed" ? 14 : 18} />
-          <span>
-            <strong>{CONTROLLER_MARK_LABELS[mark.state]}</strong> por <span title={mark.userName}>{firstNameOf(mark.userName)}</span>{" "}
-            <span className="small muted">{formatDateAndTime(mark.markedAt)}</span>
-          </span>
-        </div>
-      )}
-      <div className="popup-actions">
-        <button className={`button review-button is-confirm ${mark?.state === "on" ? "is-selected" : ""}`} aria-pressed={mark?.state === "on"} disabled={!isOnline} onClick={() => onMark("on")}>
-          Encendido
-        </button>
-        <button className={`button review-button is-not-found ${mark?.state === "off" ? "is-selected" : ""}`} aria-pressed={mark?.state === "off"} disabled={!isOnline} onClick={() => onMark("off")}>
-          Apagado
-        </button>
-        {mark && (
-          <button className="text-link" disabled={!isOnline} onClick={() => onMark(null)}>
-            Quitar marca
-          </button>
-        )}
-      </div>
-      {!isOnline && <p className="small" style={{ color: "var(--adg-danger)", margin: "8px 0 0" }}>Sin conexión con el servidor.</p>}
-      {pastMarks.length > 0 && (
-        <div className="past-marks small muted">
-          <div>Marcas anteriores de hoy:</div>
-          {pastMarks.map((pastMark: PastControllerMark) => (
-            <div key={pastMark.markedAt}>
-              {formatClockTime(pastMark.markedAt)} · {CONTROLLER_MARK_LABELS[pastMark.state]} por <span title={pastMark.userName}>{firstNameOf(pastMark.userName)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
+// Who opened or marked the controller, and when. With the date: a mark lasts as long as the failure, which can be days.
+function controllerMarkTile(mark: ControllerMark): NoticeTile {
+  return {
+    iconName: mark.state === "viewed" ? "eye" : "traffic-light",
+    color: mark.state === "on" ? NOTICE_COLORS.good : mark.state === "off" ? NOTICE_COLORS.bad : NOTICE_COLORS.opened,
+    value: CONTROLLER_MARK_LABELS[mark.state],
+    title: `${CONTROLLER_MARK_LABELS[mark.state]} por ${mark.userName} ${formatDateAndTime(mark.markedAt)}`,
+  };
 }
 
 interface ControllerPopupProps {
@@ -857,86 +832,85 @@ interface ControllerPopupProps {
 
 // An Omnia controller that is not "On" (useControllerStatus): its status, since when this browser sees it so,
 // the plan and the roadside unit, as Omnia reports them.
-export function ControllerPopup({ controller, mark, pastMarks, isOnline, onMark, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null, busList }: ControllerPopupProps): ReactElement | null {
+export function ControllerPopup({ controller, mark, pastMarks = [], isOnline, onMark, now, onCopied, trafficLightSources = null, onOpenSource, serviceDirectory = null, busList }: ControllerPopupProps): ReactElement | null {
   if (!controller) return null;
   const color: string = controller.isAlarm ? controllerStatusColor(controller.status) : "#16a34a";
-  // "Copiar nombre" copies only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37".
-  const name: string = controller.intersection;
-  const sinceText: string = controller.alarmSince ? `${formatDateAndTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}` : controller.isAlarm ? "Antes de activar el monitoreo" : "—";
+  const sinceText: string = controller.alarmSince ? `${formatDateAndTime(controller.alarmSince)} · ${formatTimeAgo(controller.alarmSince, now)}` : controller.isAlarm ? "Antes de activar el monitoreo" : "";
+  const markAs = (state: ControllerMarkState | null): void => onMark(controller.identifier, state);
   return (
     <div className="popup">
-      <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" copyText={name} onCopied={onCopied} />
-      <div className="controller-state" style={{ ["--pin-color" as string]: color }}>{controller.status}</div>
-      <ControllerMarkSection mark={mark} pastMarks={pastMarks} isOnline={isOnline} onMark={(state: ControllerMarkState | null) => onMark(controller.identifier, state)} />
+      <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.identifier}`} badgeClass="is-controller" />
+      <NoticeRow tiles={[{ iconName: "traffic-light", color, value: mark ? `Omnia: ${controller.status}` : controller.status }, mark ? controllerMarkTile(mark) : null]} />
+      {!isOnline && <OfflineNotice />}
+      <ControllerWebNotice controller={controller} />
       <DetailTable
         rows={[
           ["Desde", sinceText],
           ["Plan", controller.plan],
-          ["Unidad", controller.roadsideUnitStatus],
-          ["Alarmas", controller.activeAlarmCount ? String(controller.activeAlarmCount) : ""],
-          ["Equipo", controller.identifier],
+          ...serviceNumberRows(controller, serviceDirectory, onCopied),
         ]}
       />
-      {busList}
-      <ServiceNumbersBlock controller={controller} directory={serviceDirectory} onCopied={onCopied} />
+      {/* The marks of today's earlier failures, which are not the state of the controller. */}
+      {pastMarks.length > 0 && (
+        <PopupSection title="Marcas anteriores de hoy">
+          {pastMarks.map((pastMark: PastControllerMark) => (
+            <div key={pastMark.markedAt}>
+              {formatClockTime(pastMark.markedAt)} · {CONTROLLER_MARK_LABELS[pastMark.state]} por <span title={pastMark.userName}>{firstNameOf(pastMark.userName)}</span>
+            </div>
+          ))}
+        </PopupSection>
+      )}
       <SourcesBlock sources={trafficLightSources} current="controller" onOpen={onOpenSource} />
-      <div className="popup-actions">
+      {serviceDirectory && serviceDirectory !== "error" && <ContactSection contacts={serviceDirectory.contacts} />}
+      <div className="popup-buses">{busList}</div>
+      <PopupFooter>
+        <ControllerMarkButton state="on" mark={mark} isOnline={isOnline} onMark={markAs} />
+        <ControllerMarkButton state="off" mark={mark} isOnline={isOnline} onMark={markAs} />
+        {/* Only the corner ("Mercedes y Fernández Crespo"), without "Controlador 23.37". */}
+        <CopyTextButton text={controller.intersection} onCopied={onCopied} />
         <ControllerWebButton controller={controller} />
-      </div>
+      </PopupFooter>
     </div>
   );
 }
 
-// The "Antel" and "UTE" sections of a controller popup: the controller's service numbers (click to copy) and the
-// contact an operator gives when the company asks for one (Gustavo Fleitas, operador 1, operadores' e-mail).
-// Matched by the code in Omnia's title (serviceNumbers.ts). Each company always shows: its numbers, or a message
-// saying none was found (or that the list is loading / could not be loaded).
-function ServiceNumbersBlock({ controller, directory, onCopied }: { controller: OmniaController; directory: ServiceDirectory | "error" | null; onCopied: (message: string, isSuccess: boolean) => void }): ReactElement {
+// The "Antel" and "UTE" rows of a controller: its service numbers (click to copy), matched by the code in Omnia's title
+// (serviceNumbers.ts). Each company always shows: its numbers, or why there are none.
+function serviceNumberRows(controller: OmniaController, directory: ServiceDirectory | "error" | null, onCopied: (message: string, isSuccess: boolean) => void): Array<[string, ReactNode]> {
   const loadedDirectory: ServiceDirectory | null = directory && directory !== "error" ? directory : null;
   const numbers = loadedDirectory?.byControllerCode.get(controller.codeNumber);
   const copyValue = async (value: string): Promise<void> => {
     const isCopied: boolean = await copyPlainText(value);
     onCopied(isCopied ? `Copiado: ${value}` : "No se pudo copiar", isCopied);
   };
-  const renderCompany = (title: string, serviceNumbers: string[], notes: string[] = []): ReactElement => {
-    const emptyMessage: string = directory === "error" ? "No se pudo cargar la lista de números" : !loadedDirectory ? "Cargando números…" : notes[0] ?? `No se encontró número ${title === "Antel" ? "de Antel" : "de UTE"} para este controlador`;
-    return (
-      <div className="service-company">
-        <div className="service-company-title">{title} · N.º de servicio</div>
-        {serviceNumbers.length ? (
-          <div className="service-values">
-            {serviceNumbers.map((serviceNumber: string) => (
-              <button key={serviceNumber} type="button" className="service-value" title="Copiar" onClick={() => void copyValue(serviceNumber)}>
-                {serviceNumber}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="small muted">{emptyMessage}</div>
-        )}
-        {serviceNumbers.length > 0 && notes.map((note: string) => <div key={note} className="small muted">{note}</div>)}
-      </div>
+  const companyValue = (serviceNumbers: string[], notes: string[] = []): ReactNode =>
+    serviceNumbers.length ? (
+      <>
+        <span className="service-values">
+          {serviceNumbers.map((serviceNumber: string) => (
+            <button key={serviceNumber} type="button" className="service-value" title="Copiar el número de servicio" onClick={() => void copyValue(serviceNumber)}>
+              {serviceNumber}
+            </button>
+          ))}
+        </span>
+        {notes.map((note: string) => <div key={note} className="small muted">{note}</div>)}
+      </>
+    ) : (
+      <span className="muted">{directory === "error" ? "No se pudo cargar la lista de números" : !loadedDirectory ? "Cargando números…" : notes[0] ?? "Sin número para este controlador"}</span>
     );
-  };
-  return (
-    <div className="service-block">
-      {renderCompany("Antel", numbers?.antel ?? [], numbers?.antelNotes ?? [])}
-      {renderCompany("UTE", numbers?.ute ?? [])}
-      {loadedDirectory && <ContactSection contacts={loadedDirectory.contacts} />}
-    </div>
-  );
+  return [["Antel", companyValue(numbers?.antel ?? [], numbers?.antelNotes ?? [])], ["UTE", companyValue(numbers?.ute ?? [])]];
 }
 
 // "Información de contacto": the two phone numbers and the e-mail an operator gives when Antel or UTE ask for a
-// contact. They are the same for every controller, so ServiceNumbersBlock shows them folded and a click opens them.
+// contact. They are the same for every controller, so they are folded and a click opens them.
 function ContactSection({ contacts }: { contacts: ServiceContacts }): ReactElement {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const sectionReference = useRevealOnOpen<HTMLDivElement>(isOpen);
   return (
-    <div ref={sectionReference} className={`contact-section ${isOpen ? "" : "is-collapsed"}`}>
+    <div ref={sectionReference} className={`popup-section contact-section ${isOpen ? "" : "is-collapsed"}`}>
       <button type="button" className="section-toggle" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
-        <span className="service-company-title grow">Información de contacto</span>
         <Icon name="chevron-down" size={16} className="section-chevron" />
+        <span className="popup-section-title grow">Información de contacto</span>
       </button>
       {isOpen && (
         <DetailTable
@@ -953,7 +927,7 @@ function ContactSection({ contacts }: { contacts: ServiceContacts }): ReactEleme
 
 // "Abrir web": opens the controller's own page in a new window (src/controllers/controllerWeb.ts). With the CGM
 // Conector up to date, the map first asks which of the two addresses answers and opens that one; if none does,
-// the window closes and the popup says the controller's web service is down. Without it (or with an older
+// the popup says the controller's web service is down (ControllerWebNotice). Without it (or with an older
 // one), the usual address opens directly and a link offers the other one.
 function ControllerWebButton({ controller }: { controller: OmniaController }): ReactElement {
   // "Abrir web" running its own search; otherwise the popup shows what the background check found
@@ -992,41 +966,37 @@ function ControllerWebButton({ controller }: { controller: OmniaController }): R
     }
   };
   return (
-    <>
-      <button className="button" onClick={() => void open()} title="Abre la página del controlador en una ventana nueva">
-        <Icon name="external-link" size={14} /> Abrir web
-      </button>
-      {state === "checking" && (
-        <div className="controller-web-status is-checking" role="status">
-          <span className="controller-web-spinner" aria-hidden="true"></span>
-          <span>Comprobando la web del controlador {controller.shortNumber}…</span>
-        </div>
-      )}
-      {state === "available" && (
-        <div className="controller-web-status is-available" role="status">
-          <Icon name="check" size={16} />
-          <span>La web del controlador {controller.shortNumber} está disponible.</span>
-        </div>
-      )}
-      {state === "down" && (
-        <div className="controller-web-down" role="status">
-          <Icon name="wifi-off" size={32} />
-          <div>
-            <strong>La web del controlador {controller.shortNumber} no responde.</strong>
-            <div className="small muted">Probé {primaryAddress.replace("http://", "")} y la página cgi: el servicio web del controlador está caído.</div>
-          </div>
-        </div>
-      )}
-      {!canCheck && (
-        <p className="small muted controller-web-note">
-          ¿No carga?{" "}
-          <a className="text-link" href={cgiAddress} target="_blank" rel="noopener noreferrer">
-            Probar la otra página
-          </a>
-          . Con CGM Conector {MINIMUM_CONNECTOR_VERSION} o más nuevo el mapa prueba solo cuál abre y avisa si el servicio está caído.
-        </p>
-      )}
-    </>
+    <button
+      type="button"
+      className="button"
+      onClick={() => void open()}
+      title={state === "checking" ? "Comprobando la web del controlador…" : state === "available" ? "La web del controlador está disponible" : "Abre la página del controlador en una ventana nueva"}
+    >
+      <Icon name={state === "checking" ? "refresh-cw" : "external-link"} size={14} className={state === "checking" ? "is-spinning" : ""} /> Abrir web
+    </button>
+  );
+}
+
+// What an operator has to know about the controller's page: that it is down, or how to try the other address when the map
+// cannot check by itself. When it works there is nothing to say.
+function ControllerWebNotice({ controller }: { controller: OmniaController }): ReactElement | null {
+  const webState: ControllerWebState | undefined = useControllerWebState(controller.identifier);
+  const [primaryAddress, cgiAddress] = controllerWebAddresses(controller.identifier);
+  if (connectorState() !== "current") {
+    return (
+      <p className="small muted popup-note">
+        ¿No carga la web?{" "}
+        <a className="text-link" href={cgiAddress} target="_blank" rel="noopener noreferrer" title={`Con CGM Conector ${MINIMUM_CONNECTOR_VERSION} o más nuevo el mapa prueba solo cuál abre y avisa si el servicio está caído.`}>
+          Probar la otra página
+        </a>
+      </p>
+    );
+  }
+  if (webState?.state !== "down") return null;
+  return (
+    <NoticeLine iconName="wifi-off" color={NOTICE_COLORS.bad}>
+      <strong>La web del controlador no responde.</strong> Probé {primaryAddress.replace("http://", "")} y la página cgi.
+    </NoticeLine>
   );
 }
 
@@ -1052,7 +1022,7 @@ function useTransportLineNames(coordinates: LatitudeLongitude | undefined): stri
   return lineNames;
 }
 
-// "Publicar en X": a single button. With one preset it publishes at once; with several it opens a short list of
+// "Publicar", with the logo of X: a single button. With one preset it publishes at once; with several it opens a short list of
 // them to pick from. Publishing opens the post with its text and copies its picture, to paste into it.
 // Choosing a post means it was published: the button then reads "Publicado" (kept in this browser, per place and
 // kind of post, for a day) and still lets the operator post again.
@@ -1092,8 +1062,8 @@ function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values
   const hasChoices: boolean = presets.length > 1;
   return (
     <div className="post-menu">
-      <button className={`button ${postedAt ? "is-posted" : ""}`} aria-expanded={hasChoices ? isOpen : undefined} onClick={() => (hasChoices ? setIsOpen(!isOpen) : publish(presets[0]))} title={postedAt ? `Publicado a las ${formatClockTime(postedAt)}. Tocá para publicar de nuevo` : hasChoices ? "Elegir el tipo de post" : presets[0].label}>
-        <Icon name={postedAt ? "check" : "send"} size={16} /> {postedAt ? "Publicado en X" : "Publicar en X"}{hasChoices && <Icon name="chevron-down" size={14} />}
+      <button aria-label={postedAt ? undefined : "Publicar en X"} className={`button ${postedAt ? "is-posted" : ""}`} aria-expanded={hasChoices ? isOpen : undefined} onClick={() => (hasChoices ? setIsOpen(!isOpen) : publish(presets[0]))} title={postedAt ? `Publicado a las ${formatClockTime(postedAt)}. Tocá para publicar de nuevo` : hasChoices ? "Elegir el tipo de post" : presets[0].label}>
+        <Icon name={postedAt ? "check" : "x-logo"} size={postedAt ? 14 : 12} /> {postedAt ? "Publicado en X" : "Publicar"}{hasChoices && <Icon name="chevron-down" size={14} />}
       </button>
       {hasChoices && isOpen && (
         <PostMenuList presets={presets} previewValues={values} listReference={menuReference} onPublish={publish} />
@@ -1119,7 +1089,7 @@ function CopyInfoButton({ text, onNotify }: { text: string | (() => Promise<stri
   };
   return (
     <button className="button" onClick={() => void copy()} disabled={isBusy}>
-      <Icon name={isBusy ? "refresh-cw" : "copy"} size={16} className={isBusy ? "is-spinning" : ""} /> Copiar información
+      <Icon name={isBusy ? "refresh-cw" : "copy"} size={14} className={isBusy ? "is-spinning" : ""} /> Copiar información
     </button>
   );
 }
@@ -1164,25 +1134,29 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
   const typedTexts: string[] = [...new Set(group.reports.map((report: TrafficLightReport) => report.locationText))];
   return (
     <div className="popup">
-      <PopupHeader iconName="traffic-light" color={TRAFFIC_LIGHT_COLORS[group.statusKind]} title={group.place.label || newest.locationText} eyebrow={`Semáforo · ${TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind]}`} copyText={group.place.label || newest.locationText} onCopied={onNotify} />
+      <PopupHeader iconName="traffic-light" color={TRAFFIC_LIGHT_COLORS[group.statusKind]} title={group.place.label || newest.locationText} eyebrow="Semáforo · Planilla" />
+      <NoticeRow
+        tiles={[
+          { iconName: "traffic-light", color: TRAFFIC_LIGHT_COLORS[group.statusKind], value: TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind] },
+          seenReport?.seen ? { iconName: "eye", color: NOTICE_COLORS.good, value: "Visto", title: `Visto por ${seenReport.seen.by || "alguien"} ${formatClockTime(seenReport.seen.at)}` } : null,
+        ]}
+      />
       {group.place.confidence === "doubtful" && (
-        <div className="place-warning">
-          <Icon name="triangle-alert" size={14} />
-          <span>Ubicación dudosa: la planilla dice <strong>"{typedTexts.join('", "')}"</strong>. Verificá el punto o corregí la celda.</span>
-        </div>
+        <NoticeLine iconName="triangle-alert" color={NOTICE_COLORS.warning}>
+          Ubicación dudosa: la planilla dice <strong>"{typedTexts.join('", "')}"</strong>. Verificá el punto o corregí la celda.
+        </NoticeLine>
       )}
       <DetailTable
         rows={[
           ["Motivo", newest.reason || "Sin motivo"],
-          ["Estado", newest.solvedNote || newest.status || "Sin gestión"],
+          ["Gestión", newest.solvedNote || (newest.status === TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind] ? "" : newest.status)],
           ["Notificado por", newest.notifiedBy],
           ["Último reporte", `${formatShortDateTime(newest.reportedAt)} · ${formatTimeAgo(newest.reportedAt)}`],
-          ["Reportes", group.reports.length > 1 ? `${group.reports.length} en los últimos 7 días` : ""],
-          ["Visto", seenReport?.seen ? `${seenReport.seen.by || "Alguien"} · ${formatClockTime(seenReport.seen.at)}` : ""],
         ]}
       />
       <SourcesBlock sources={trafficLightSources} current="sheet" onOpen={onOpenSource} />
-      {busList}
+      <div className="popup-buses">{busList}</div>
+      <PopupSection title={`Reportes de 7 días · ${group.reports.length}`}>
       <ul className="traffic-light-reports">
         {group.reports.slice(0, 8).map((report: TrafficLightReport) => (
           <li key={report.key} style={{ ["--report-color" as string]: TRAFFIC_LIGHT_COLORS[report.statusKind] }}>
@@ -1202,31 +1176,30 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
           </li>
         ))}
       </ul>
-      <div className="popup-actions">
+      </PopupSection>
+      <PopupFooter>
         {openKeys.length > 0 && !seenReport && (
-          <button className="text-link" onClick={() => onMark(openKeys, "seen")} title="Alguien lo está atendiendo: los nuevos reportes de esta esquina no vuelven a avisar">
-            Marcar visto
+          <button type="button" className="button state-button is-confirmed" onClick={() => onMark(openKeys, "seen")} title="Alguien lo está atendiendo: los nuevos reportes de esta esquina no vuelven a avisar">
+            <Icon name="eye" size={14} /> Visto
           </button>
         )}
         {openKeys.length > 0 ? (
-          <button className="text-link" onClick={() => onMark(openKeys, "solved")}>
-            Marcar solucionado
+          <button type="button" className="button state-button is-retired" onClick={() => onMark(openKeys, "solved")}>
+            <Icon name="check" size={14} /> Marcar como solucionado
           </button>
         ) : (
           solvedHereKeys.length > 0 && (
-            <button className="text-link" onClick={() => onMark(solvedHereKeys, "open")}>
-              Reabrir
+            <button type="button" className="button state-button is-retired" onClick={() => onMark(solvedHereKeys, "open")}>
+              <Icon name="undo" size={14} /> Reabrir
             </button>
           )
         )}
-        <button className="text-link" onClick={() => onMark(group.reports.map((report: TrafficLightReport) => report.key), "hidden")}>
-          Quitar del mapa
+        <CopyTextButton text={group.place.label || newest.locationText} onCopied={onNotify} />
+        <button type="button" className="button" onClick={() => onMark(group.reports.map((report: TrafficLightReport) => report.key), "hidden")}>
+          <Icon name="x" size={14} /> Quitar del mapa
         </button>
-      </div>
-      {/* Like the Waze drawer: "Publicar en X" stays pinned at the bottom of the drawer whatever loads above it. */}
-      <div className="popup-actions is-pinned">
         <PostButtons presets={TRAFFIC_LIGHT_PRESETS} values={{ place: group.place.label || newest.locationText, obstruction: "", direction: "", hasPoliceNearby }} onNotify={onNotify} />
-      </div>
+      </PopupFooter>
     </div>
   );
 }
@@ -1251,7 +1224,7 @@ export function PlacePopup({ place, nearbyCameras, onPickCamera, onClear }: Plac
   return (
     <div className="popup">
       <PopupHeader iconName={place.streetLines.length ? "route" : "map-pin"} color="#121212" title={place.title} eyebrow={place.subtitle} />
-      <div className="eyebrow" style={{ marginTop: 12 }}>Cámaras cercanas</div>
+      <PopupSection title="Cámaras cercanas">
       {nearbyCameras.length === 0 ? (
         <p className="small muted">No hay cámaras a menos de 1 km.</p>
       ) : (
@@ -1267,11 +1240,12 @@ export function PlacePopup({ place, nearbyCameras, onPickCamera, onClear }: Plac
           ))}
         </ul>
       )}
-      <div className="popup-actions">
-        <button className="text-link" onClick={onClear}>
-          Quitar del mapa
+      </PopupSection>
+      <PopupFooter>
+        <button type="button" className="button" onClick={onClear}>
+          <Icon name="x" size={14} /> Quitar del mapa
         </button>
-      </div>
+      </PopupFooter>
     </div>
   );
 }
@@ -1291,17 +1265,14 @@ export function OwnPointPopup({ point, notice, busList, onRemove }: OwnPointPopu
   if (!point) return null;
   return (
     <div className="popup">
-      <PopupHeader iconName={OWN_POINT_ICON} color={OWN_POINT_COLOR} title={point.street || "Punto en el mapa"} eyebrow="Mi punto · solo en esta PC" />
-      <PopupSection title="Ubicación">
-        <DetailTable rows={[["Calle", streetLookup.location.streetName || point.street], ["Entre", crossStreetsRow(streetLookup)]]} />
-      </PopupSection>
-      {notice && <p className="small muted">{notice}</p>}
-      {busList}
-      <div className="popup-actions is-pinned">
+      <PopupHeader iconName={OWN_POINT_ICON} color={OWN_POINT_COLOR} title={streetLookup.location.streetName || point.street || "Punto en el mapa"} subtitle={cornersSubtitle(streetLookup)} eyebrow="Mi punto · solo en esta PC" />
+      {notice && <NoticeLine iconName="info" color={NOTICE_COLORS.warning}>{notice}</NoticeLine>}
+      <div className="popup-buses">{busList}</div>
+      <PopupFooter>
         <button type="button" className="button" onClick={() => onRemove(point.identifier)} title="También borra sus grabaciones">
           <Icon name="x" size={16} /> Quitar punto
         </button>
-      </div>
+      </PopupFooter>
     </div>
   );
 }
@@ -1324,8 +1295,8 @@ function SourcesBlock({ sources, current, onOpen }: SourcesBlockProps): ReactEle
   if (!sheetGroup && !controller && !wazeFaults.length) return null;
   const earliestFault: number = Math.min(...wazeFaults.map((alert: WazeAlertFeature) => alert.publishedAt));
   return (
-    <div className="sources-block">
-      <div className="field-label">Fuentes en esta esquina</div>
+    <div className="popup-section sources-block">
+      <h4 className="popup-section-title">Fuentes en esta esquina</h4>
       {sheetGroup && (
         <button type="button" className="source-line" onClick={() => onOpen?.({ kind: "trafficLight", identifier: sheetGroup.identifier })}>
           <span className="source-name">Planilla</span>

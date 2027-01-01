@@ -1,4 +1,4 @@
-// Line icons used across the app: Lucide (ISC license, https://lucide.dev) plus one custom traffic-light glyph.
+// Line icons used across the app: Lucide (ISC license, https://lucide.dev) plus one custom traffic-light glyph and the logo of X.
 // `iconSvgMarkup` returns an SVG string for Leaflet divIcons (src/map/markers.ts), and the `Icon`
 // component renders the same SVG inside React components such as the sidebar and drawers.
 import type { ReactElement } from "react";
@@ -11,6 +11,8 @@ Object.assign(ICON_PATHS, {"bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /> 
 Object.assign(ICON_PATHS, {"plus": "<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />"});
 Object.assign(ICON_PATHS, {"copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />"});
 Object.assign(ICON_PATHS, {"bus": "<path d=\"M8 6v6\" /> <path d=\"M15 6v6\" /> <path d=\"M2 12h19.6\" /> <path d=\"M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3\" /> <circle cx=\"7\" cy=\"18\" r=\"2\" /> <path d=\"M9 18h5\" /> <circle cx=\"16\" cy=\"18\" r=\"2\" />"});
+// The logo of X, which Lucide does not have: Simple Icons (CC0, https://simpleicons.org). It is a filled shape.
+Object.assign(ICON_PATHS, {"x-logo": "<path fill=\"currentColor\" stroke=\"none\" d=\"M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z\"/>"});
 // The vote for the application's name (src/components/NameVotePanel.tsx).
 Object.assign(ICON_PATHS, {"vote": "<path d=\"m9 12 2 2 4-4\" /> <path d=\"M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z\" /> <path d=\"M22 19H2\" />"});
 // UTE power outages (src/ute/useUteOutages.ts): toasts and the sidebar switch.
@@ -27,7 +29,6 @@ Object.assign(ICON_PATHS, {
 
 Object.assign(ICON_PATHS, {
   "thumbs-up": "<path d=\"M7 10v12\" /> <path d=\"M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z\" />",
-  "send": "<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\" /> <path d=\"m21.854 2.147-10.94 10.939\" />",
   "chevron-down": "<path d=\"m6 9 6 6 6-6\" />",
   "table": "<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />",
   "info": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 16v-4\" /> <path d=\"M12 8h.01\" />"

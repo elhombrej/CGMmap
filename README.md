@@ -4,10 +4,10 @@ React + Leaflet map of CCTV cameras (Google My Maps), Waze reports, live Montevi
 travel times. Operators share one live view: when someone marks an accident or stopped vehicle as
 **Visto** or **No ubicable**, everyone sees who did it, the pin stops blinking and gets a green or red ring.
 Opening an event's popup marks it as opened for everyone: the pin stops blinking and gets a light blue
-ring until someone decides, and the popup lists who opened it ("Abierto por").
+ring until someone decides, and its "Abierto" notice says who opened it under the mouse.
 Omnia controllers work the same way: opening one gives it a light blue ring, and **Encendido** / **Apagado** in its popup a
-green or red one. A mark belongs to one failure: it stays, for days if needed, until someone changes it, clicks "Quitar
-marca", or the controller comes back (`src/controllers/controllerMarks.ts`). The marks of today's earlier failures are then
+green or red one. A mark belongs to one failure: it stays, for days if needed, until someone changes it, clicks "Deshacer",
+or the controller comes back (`src/controllers/controllerMarks.ts`). The marks of today's earlier failures are then
 listed in its "Detalle" as information. The marks do not change Omnia, and a controller out of "On" keeps blinking under
 its ring.
 The search box in the top bar finds streets, street numbers, corners ("Rivera y Artigas") and places in
@@ -171,23 +171,28 @@ Polling pauses while the tab is hidden. Apps Script keeps the shared state witho
 The sidebar tiles open their own right drawers, which load their information as soon as they are opened:
 
 - **Tiempos de viaje:** the minutes to publish and the raw Acyclica table.
-- **"Se retiró":** an accident or stopped vehicle that leaves Waze goes off the map and the report at once. One that an
+- **"Marcar como retirado":** an accident or stopped vehicle that leaves Waze goes off the map and the report at once. One that an
   operator marks with the button in "Detalle" (`action: "solve"`, shared, with "Deshacer") leaves the report and stays
   faded on the map for 10 minutes, so it can be taken back. A later Waze report there is a new incident, with its own
   notice, unless Waze only dropped it for less than 10 minutes. In a Waze report of a traffic light the button is "Ya
   funciona": it takes the fault off everyone's map.
-- **Accident or stopped vehicle:** "Cambiar a accidente" / "Cambiar a vehículo detenido" in "Detalle" changes what an
+- **Accident or stopped vehicle:** "Cambiar", in the "Tipo" notice of "Detalle", changes what an
   incident is for everyone (`action: "changeKind"`, `src/waze/incidentKind.ts`). Waze's own kind is kept apart, so the
   next refresh does not undo it, and another Waze report of the same incident gets the changed kind too.
+- **Order of "Detalle":** every type has the place, the notices in one row, the table, the sections, and all its buttons
+  pinned at the bottom (`src/components/FeaturePopup.tsx`: `PopupHeader`, `NoticeRow`, `PopupFooter`). Nothing is said twice.
 - **Reporte de comunicación:** two tabs in a drawer that can be resized and opens on the first one.
   - **Documento:** the daily "Reporte de tránsito" for the 16:45 and 17:30 deliveries, one document shared by
     everybody, downloaded as Word or PDF (`src/dayReport/`). Date, time and travel times fill in by themselves, and a
     download reads the latest travel times first.
     Controllers that are off or flashing and accidents marked "Visto" and still active in Waze go in alone, and leave
     when they end, unless an operator added them; the rest of the day is offered to
-    add with a click, and congestions and stopped vehicles have "Agregar al reporte" in "Detalle", Monday to Friday until 18:00.
+    add with a click, with the 15 worst congestions of the
+    map at that moment. A row only has its text: what it comes from shows in the lists to add.
     The "Afectación" of an accident says what it blocks and in which direction ("Obstruye 2 carriles al Norte"): the
     same two dropdowns as in its "Detalle" on the map, filled in the same way and shared by everybody in both places.
+    In "Detalle", "Carril" has a row to say if it is 1 or 2, also for stopped vehicles; "Copiar información" and the
+    line of a stopped vehicle in "Observaciones" say it too. "Copiar fila" writes 2 as the sheet's "Dos carriles".
     The "Motivo" of a traffic light starts empty: the operator picks it from a list or writes another one.
     The day's events, controllers and edits are Script Properties `dr:<day>:...` (`apps-script/DayReport.gs`), read
     with `?src=dayreport` and deleted on a later day. The controllers come from browsers with the CGM Conector.
@@ -195,7 +200,7 @@ The sidebar tiles open their own right drawers, which load their information as 
 - **Validar planes** (needs CGM Conector): the signal plan each corner of the
   operators' sheet was running at 08:00 or 17:00 today, against the expected one. The corners and expected
   plans are in `src/planCheck/expectedPlans.ts`; edit that file when the sheet changes. "Copiar columna"
-  pastes the 1 / 0 column and the operator's name into the sheet, "Copiar correo" the exceptions table
+  pastes the 1 / 0 column and the operator's name into the sheet, "Copiar excepciones" the exceptions table
   into Outlook.
 
 ## Local testing
