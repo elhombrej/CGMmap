@@ -839,7 +839,7 @@ export function ControllerPopup({ controller, mark, pastMarks = [], isOnline, on
   const markAs = (state: ControllerMarkState | null): void => onMark(controller.identifier, state);
   return (
     <div className="popup">
-      <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" />
+      <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.identifier}`} badgeClass="is-controller" />
       <NoticeRow tiles={[{ iconName: "traffic-light", color, value: mark ? `Omnia: ${controller.status}` : controller.status }, mark ? controllerMarkTile(mark) : null]} />
       {!isOnline && <OfflineNotice />}
       <ControllerWebNotice controller={controller} />
@@ -847,9 +847,6 @@ export function ControllerPopup({ controller, mark, pastMarks = [], isOnline, on
         rows={[
           ["Desde", sinceText],
           ["Plan", controller.plan],
-          ["Unidad", controller.roadsideUnitStatus],
-          ["Alarmas", controller.activeAlarmCount ? String(controller.activeAlarmCount) : ""],
-          ["Equipo", controller.identifier],
           ...serviceNumberRows(controller, serviceDirectory, onCopied),
         ]}
       />
