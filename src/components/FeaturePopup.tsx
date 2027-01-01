@@ -553,7 +553,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         rows={[
           ["Ciudad", cityIfNotMontevideo(source.city)],
           ["Descripción", source.description === title ? "" : source.description],
-          ["Publicado", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
+          ["Inicio", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
           ...reportChoiceRows(choices, changeChoices, isPriority),
         ]}
       />
