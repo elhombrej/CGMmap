@@ -592,9 +592,9 @@ button, input, select { font: inherit; color: inherit; }
 /* The marks of an incident or a controller (StateButton and ControllerMarkButton in FeaturePopup.tsx): one colour each. */
 .state-button.is-confirmed { --state-color: var(--review-confirmed); }
 .state-button.is-not_found { --state-color: var(--review-not-found); }
-.state-button.is-retired { --state-color: var(--adg-teal-ink); }
-.state-button { border-color: var(--state-color); color: var(--state-color); }
-.state-button:hover:not(:disabled) { border-color: var(--state-color); background: var(--state-color); color: var(--adg-bg); }
+/* "Marcar como retirado" and "Marcar como solucionado" look like the other buttons. */
+.state-button:not(.is-retired) { border-color: var(--state-color); color: var(--state-color); }
+.state-button:not(.is-retired):hover:not(:disabled) { border-color: var(--state-color); background: var(--state-color); color: var(--adg-bg); }
 .text-link { border: 0; background: none; padding: 0; cursor: pointer; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--adg-teal-ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Travel-times drawer (wide right panel) ---------- */
