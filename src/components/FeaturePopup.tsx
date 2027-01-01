@@ -265,13 +265,11 @@ const NOTICE_COLORS = {
 
 // One colored notice. In a row with others it is a small tile; alone it is a line across the popup.
 interface NoticeTile {
-  // Left out where the icon says it all (the logo of X).
-  label?: string;
   iconName: string;
   color: string;
   value: string;
   detail?: ReactNode;
-  // The whole text, for the mouse: the tiles are narrow.
+  // Who did it and when, in full, for the mouse: the tiles are narrow.
   title?: string;
   actions?: Array<{ label: string; title: string; isDisabled?: boolean; onClick: () => void }>;
 }
@@ -283,8 +281,8 @@ function NoticeRow({ tiles }: { tiles: Array<NoticeTile | null> }): ReactElement
   return (
     <div className={`notice-row ${shown.length === 1 ? "is-single" : ""}`}>
       {shown.map((tile: NoticeTile) => (
-        <div key={tile.label ?? tile.iconName} className="notice" style={{ ["--notice-color" as string]: tile.color }} title={tile.title}>
-          <span className="notice-label"><Icon name={tile.iconName} size={12} />{tile.label && <span>{tile.label}</span>}</span>
+        <div key={`${tile.iconName} ${tile.value}`} className="notice" style={{ ["--notice-color" as string]: tile.color }} title={tile.title}>
+          <Icon name={tile.iconName} size={14} />
           <strong>{tile.value}</strong>
           {tile.detail && <span className="notice-detail">{tile.detail}</span>}
           {tile.actions && (
@@ -370,26 +368,23 @@ function StateButton({ mark, isMarked, isDisabled, onToggle }: StateButtonProps)
   );
 }
 
-// The last thing that happened to the incident: "Abierto" (everyone who opened it, in order), then "Visto" or
+// The last thing that happened to the incident: "Abierto" (the first who opened it, and how many more), then "Visto" or
 // "No ubicable", then "Retirado". When it ended does not matter to the operators, so that one has no time.
-const LISTED_VIEWERS: number = 2;
 function stateTile(trackedEvent: TrackedEvent): NoticeTile {
   const { review, viewers = [], solvedBy } = trackedEvent;
-  if (!trackedEvent.isActive) return { label: "Estado", iconName: MARKS.retired.iconName, color: MARKS.retired.color, value: MARKS.retired.label, detail: solvedBy ? firstNameOf(solvedBy) : "de Waze" };
+  if (!trackedEvent.isActive) return { iconName: MARKS.retired.iconName, color: MARKS.retired.color, value: MARKS.retired.label, detail: solvedBy ? firstNameOf(solvedBy) : "de Waze" };
   const people: Array<{ userName: string; at: number }> = review
     ? [{ userName: review.reviewerName, at: review.reviewedAt }]
     : viewers.map((viewer: EventViewer) => ({ userName: viewer.userName, at: viewer.viewedAt }));
   const value: string = review ? MARKS[review.status].label : people.length ? "Abierto" : "Pendiente";
   return {
-    label: "Estado",
     iconName: review ? MARKS[review.status].iconName : "eye",
     color: review ? MARKS[review.status].color : people.length ? NOTICE_COLORS.opened : NOTICE_COLORS.warning,
     value,
     title: people.length ? `${value} por ${people.map(({ userName, at }) => `${userName} ${formatClockTime(at)}`).join(", ")}` : undefined,
     detail: people.length > 0 && (
       <>
-        {people.slice(0, LISTED_VIEWERS).map(({ userName, at }) => <span key={userName}>{firstNameOf(userName)} <span className="muted">{formatClockTime(at)}</span></span>)}
-        {people.length > LISTED_VIEWERS && <span>y {people.length - LISTED_VIEWERS} más</span>}
+        <span>{firstNameOf(people[0].userName)} <span className="muted">{people.length > 1 ? `y ${people.length - 1} más` : formatClockTime(people[0].at)}</span></span>
       </>
     ),
   };
@@ -462,14 +457,13 @@ interface AlertPopupProps {
 function pointTile(trackedEvent: TrackedEvent, onStart?: (identifier: string, coordinates: LatitudeLongitude) => void, onReset?: (identifier: string) => void): NoticeTile {
   const isCorrected: boolean = Boolean(trackedEvent.validatedCoordinates);
   return {
-    label: "Punto",
     iconName: "map-pin",
     color: NOTICE_COLORS.neutral,
-    value: isCorrected ? "Corregido" : "De Waze",
-    detail: isCorrected && <span>{firstNameOf(trackedEvent.validatedBy ?? "")} {trackedEvent.validatedAt && <span className="muted">{formatClockTime(trackedEvent.validatedAt)}</span>}</span>,
+    value: isCorrected ? "Corregido" : "Punto Waze",
+    title: isCorrected ? `Corregido por ${trackedEvent.validatedBy ?? ""} ${trackedEvent.validatedAt ? formatClockTime(trackedEvent.validatedAt) : ""}` : undefined,
     actions: [
       { label: "Reubicar", title: "¿El punto del incidente es incorrecto? Reubicar", onClick: () => onStart?.(trackedEvent.identifier, trackedEvent.coordinates) },
-      ...(isCorrected ? [{ label: "Usar el de Waze", title: "Volver a la ubicación de Waze", onClick: () => onReset?.(trackedEvent.identifier) }] : []),
+      ...(isCorrected ? [{ label: "Volver", title: "Volver a la ubicación de Waze", onClick: () => onReset?.(trackedEvent.identifier) }] : []),
     ],
   };
 }
@@ -479,11 +473,10 @@ function kindTile(trackedEvent: TrackedEvent, isOnline: boolean, onChangeKind: (
   const { kind, wazeKind, correctedBy, correctedAt } = trackedEvent;
   const newKind: PriorityEventKind = otherIncidentKind(kind);
   return {
-    label: "Tipo",
     iconName: trackedEvent.iconName,
     color: NOTICE_COLORS.neutral,
     value: incidentKindLabel(kind),
-    detail: wazeKind && <span>{firstNameOf(correctedBy ?? "")} {correctedAt && <span className="muted">{formatClockTime(correctedAt)}</span>}</span>,
+    title: wazeKind ? `Cambiado por ${correctedBy ?? ""} ${correctedAt ? formatClockTime(correctedAt) : ""}` : undefined,
     actions: [{ label: "Cambiar", title: `Cambiar a ${incidentKindLabel(newKind).toLowerCase()}, para todos`, isDisabled: !isOnline, onClick: () => onChangeKind(trackedEvent, newKind) }],
   };
 }
@@ -632,7 +625,7 @@ export function WorkPopup({ work, onNotify, hasPoliceNearby = false }: { work: V
   return (
     <div className="popup">
       <PopupHeader iconName="construction" color={work.color} title={work.streets} eyebrow={`Vía pública · ${work.kindLabel}`} />
-      <NoticeRow tiles={[work.stateLabel ? { label: "Estado", iconName: "construction", color: work.color, value: work.stateLabel } : null]} />
+      <NoticeRow tiles={[work.stateLabel ? { iconName: "construction", color: work.color, value: work.stateLabel } : null]} />
       <DetailTable
         rows={[
           ["Fechas", work.dateText],
@@ -800,7 +793,7 @@ export function SensorPopup({ sensor, now, onCopied }: SensorPopupProps): ReactE
   return (
     <div className="popup">
       <PopupHeader iconName={iconName} color={SENSOR_COLORS[state]} title={sensor.name} eyebrow="Sensor Acyclica" badgeClass="is-sensor" />
-      <NoticeRow tiles={[{ label: "Estado", iconName, ...stateNotice }]} />
+      <NoticeRow tiles={[{ iconName, ...stateNotice }]} />
       <DetailTable rows={[["Último dato", lastReportText], ["Dispositivo", `N.º ${sensor.identifier}`]]} />
       <PopupFooter>
         <CopyTextButton text={sensor.name} onCopied={onCopied} />
@@ -830,7 +823,6 @@ function ControllerMarkButton({ state, mark, isOnline, onMark }: { state: "on" |
 // Who opened or marked the controller, and when. With the date: a mark lasts as long as the failure, which can be days.
 function controllerMarkTile(mark: ControllerMark): NoticeTile {
   return {
-    label: "Marca",
     iconName: mark.state === "viewed" ? "eye" : "traffic-light",
     color: mark.state === "on" ? NOTICE_COLORS.good : mark.state === "off" ? NOTICE_COLORS.bad : NOTICE_COLORS.opened,
     value: CONTROLLER_MARK_LABELS[mark.state],
@@ -868,7 +860,7 @@ export function ControllerPopup({ controller, mark, pastMarks = [], isOnline, on
   return (
     <div className="popup">
       <PopupHeader iconName="traffic-light" color={color} title={controller.intersection} eyebrow={`Controlador ${controller.shortNumber} · Omnia`} badgeClass="is-controller" />
-      <NoticeRow tiles={[{ label: "Omnia", iconName: "traffic-light", color, value: controller.status }, mark ? controllerMarkTile(mark) : null]} />
+      <NoticeRow tiles={[{ iconName: "traffic-light", color, value: mark ? `Omnia: ${controller.status}` : controller.status }, mark ? controllerMarkTile(mark) : null]} />
       {!isOnline && <OfflineNotice />}
       <ControllerWebNotice controller={controller} />
       <DetailTable
@@ -1168,8 +1160,8 @@ export function TrafficLightPopup({ group, onMark, onNotify, hasPoliceNearby = f
       <PopupHeader iconName="traffic-light" color={TRAFFIC_LIGHT_COLORS[group.statusKind]} title={group.place.label || newest.locationText} eyebrow="Semáforo · Planilla" />
       <NoticeRow
         tiles={[
-          { label: "Estado", iconName: "traffic-light", color: TRAFFIC_LIGHT_COLORS[group.statusKind], value: TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind] },
-          seenReport?.seen ? { label: "Marca", iconName: "eye", color: NOTICE_COLORS.good, value: "Visto", detail: <span>{firstNameOf(seenReport.seen.by || "Alguien")} <span className="muted">{formatClockTime(seenReport.seen.at)}</span></span> } : null,
+          { iconName: "traffic-light", color: TRAFFIC_LIGHT_COLORS[group.statusKind], value: TRAFFIC_LIGHT_STATUS_LABELS[group.statusKind] },
+          seenReport?.seen ? { iconName: "eye", color: NOTICE_COLORS.good, value: "Visto", detail: <span>{firstNameOf(seenReport.seen.by || "Alguien")} <span className="muted">{formatClockTime(seenReport.seen.at)}</span></span> } : null,
         ]}
       />
       {group.place.confidence === "doubtful" && (
