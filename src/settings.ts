@@ -69,7 +69,7 @@ export interface UserSettings {
   // "Buses OTTO" in the sidebar: the buses that carry a camera, and their drawer. The two options under it are
   // independent: draw every connected bus, and draw the ones on their way to the selected incident.
   showCameraBuses: boolean;
-  // "Ingresar solo con una cuenta compartida" (on by default): the map signs in to OTTO by itself (src/busCameras/ottoAccounts.ts).
+  // "Usar una cuenta compartida automáticamente" (on by default): the map signs in to OTTO by itself (src/busCameras/ottoAccounts.ts).
   usesSharedOttoAccounts: boolean;
   showAllCameraBuses: boolean;
   showApproachingCameraBuses: boolean;
@@ -101,9 +101,6 @@ export interface UserSettings {
   hasSeenTrafficLightLayer: boolean;
   // Where the details of a clicked map item show: the side drawer (default) or a floating popup on the map.
   detailStyle: "drawer" | "popup";
-  // When the OTTO update announcement was closed in this browser (OttoUpdateDialog), which is also the time of the
-  // reminder in "Recientes"; 0 until then.
-  ottoUpdateSeenAt: number;
   // When this browser saw the message about marking incidents that are gone (KeepTrafficUpdatedDialog.tsx); 0 until then.
   keepTrafficUpdatedSeenAt: number;
   // Set once this browser's sidebar sections were folded to the default of only "Capas" open.
@@ -174,7 +171,6 @@ const DEFAULT_SETTINGS: UserSettings = {
   hasFoldedSections: true,
   hasHiddenHazardsAndWeather: true,
   hasLevelFourNotices: true,
-  ottoUpdateSeenAt: 0,
   keepTrafficUpdatedSeenAt: 0,
 };
 

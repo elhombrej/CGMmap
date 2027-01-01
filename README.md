@@ -14,12 +14,6 @@ The search box in the top bar finds streets, street numbers, corners ("Rivera y 
 Montevideo through the free IDE Uruguay address API (direcciones.ide.uy, no key), and also lists matching
 cameras. A picked place gets a pin and a popup with the five nearest cameras.
 
-## Announcements
-
-`src/components/OttoUpdateDialog.tsx` introduces the OTTO update, with confetti, the first time each browser opens the map
-with it, unless the operator is already signed in to OTTO. "Recientes" then keeps a reminder to sign in to OTTO, until the operator signs in or clears it; "Listo" points out the "Buses OTTO" row for three
-seconds (`src/components/SwitchSpotlight.tsx`; in local development the Waze row stands in for it where OTTO is out of reach).
-
 ## Vote for the application's name
 
 The button at the bottom right of the map (`src/components/NameVotePanel.tsx`) opens by itself on every visit. Each operator has one
