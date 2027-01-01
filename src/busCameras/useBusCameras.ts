@@ -265,8 +265,8 @@ interface BusRoute {
 }
 
 export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): BusCameras {
-  const { isOn, showAll, incidentPoint, cityBusesByKey, refreshCityBuses, onOpenBus } = options;
-  const session: OttoSession = useOttoSession(isOn, options.usesSharedAccounts);
+  const { isOn, usesSharedAccounts, showAll, incidentPoint, cityBusesByKey, refreshCityBuses, onOpenBus } = options;
+  const session: OttoSession = useOttoSession(isOn, usesSharedAccounts);
   const { sessionKey, isOwnAccount, signInWithOwnAccount, reportEnded } = session;
   const [platformBuses, setPlatformBuses] = useState<CameraBusStatus[]>([]);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
@@ -369,8 +369,9 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
       } catch (error) {
         if (isCancelled) return;
         if (error instanceof BusCameraRefusedError) {
-          // The key stopped working. A shared account is replaced by itself; the operator is told about their own.
-          if (isOwnAccount) setErrorMessage(`La sesión de cámaras se cerró (código ${error.code}). Ingresá de nuevo.`);
+          // The key stopped working. A shared account is replaced by itself; the operator is told about their own only when
+          // no shared one takes over.
+          if (isOwnAccount && !usesSharedAccounts) setErrorMessage(`La sesión de cámaras se cerró (código ${error.code}). Ingresá de nuevo.`);
           reportEnded(sessionKey);
           return;
         }
@@ -393,7 +394,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
       cancelTimer();
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
-  }, [sessionKey, isOwnAccount, isWatching, isKeptUpToDate, reportEnded]);
+  }, [sessionKey, isOwnAccount, usesSharedAccounts, isWatching, isKeptUpToDate, reportEnded]);
 
   const buses: CameraBusStatus[] = useMemo(() => platformBuses.map((bus: CameraBusStatus) => withNewestPosition(bus, cityBusesByKey)), [platformBuses, cityBusesByKey]);
 
