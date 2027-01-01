@@ -3,7 +3,7 @@
 // and src/components/BusCamerasDrawer.tsx shows it above the videos. The data comes from
 // src/busCameras/useBusCameras.ts.
 
-import type { ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import type { ApproachingBus, BusCameras } from "../busCameras/useBusCameras";
 import { Icon } from "../icons";
 
@@ -11,28 +11,37 @@ interface ApproachingBusListProps {
   busCameras: BusCameras;
   // The bus marked on the map.
   chosenIdentifier: string | null;
-  // In "Detalle" the text about why there is none goes under its own title, like the other sections.
-  hasTitle?: boolean;
+  // In "Detalle" it is a section that folds, like "Grabaciones".
+  isFoldable?: boolean;
   onLocate: (identifier: string, coordinates: [number, number]) => void;
 }
 
-export function ApproachingBusList({ busCameras, chosenIdentifier, hasTitle = false, onLocate }: ApproachingBusListProps): ReactElement | null {
-  const { approachingBuses, approachingSummary, hasNoApproachingBuses, pointLinesNote } = busCameras;
+export function ApproachingBusList({ busCameras, chosenIdentifier, isFoldable = false, onLocate }: ApproachingBusListProps): ReactElement | null {
+  const { approachingBuses, approachingSummary, hasNoApproachingBuses, pointLines } = busCameras;
+  // The buses are shown from the start; the lines of the point, when no bus is coming, only after a click.
+  const [isBusListOpen, setIsBusListOpen] = useState<boolean>(true);
+  const [isLineListOpen, setIsLineListOpen] = useState<boolean>(false);
   if (hasNoApproachingBuses) {
-    const summary: ReactElement = <div className={`status-line approaching-none ${approachingSummary.isError ? "is-error" : ""}`} role="status">{approachingSummary.message}</div>;
-    if (!hasTitle) return summary;
+    const { message, isError } = approachingSummary;
+    if (!isFoldable) return <div className={`status-line approaching-none ${isError ? "is-error" : ""}`} role="status">{message}{pointLines && ` ${pointLines}.`}</div>;
+    const title: string = message.replace(/\.$/, "");
     return (
-      <section className={`approaching-empty ${approachingSummary.isError ? "is-error" : ""}`} aria-label="Buses con cámara">
-        <h3 className="approaching-buses-title">Buses con cámara</h3>
-        {summary}
+      <section className={`approaching-empty ${isError ? "is-error" : ""}`} aria-label="Buses con cámara">
+        {pointLines
+          ? <FoldingTitle isOpen={isLineListOpen} onChangeOpen={setIsLineListOpen}>{title}</FoldingTitle>
+          : <h3 className="approaching-buses-title" role="status">{title}</h3>}
+        {pointLines && isLineListOpen && <p className="approaching-lines">{pointLines}</p>}
       </section>
     );
   }
   if (!approachingBuses.length) return null;
+  const title: string = `Van al punto · ${approachingBuses.length}`;
   return (
     <section className="approaching-buses" aria-label="Buses que van al punto">
-      <h3 className="approaching-buses-title">Van al punto · {approachingBuses.length}{pointLinesNote}</h3>
-      {approachingBuses.map((bus: ApproachingBus) => (
+      {isFoldable
+        ? <FoldingTitle isOpen={isBusListOpen} onChangeOpen={setIsBusListOpen}>{title}</FoldingTitle>
+        : <h3 className="approaching-buses-title">{title}</h3>}
+      {(!isFoldable || isBusListOpen) && approachingBuses.map((bus: ApproachingBus) => (
         <button
           key={bus.identifier}
           type="button"
@@ -46,5 +55,15 @@ export function ApproachingBusList({ busCameras, chosenIdentifier, hasTitle = fa
         </button>
       ))}
     </section>
+  );
+}
+
+// The title of the section in "Detalle": a click shows or hides what is under it.
+function FoldingTitle({ isOpen, onChangeOpen, children }: { isOpen: boolean; onChangeOpen: (isOpen: boolean) => void; children: ReactNode }): ReactElement {
+  return (
+    <button type="button" className="section-toggle" aria-expanded={isOpen} onClick={() => onChangeOpen(!isOpen)}>
+      <span className="popup-section-title grow">{children}</span>
+      <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={16} className="section-chevron" />
+    </button>
   );
 }

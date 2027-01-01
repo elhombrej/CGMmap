@@ -566,8 +566,11 @@ button, input, select { font: inherit; color: inherit; }
 .popup-buses:empty { display: none; }
 .popup-buses.is-without-lines .approaching-empty:not(.is-error) { display: none; }
 .popup .approaching-buses, .popup .incident-recordings { margin: 0; padding: 0; border: 0; }
-.popup .approaching-none { display: block; margin: 0; padding: 0; border: 0; font-size: 12.5px; }
-.popup .approaching-none::before { display: none; }
+.popup-buses .popup-section-title, .popup .approaching-empty .approaching-buses-title { margin: 0; }
+.popup .approaching-empty.is-error .approaching-buses-title { color: var(--adg-danger); }
+/* Why there is no bus is a sentence, written as one so that it fits in a line. */
+.popup .approaching-empty .popup-section-title, .popup .approaching-empty .approaching-buses-title { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+.approaching-lines { margin: 4px 0 0; color: var(--adg-muted-fg); }
 .popup .approaching-bus { padding: 5px 0; border-left: 0; border-top: 1px solid var(--adg-border); font-size: 12.5px; }
 .popup .approaching-bus.is-chosen { box-shadow: -3px 0 0 #facc15; }
 .popup .incident-recordings-title { margin: 0; }

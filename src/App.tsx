@@ -1345,11 +1345,11 @@ export function App(): ReactElement {
   const detailBusList: ReactNode = useMemo(
     () => (isDetailDrawerStyle ? (
       <>
-        <ApproachingBusList hasTitle busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
+        <ApproachingBusList key={selection?.identifier} isFoldable busCameras={busCameras} chosenIdentifier={chosenBusIdentifier} onLocate={locateCameraBus} />
         {selectedIncident && <IncidentRecordings key={selectedIncident.identifier} incident={selectedIncident} recordings={incidentRecordings} map={map} isOpen={isRecordingListOpen} onChangeOpen={changeRecordingListOpen} />}
       </>
     ) : null),
-    [isDetailDrawerStyle, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, isRecordingListOpen, changeRecordingListOpen],
+    [isDetailDrawerStyle, selection?.identifier, busCameras, chosenBusIdentifier, locateCameraBus, selectedIncident, incidentRecordings, map, isRecordingListOpen, changeRecordingListOpen],
   );
   // The shared "Reporte de tránsito" document, read while it or an incident is open: both show and change the "Afectación".
   const dayReport = useDayReport(isCommunicationOpen || selectedIncident !== undefined, settings.userName, notify);

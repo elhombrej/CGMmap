@@ -91,8 +91,8 @@ export interface BusCameras {
   hasNoApproachingBuses: boolean;
   // The buses on their way to the incident, nearest first; empty while that option is off.
   approachingBuses: ApproachingBus[];
-  // The lines that pass by the incident, as " (líneas 103, 110)" to follow a text; "" while unknown or when none does.
-  pointLinesNote: string;
+  // The lines that pass by the incident, as "Líneas 103, 110"; "" while unknown or when none does.
+  pointLines: string;
   // Why the route of the chosen bus is not drawn; "" when it is, or while it loads.
   routeProblem: string;
   hasLoaded: boolean;
@@ -613,10 +613,10 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     recordRepeatedDiagnostic("posiciones", `${ages.length} buses, edad mediana ${ages[Math.floor(ages.length / 2)]} s, ${fromCityCount} tomadas de la ciudad, ${buses.filter((bus: CameraBusStatus) => bus.cityBus).length} con línea`);
   }, [busPositions, buses]);
 
-  const pointLinesNote: string = useMemo(() => {
+  const pointLines: string = useMemo(() => {
     const lineNames: string[] = [...new Set((currentRoutes?.routes ?? []).map((route: TransportRoutePath) => route.lineName).filter(Boolean))]
       .sort((first: string, second: string) => first.localeCompare(second, "es", { numeric: true }));
-    return lineNames.length ? ` (${lineNames.length === 1 ? "línea" : "líneas"} ${lineNames.join(", ")})` : "";
+    return lineNames.length ? `${lineNames.length === 1 ? "Línea" : "Líneas"} ${lineNames.join(", ")}` : "";
   }, [currentRoutes]);
 
   const approachingSummary: ApproachingBusesSummary = useMemo(() => {
@@ -625,12 +625,12 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
     if (currentRoutes.hasFailed) return { message: "No se pudieron leer los recorridos de la Intendencia.", isError: true };
     if (!currentRoutes.routes.length) return { message: "Ninguna línea de transporte pasa por el punto.", isError: false };
     const [nearestBus]: ApproachingBus[] = approachingList;
-    if (!nearestBus) return { message: `Ningún bus con cámara va hacia el punto ahora${pointLinesNote}.`, isError: false };
+    if (!nearestBus) return { message: "Ningún bus con cámara va hacia el punto ahora.", isError: false };
     return {
       message: `${approachingList.length === 1 ? "1 bus va" : `${approachingList.length} buses van`} hacia el punto. El más cercano, ${nearestBus.label}, a ${nearestBus.distance}.`,
       isError: false,
     };
-  }, [incidentPoint, currentRoutes, hasLoaded, approachingList, pointLinesNote]);
+  }, [incidentPoint, currentRoutes, hasLoaded, approachingList]);
 
   const hasNoApproachingBuses: boolean = routesPoint !== null && !approachingList.length;
 
@@ -643,7 +643,7 @@ export function useBusCameras(map: L.Map | null, options: BusCamerasOptions): Bu
   const { userName, automaticState: automaticSignInState } = session;
   // The same object until something changes, so the drawer is not rendered again with every update of the page.
   return useMemo(
-    () => ({ sessionKey, userName, isOwnAccount, automaticSignInState, buses: shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, pointLinesNote, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
-    [sessionKey, userName, isOwnAccount, automaticSignInState, shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, pointLinesNote, routeProblem, hasLoaded, errorMessage, signIn, signOut],
+    () => ({ sessionKey, userName, isOwnAccount, automaticSignInState, buses: shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingBuses: approachingList, pointLines, routeProblem, hasLoaded, errorMessage, signIn, signOut }),
+    [sessionKey, userName, isOwnAccount, automaticSignInState, shownBuses, busPositions, isWatching, approachingSummary, hasNoApproachingBuses, approachingList, pointLines, routeProblem, hasLoaded, errorMessage, signIn, signOut],
   );
 }
