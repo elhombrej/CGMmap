@@ -211,13 +211,15 @@ interface PopupHeaderProps {
   badgeClass?: string;
   // Under the title, what places it better: "entre Rivera y Soca".
   subtitle?: string;
+  // At the right end, across from the badge: what the other drivers say (DriversScore).
+  aside?: ReactNode;
 }
 
 // Every variant of the popup keeps the same order: PopupHeader (the type and the place, which nothing below repeats),
 // NoticeRow (the colored notices), DetailTable, sections, and PopupFooter with all the buttons.
 
 // Round badge plus the type, the place and its corners.
-function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "", subtitle = "" }: PopupHeaderProps): ReactElement {
+function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeClass = "", subtitle = "", aside }: PopupHeaderProps): ReactElement {
   const ringClass: string =
     ringState === "confirmed" ? "is-confirmed" : ringState === "not_found" ? "is-not-found" : ringState === "viewed" ? "is-viewed" : "";
   return (
@@ -230,7 +232,24 @@ function PopupHeader({ iconName, color, title, eyebrow, ringState = null, badgeC
         <div className="popup-title">{title}</div>
         {subtitle && <div className="popup-subtitle">{subtitle}</div>}
       </div>
+      {aside}
     </div>
+  );
+}
+
+// The thumbs up of a Waze report. The feed sends "nThumbsUp" as 0 for every report, so the number is Waze's "confidence",
+// its score from 0 to 10 for the reactions of other drivers. A real count shows under the mouse if Waze ever sends one.
+function DriversScore({ alert, wazeFetchedAt }: { alert: WazeAlertFeature; wazeFetchedAt: number | null }): ReactElement {
+  const { confidence, thumbsUpCount } = alert;
+  const explanation: string = [
+    `Apoyo de otros conductores según Waze: ${confidence} de 10`,
+    thumbsUpCount > 0 ? `${thumbsUpCount} ${thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : "",
+    wazeFetchedAt ? `actualizado ${formatTimeAgo(wazeFetchedAt)}` : "",
+  ].filter(Boolean).join(" · ");
+  return (
+    <span className="drivers-score" role="img" aria-label={explanation} title={explanation}>
+      <Icon name="thumbs-up" size={18} /> {confidence}
+    </span>
   );
 }
 
@@ -518,7 +537,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
   const isPostRequired: boolean | null = isCrash && transportLineNames !== null ? transportLineNames.length > 0 : null;
   return (
     <div className="popup">
-      <PopupHeader iconName={source.iconName} color={source.color} title={title} subtitle={cornersSubtitle(streetLookup)} eyebrow={eyebrow} ringState={ringState} />
+      <PopupHeader iconName={source.iconName} color={source.color} title={title} subtitle={cornersSubtitle(streetLookup)} eyebrow={eyebrow} ringState={ringState} aside={alert && <DriversScore alert={alert} wazeFetchedAt={wazeFetchedAt} />} />
       <NoticeRow
         tiles={[
           isPriority && trackedEvent ? stateTile(trackedEvent) : null,
@@ -535,15 +554,6 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
           ["Ciudad", cityIfNotMontevideo(source.city)],
           ["Descripción", source.description === title ? "" : source.description],
           ["Publicado", source.publishedAt ? `${formatClockTime(source.publishedAt)} · ${formatTimeAgo(source.publishedAt)}` : ""],
-          ["Confiabilidad", alert ? `${alert.reliability}/10` : ""],
-          // The feed sends "nThumbsUp" as 0 for every report, so Waze's "confidence" (its score from other drivers'
-          // reactions) is what tells whether anyone backed the report. A real count shows if Waze ever sends one.
-          [
-            "Conductores",
-            alert
-              ? `${alert.confidence}/10${alert.thumbsUpCount > 0 ? ` · ${alert.thumbsUpCount} ${alert.thumbsUpCount === 1 ? "confirmación" : "confirmaciones"}` : ""}${wazeFetchedAt ? ` · actualizado ${formatTimeAgo(wazeFetchedAt)}` : ""}`
-              : "",
-          ],
           ...reportChoiceRows(choices, changeChoices, isPriority),
         ]}
       />

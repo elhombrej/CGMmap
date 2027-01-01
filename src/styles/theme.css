@@ -519,6 +519,8 @@ button, input, select { font: inherit; color: inherit; }
 .popup { --popup-side: 18px; display: flex; flex-direction: column; gap: 12px; padding: 14px var(--popup-side); }
 .popup-head { display: flex; align-items: center; gap: 12px; padding-right: 18px; }
 .popup-head .eyebrow { letter-spacing: .18em; }
+.drivers-score { display: inline-flex; align-items: center; gap: 5px; flex: none; margin-left: auto; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: help; }
+.drivers-score .icon { color: var(--adg-muted-fg); }
 .popup-title { font-size: 15px; font-weight: 600; line-height: 1.3; }
 .popup-subtitle { font-size: 12.5px; line-height: 1.35; color: var(--adg-muted-fg); }
 .popup-copy-name { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 6px; padding: 3px; border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: 0.55; cursor: pointer; }
@@ -587,6 +589,8 @@ button, input, select { font: inherit; color: inherit; }
 .detail-panel .panel-header { padding-left: 16px; }
 .detail-panel .panel-scroll { display: flex; flex-direction: column; }
 .detail-panel .popup { --popup-side: 16px; flex: 1 0 auto; padding: 12px var(--popup-side); }
+/* The close button of the floating window needs that room; the drawer has its own header. */
+.detail-panel .popup-head { padding-right: 0; }
 .detail-panel .popup-head .event-badge { width: 32px; height: 32px; }
 .detail-panel .popup-actions.is-pinned { position: sticky; bottom: 0; z-index: 1; margin-top: auto; margin-bottom: -12px; background: var(--adg-bg); }
 /* The marks of an incident or a controller (StateButton and ControllerMarkButton in FeaturePopup.tsx): one colour each. */

@@ -25,6 +25,7 @@ export const VERSION_CHANGES: VersionChanges[] = [
     date: "2027-01-01",
     changes: [
       "Detalle tiene el mismo orden para todo: el lugar, los avisos en una sola fila, los datos y todos los botones abajo.",
+      "El pulgar arriba a la derecha muestra el apoyo de otros conductores al reporte, de 0 a 10 según Waze.",
       "En Notificaciones, las etiquetas muestran solo el estado. Quién lo marcó y a qué hora se ve al pasar el mouse, también en Detalle.",
       "“OTTO disponible” aparece en Notificaciones cuando un bus con cámara va hacia el incidente.",
       "Los encabezados de Capas, Detalle y Notificaciones son más bajos, para dejar más lugar.",
