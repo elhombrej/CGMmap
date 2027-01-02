@@ -112,6 +112,9 @@ export interface TrackedEvent {
   // "Retirado" by an operator, while Waze may still list it. The browser then treats it as ended (useSharedState.ts).
   solvedAt?: number;
   solvedBy?: string;
+  // When and by whom it was last published on X ("Publicar" in "Detalle").
+  postedAt?: number;
+  postedBy?: string;
   // The kind an operator gave it ("Cambiar a…"), which counts over Waze's `kind` (src/waze/incidentKind.ts).
   correctedKind?: PriorityEventKind;
   correctedBy?: string;
@@ -325,6 +328,13 @@ export interface ChangeKindRequest {
   action: "changeKind";
   eventIdentifiers: string[];
   kind: PriorityEventKind;
+  userName: string;
+}
+
+// Body of the POST sent when an operator publishes an incident on X: every report of it gets the mark.
+export interface PostedRequest {
+  action: "posted";
+  eventIdentifiers: string[];
   userName: string;
 }
 

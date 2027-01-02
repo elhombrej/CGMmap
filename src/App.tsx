@@ -1085,6 +1085,13 @@ export function App(): ReactElement {
     if (await sendKind(identifiers, kind)) notify(`Cambiado a ${incidentKindLabel(kind).toLowerCase()} para todos`, true);
   }, [sendKind, sharedTrackedEvents, notify]);
 
+  // "Publicar" of an accident or stopped vehicle: everyone sees it as published on X.
+  const sendPosted = sharedState.sendPosted;
+  const handlePosted = useCallback((trackedEvent: TrackedEvent): void => {
+    if (!settingsReference.current.userName) setIsNameDialogOpen(true);
+    else void sendPosted(incidentIdentifiersOf(trackedEvent, trackedEvent.identifier));
+  }, [sendPosted]);
+
   // "Reubicar": the operator drags the point of an accident or stopped vehicle to where it really is. The point is
   // saved for everyone (validatedCoordinates), and later reports near it join the same incident (eventGroups.ts).
   const sendRelocation = sharedState.sendRelocation;
@@ -1339,6 +1346,7 @@ export function App(): ReactElement {
           onReview={handleReview}
           onSolve={(trackedEvent: TrackedEvent, isSolved: boolean) => void handleSolve(trackedEvent, isSolved)}
           onChangeKind={(trackedEvent: TrackedEvent, kind: PriorityEventKind) => void handleChangeKind(trackedEvent, kind)}
+          onPosted={handlePosted}
           relocation={relocation}
           onStartRelocation={startRelocation}
           onSaveRelocation={() => void saveRelocation()}
@@ -1375,7 +1383,7 @@ export function App(): ReactElement {
     return <CameraPopup camera={camerasByIdentifier.get(selection.identifier)} onCopied={notify} />;
     // `now` keeps "hace X min" inside the popup current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, transportHit, alertsByIdentifier, retiredAlert, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, handleChangeKind, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, sharedState.controllerMarkHistory, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
+  }, [selection, transportHit, alertsByIdentifier, retiredAlert, eventsByIdentifier, linesByIdentifier, camerasByIdentifier, isOnline, handleReview, handleSolve, handleChangeKind, handlePosted, notify, now, pickedPlace, nearbyCameras, pickCamera, clearPlace, worksByIdentifier, operatorFirstName, selectedNearbyWork, openWork, sensorsByIdentifier, controllersByIdentifier, sharedState.controllerMarks, sharedState.controllerMarkHistory, handleControllerMark, hasPoliceNearSelection, wazeSnapshot, trafficLightGroupsByIdentifier, markTrafficLights, relocation, startRelocation, saveRelocation, resetRelocation, selectionTrafficLightSources, openSource, removeWazeFaults, detailBusList, ownPoints.points, removeOwnPoint, settings.showCameraBuses, busCameras.sessionKey, reportEditing]);
 
   // Opens an event from the drawer or a toast: pan there at the current zoom and show its popup with the review buttons.
   const openEvent = useCallback((eventIdentifier: string): void => {

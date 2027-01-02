@@ -173,6 +173,8 @@ The sidebar tiles open their own right drawers, which load their information as 
 - **Accident or stopped vehicle:** "Cambiar", in the "Tipo" notice of "Detalle", changes what an
   incident is for everyone (`action: "changeKind"`, `src/waze/incidentKind.ts`). Waze's own kind is kept apart, so the
   next refresh does not undo it, and another Waze report of the same incident gets the changed kind too.
+- **Published on X:** "Publicar" marks an accident or stopped vehicle as published for everyone (`action: "posted"`), and
+  its X notice in "Detalle" then says "Publicado" instead of "Requerido" or "No requerido".
 - **Order of "Detalle":** every type has the place, the notices in one row, the table, the sections, and all its buttons
   pinned at the bottom (`src/components/FeaturePopup.tsx`: `PopupHeader`, `NoticeRow`, `PopupFooter`). Nothing is said twice.
 - **Reporte de comunicación:** two tabs in a drawer that can be resized and opens on the first one.

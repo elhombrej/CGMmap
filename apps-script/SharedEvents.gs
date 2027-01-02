@@ -80,6 +80,7 @@ function doPost(event) {
     if (request.action === "recordingDownload") return jsonOutput(downloadRecording(request));
     if (request.action === "solve") return jsonOutput(saveSolvedEvents(request));
     if (request.action === "changeKind") return jsonOutput(saveChangedKind(request));
+    if (request.action === "posted") return jsonOutput(savePostedEvents(request));
     if (request.action !== "review" && request.action !== "view" && request.action !== "comment" && request.action !== "relocate") return jsonOutput({ error: "unknown action" });
     const reviewerName = String(request.userName || "").trim().slice(0, 40);
     if (!reviewerName) return jsonOutput({ error: "Ingresá tu nombre antes de marcar un evento." });
@@ -140,6 +141,14 @@ function saveChangedKind(request) {
     item.correctedBy = userName;
     item.correctedAt = Date.now();
     item.correctedOrigin = item.validatedCoordinates || item.coordinates;
+  });
+}
+
+// POST {"action":"posted", eventIdentifiers}: an operator published the incident on X. The newest post counts.
+function savePostedEvents(request) {
+  return changeSharedEvents(request, (item, userName) => {
+    item.postedAt = Date.now();
+    item.postedBy = userName;
   });
 }
 
@@ -321,7 +330,7 @@ function trimEventsToBudget(events) {
   let totalBytes = 0;
   events.forEach((item) => { totalBytes += storedSize(item); });
   if (totalBytes <= EVENT_STORAGE_BUDGET_BYTES) return [];
-  const hasOperatorWork = (item) => Boolean(item.review || item.validatedCoordinates || item.correctedKind || (item.comments && item.comments.length));
+  const hasOperatorWork = (item) => Boolean(item.review || item.validatedCoordinates || item.correctedKind || item.postedAt || (item.comments && item.comments.length));
   const candidates = events
     .filter((item) => !item.isActive)
     .sort((first, second) =>

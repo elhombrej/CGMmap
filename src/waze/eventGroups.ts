@@ -208,6 +208,9 @@ export function groupEvents(activeEvents: TrackedEvent[], isCombining: boolean, 
     const newestReview: TrackedEvent["review"] = incidentReports
       .flatMap((report: TrackedEvent) => (report.review ? [report.review] : []))
       .sort((first, second) => second.reviewedAt - first.reviewedAt)[0] ?? null;
+    const newestPost: TrackedEvent | undefined = incidentReports
+      .filter((report: TrackedEvent) => report.postedAt)
+      .sort((first: TrackedEvent, second: TrackedEvent) => (second.postedAt ?? 0) - (first.postedAt ?? 0))[0];
     const viewers = incidentReports.flatMap((report: TrackedEvent) => report.viewers ?? []);
     events.push({
       ...leader,
@@ -215,6 +218,8 @@ export function groupEvents(activeEvents: TrackedEvent[], isCombining: boolean, 
       memberIdentifiers: members.map((member: TrackedEvent) => member.identifier),
       incidentIdentifiers: group ? [...group.members.keys()] : [leader.identifier],
       review: newestReview,
+      postedAt: newestPost?.postedAt,
+      postedBy: newestPost?.postedBy,
       viewers: viewers.filter((viewer, index: number) => viewers.findIndex((other) => other.userName === viewer.userName) === index),
       comments: incidentReports.flatMap((report: TrackedEvent) => report.comments ?? []).sort((first, second) => first.createdAt - second.createdAt),
     });
