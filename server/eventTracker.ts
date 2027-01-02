@@ -71,6 +71,8 @@ export class EventTracker {
           validatedAt: previous?.validatedAt,
           solvedAt: previous?.solvedAt,
           solvedBy: previous?.solvedBy,
+          postedAt: previous?.postedAt,
+          postedBy: previous?.postedBy,
           correctedKind: previous?.correctedKind,
           correctedBy: previous?.correctedBy,
           correctedAt: previous?.correctedAt,
@@ -131,6 +133,13 @@ export class EventTracker {
   setSolved(eventIdentifiers: string[], isSolved: boolean, userName: string): TrackedEvent[] | null {
     const targets: TrackedEvent[] = this.listEvents().filter((trackedEvent: TrackedEvent) => eventIdentifiers.includes(trackedEvent.identifier));
     targets.forEach((target: TrackedEvent) => this.store({ ...target, solvedAt: isSolved ? Date.now() : undefined, solvedBy: isSolved ? userName : undefined }));
+    return targets.length ? this.listEvents() : null;
+  }
+
+  // "Publicado" in X on every report of an incident (savePostedEvents in SharedEvents.gs).
+  setPosted(eventIdentifiers: string[], userName: string): TrackedEvent[] | null {
+    const targets: TrackedEvent[] = this.listEvents().filter((trackedEvent: TrackedEvent) => eventIdentifiers.includes(trackedEvent.identifier));
+    targets.forEach((target: TrackedEvent) => this.store({ ...target, postedAt: Date.now(), postedBy: userName }));
     return targets.length ? this.listEvents() : null;
   }
 

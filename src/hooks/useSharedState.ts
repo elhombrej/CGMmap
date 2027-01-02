@@ -22,7 +22,7 @@
 // "Visto" / "No ubicable" popup buttons call `sendReview`, and App calls `sendView` when a popup opens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ControllerMark, ControllerMarkHistory, ControllerMarkRequest, ControllerMarkResetRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, OutdatedControllerMark, PriorityEventKind, ReviewRequest, ChangeKindRequest, CommentRequest, RelocateRequest, SolveRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
+import type { ControllerMark, ControllerMarkHistory, ControllerMarkRequest, ControllerMarkResetRequest, ControllerMarkResponse, ControllerMarks, ControllerMarkState, LatitudeLongitude, EventReview, EventViewer, OutdatedControllerMark, PriorityEventKind, ReviewRequest, ChangeKindRequest, CommentRequest, PostedRequest, RelocateRequest, SolveRequest, ViewRequest, ReviewResponse, ReviewStatus, SharedStateResponse, TrackedEvent, WazeSnapshot } from "../../shared/types";
 import { parseWazeFeed } from "../../shared/wazeParser";
 import { fetchApiText, postApiJson } from "../api";
 import { startBackgroundTimer } from "../backgroundTimer";
@@ -56,6 +56,8 @@ export interface SharedState {
   sendSolved: (eventIdentifiers: string[], isSolved: boolean) => Promise<boolean>;
   // Makes every report of an incident an accident or a stopped vehicle, whatever Waze says. Resolves to false when not saved.
   sendKind: (eventIdentifiers: string[], kind: PriorityEventKind) => Promise<boolean>;
+  // Marks every report of an incident as published on X. Resolves to false when not saved.
+  sendPosted: (eventIdentifiers: string[]) => Promise<boolean>;
   sendView: (eventIdentifier: string) => void;
   // Marks a controller On or Off, records that it was opened ("viewed"), or removes its mark (null). `status` is what
   // Omnia reports for it now.
@@ -445,9 +447,23 @@ export function useSharedState(userName: string, onNewEvents: (newEvents: Tracke
     }
   }, [applyEvents, reportError]);
 
+  const sendPosted = useCallback(async (eventIdentifiers: string[]): Promise<boolean> => {
+    const request: PostedRequest = { action: "posted", eventIdentifiers, userName: userNameReference.current };
+    try {
+      const response: ReviewResponse = await postApiJson<ReviewResponse>(request);
+      if (response.error) reportError(response.error);
+      else if (response.events) applyEvents(response.events, response.serverTime);
+      return !response.error;
+    } catch (error) {
+      reportError("No se pudo guardar: " + (error instanceof Error ? error.message : String(error)));
+      return false;
+    }
+  }, [applyEvents, reportError]);
+
   return {
     sendComment,
     sendKind,
+    sendPosted,
     sendSolved,
     sendRelocation,
     connectionState,
