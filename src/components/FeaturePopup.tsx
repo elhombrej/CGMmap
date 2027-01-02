@@ -444,6 +444,8 @@ interface AlertPopupProps {
   onSolve: (trackedEvent: TrackedEvent, isSolved: boolean) => void;
   // "Cambiar a accidente" / "Cambiar a vehículo detenido", for everyone.
   onChangeKind: (trackedEvent: TrackedEvent, kind: PriorityEventKind) => void;
+  // It was just published on X with the button: saves the mark for everyone.
+  onPosted: (trackedEvent: TrackedEvent) => void;
   operatorFirstName: string;
   onNotify: (message: string, isOk: boolean) => void;
   // Set by App when a work of the "vía pública" list is close to this report.
@@ -513,13 +515,16 @@ function NearbyWorkNote({ nearbyWork, onOpenWork }: { nearbyWork: NearbyWork; on
 
 // A Waze report. Priority reports (accident, stopped vehicle) also get the shared review block.
 // `alert` is undefined when the popup was opened from the history for an event that already left the feed.
-export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, onChangeKind, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
+export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, onChangeKind, onPosted, operatorFirstName, onNotify, nearbyWork, onOpenWork, wazeFetchedAt = null, hasPoliceNearby = false, trafficLightSources = null, onOpenSource, onRemoveWazeFaults, relocation, onStartRelocation, onSaveRelocation, onCancelRelocation, onResetRelocation, busList, reportEditing }: AlertPopupProps): ReactElement | null {
   const source = alert ?? trackedEvent;
   const streetLookup: StreetLocationState = useStreetLocation(source?.coordinates, source?.street ?? "");
   const location: StreetLocation = streetLookup.location;
   const isCrash: boolean = (alert?.priorityKind ?? trackedEvent?.kind) === "accident";
   const rowKeys: string[] = (trackedEvent?.incidentIdentifiers ?? [source?.identifier ?? ""]).map(eventRowKey);
   const [choices, changeChoices] = useSharedReportChoices({ alert, trackedEvent }, source?.identifier ?? "", isCrash && trackedEvent !== undefined, rowKeys, eventRowKey(source?.identifier ?? ""), reportEditing, onNotify);
+  // By report and not by place: another incident at the same corner has to be published too.
+  const [ownPostedAt, markPostedHere] = usePostedMark(`incident@${trackedEvent?.identifier ?? source?.identifier ?? ""}`);
+  const postedAt: number | null = trackedEvent?.postedAt ?? ownPostedAt;
   const transportLineNames: string[] | null = useTransportLineNames(isCrash ? source?.coordinates : undefined);
   if (!source) return null;
   const isPriority: boolean = Boolean(alert?.priorityKind ?? trackedEvent);
@@ -536,13 +541,18 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
   const isRelocating: boolean = canRelocate && relocation?.identifier === trackedEvent?.identifier;
   // Whether a crash has to be published on X: only on a bus route. Nothing is said while that is unknown.
   const isPostRequired: boolean | null = isCrash && transportLineNames !== null ? transportLineNames.length > 0 : null;
+  const postTile: NoticeTile | null = postedAt
+    ? { iconName: "x-logo", color: NOTICE_COLORS.good, value: "Publicado", title: `Publicado en X${trackedEvent?.postedAt && trackedEvent.postedBy ? ` por ${trackedEvent.postedBy}` : ""} a las ${formatClockTime(postedAt)}` }
+    : isPostRequired === null
+      ? null
+      : { iconName: "x-logo", color: isPostRequired ? NOTICE_COLORS.good : NOTICE_COLORS.optional, value: isPostRequired ? "Requerido" : "No requerido", title: isPostRequired ? "Publicar en X es requerido" : "Publicar en X no es requerido" };
   return (
     <div className="popup">
       <PopupHeader iconName={source.iconName} color={source.color} title={title} subtitle={cornersSubtitle(streetLookup)} eyebrow={eyebrow} ringState={ringState} aside={alert && <DriversScore alert={alert} wazeFetchedAt={wazeFetchedAt} />} />
       <NoticeRow
         tiles={[
           isPriority && trackedEvent ? stateTile(trackedEvent) : null,
-          isPostRequired === null ? null : { iconName: "x-logo", color: isPostRequired ? NOTICE_COLORS.good : NOTICE_COLORS.optional, value: isPostRequired ? "Requerido" : "No requerido", title: isPostRequired ? "Publicar en X es requerido" : "Publicar en X no es requerido" },
+          postTile,
           isPriority && trackedEvent?.isActive ? kindTile(trackedEvent, isOnline, onChangeKind) : null,
           canRelocate && trackedEvent ? pointTile(trackedEvent, onStartRelocation, onResetRelocation) : null,
         ]}
@@ -607,6 +617,7 @@ export function AlertPopup({ alert, trackedEvent, isOnline, onReview, onSolve, o
         )}
         {(alert?.priorityKind ?? trackedEvent?.kind) && (
           <PostButtons
+            posted={{ at: postedAt, onPosted: () => { markPostedHere(); if (trackedEvent) onPosted(trackedEvent); } }}
             presets={(alert?.priorityKind ?? trackedEvent?.kind) === "accident" ? CRASH_PRESETS : SLOW_TRAFFIC_PRESETS}
             values={{ place: [location.streetName || source.street, location.crossStreetBefore && location.crossStreetAfter ? `entre ${location.crossStreetBefore} y ${location.crossStreetAfter}` : location.crossStreetBefore ? `y ${location.crossStreetBefore}` : ""].filter(Boolean).join(" "), obstruction: choices.obstruction, direction: choices.direction, hasPoliceNearby }}
             onNotify={onNotify}
@@ -1030,8 +1041,9 @@ function useTransportLineNames(coordinates: LatitudeLongitude | undefined): stri
 
 // "Publicar", with the logo of X: a single button. With one preset it publishes at once; with several it opens a short list of
 // them to pick from. Publishing opens the post with its text and copies its picture, to paste into it.
-// Choosing a post means it was published: the button then reads "Publicado" (kept in this browser, per place and
-// kind of post, for a day) and still lets the operator post again.
+// Choosing a post means it was published: the button then reads "Publicado en X" and still lets the operator post again.
+// Of an accident or stopped vehicle everyone sees it (`postedAt` of the event); the rest is kept in this browser, per
+// place and kind of post, for a day.
 const POSTED_STORAGE_KEY: string = "cgm.postedOnX";
 const POSTED_KEEP_MILLISECONDS: number = 24 * 60 * 60 * 1000;
 function readPostedKeys(): Record<string, number> {
@@ -1044,26 +1056,37 @@ function readPostedKeys(): Record<string, number> {
   }
 }
 
-function PostButtons({ presets, values, onNotify }: { presets: XPreset[]; values: PostValues; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
-  const postKey: string = `${presets.map((preset: XPreset) => preset.label).join("|")}@${values.place}`;
+// When something was published from this browser, and the function that marks it as published now.
+function usePostedMark(postKey: string): [number | null, () => void] {
   const [postedAt, setPostedAt] = useState<number | null>(() => readPostedKeys()[postKey] ?? null);
   useEffect(() => {
     setPostedAt(readPostedKeys()[postKey] ?? null);
   }, [postKey]);
-  const menuReference = useRevealOnOpen<HTMLDivElement>(isOpen);
-  const publish = (preset: XPreset, imageFile: string = preset.imageFile): void => {
-    setIsOpen(false);
+  const markPosted = (): void => {
     const now: number = Date.now();
     setPostedAt(now);
     try {
       localStorage.setItem(POSTED_STORAGE_KEY, JSON.stringify({ ...readPostedKeys(), [postKey]: now }));
     } catch {
-      // Storage can be full or blocked: the button still shows "Publicado" for this popup.
+      // Storage can be full or blocked: the button still shows "Publicado en X" for this popup.
     }
+  };
+  return [postedAt, markPosted];
+}
+
+// `posted` comes from an incident, whose mark is shared; without it the button keeps its own in this browser.
+function PostButtons({ presets, values, onNotify, posted }: { presets: XPreset[]; values: PostValues; posted?: { at: number | null; onPosted: () => void }; onNotify: (message: string, isSuccess: boolean) => void }): ReactElement {
+  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [ownPostedAt, markPostedHere] = usePostedMark(`${presets.map((preset: XPreset) => preset.label).join("|")}@${values.place}`);
+  const postedAt: number | null = posted ? posted.at : ownPostedAt;
+  const menuReference = useRevealOnOpen<HTMLDivElement>(isOpen);
+  const publish = (preset: XPreset, imageFile: string = preset.imageFile): void => {
+    setIsOpen(false);
     void publishOnX(preset, values, imageFile).then((hasImage: boolean) =>
       onNotify(hasImage ? "Imagen copiada: pegala en el post de X (Cmd/Ctrl+V)" : "No se pudo copiar la imagen: adjuntala a mano", hasImage),
     );
+    if (posted) posted.onPosted();
+    else markPostedHere();
   };
   const hasChoices: boolean = presets.length > 1;
   return (

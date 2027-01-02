@@ -30,6 +30,7 @@ import { handleTravelTimesHistoryRequest, readTravelTimesHistory } from "./trave
 import { SharedCache } from "./sharedCache.js";
 import { CONTROLLER_MARKS_KEY, createControllerMarkStore, type ControllerMarkStore } from "./controllerMarks.js";
 import { EventTracker, EVENT_KEY_PREFIX } from "./eventTracker.js";
+import type { PostedRequest } from "../shared/types.js";
 
 // Optional .env file with API_PORT, APPS_SCRIPT_URL and WAZE_POLL_SECONDS (see .env.example).
 try {
@@ -293,7 +294,7 @@ async function handleGet(requestUrl: URL, response: ServerResponse): Promise<voi
 async function handlePost(request: IncomingMessage, response: ServerResponse): Promise<void> {
   let rawBody: string = "";
   for await (const chunk of request) rawBody += chunk;
-  let reviewRequest: ReviewRequest | ViewRequest | CommentRequest | RelocateRequest | SolveRequest | ChangeKindRequest;
+  let reviewRequest: ReviewRequest | ViewRequest | CommentRequest | RelocateRequest | SolveRequest | ChangeKindRequest | PostedRequest;
   try {
     const parsedBody: { action?: string; token?: string; userName?: unknown; password?: unknown } = JSON.parse(rawBody);
     // The one call that needs no token: it is how the page gets one.
@@ -314,16 +315,20 @@ async function handlePost(request: IncomingMessage, response: ServerResponse): P
     if (historyAnswer !== undefined) return sendJson(response, historyAnswer);
     const recordingAnswer: unknown = handleRecordingRequest(parsedBody);
     if (recordingAnswer !== undefined) return sendJson(response, recordingAnswer);
-    reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest | SolveRequest | ChangeKindRequest;
+    reviewRequest = parsedBody as ReviewRequest | ViewRequest | CommentRequest | RelocateRequest | SolveRequest | ChangeKindRequest | PostedRequest;
   } catch {
     return sendJson(response, { error: "invalid JSON" } satisfies ReviewResponse);
   }
-  if (reviewRequest.action !== "review" && reviewRequest.action !== "view" && reviewRequest.action !== "comment" && reviewRequest.action !== "relocate" && reviewRequest.action !== "solve" && reviewRequest.action !== "changeKind") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
+  if (reviewRequest.action !== "review" && reviewRequest.action !== "view" && reviewRequest.action !== "comment" && reviewRequest.action !== "relocate" && reviewRequest.action !== "solve" && reviewRequest.action !== "changeKind" && reviewRequest.action !== "posted") return sendJson(response, { error: "unknown action" } satisfies ReviewResponse);
   const reviewerName: string = String(reviewRequest.userName || "").trim().slice(0, 40);
   if (!reviewerName) return sendJson(response, { error: "Ingresá tu nombre antes de marcar un evento." } satisfies ReviewResponse);
   if (reviewRequest.action === "solve") {
     const solvedEvents: TrackedEvent[] | null = eventTracker.setSolved(reviewRequest.eventIdentifiers, reviewRequest.isSolved, reviewerName);
     return sendJson(response, (solvedEvents ? { events: solvedEvents, serverTime: Date.now() } : { error: "Ese evento ya terminó en Waze." }) satisfies ReviewResponse);
+  }
+  if (reviewRequest.action === "posted") {
+    const postedEvents: TrackedEvent[] | null = eventTracker.setPosted(reviewRequest.eventIdentifiers, reviewerName);
+    return sendJson(response, (postedEvents ? { events: postedEvents, serverTime: Date.now() } : { error: "Ese evento ya terminó en Waze." }) satisfies ReviewResponse);
   }
   if (reviewRequest.action === "changeKind") {
     if (reviewRequest.kind !== "accident" && reviewRequest.kind !== "stopped") return sendJson(response, { error: "Tipo de incidente inválido." } satisfies ReviewResponse);

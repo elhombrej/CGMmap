@@ -21,7 +21,7 @@ export interface VersionChanges {
 // Newest first. The list starts with 2.72.0, the first version the operators had not received when it was added.
 export const VERSION_CHANGES: VersionChanges[] = [
   {
-    version: "2.90.6",
+    version: "2.90.7",
     date: "2027-01-01",
     changes: [
       "Detalle tiene el mismo orden para todo: el lugar, los avisos en una sola fila, los datos y todos los botones abajo.",
@@ -36,6 +36,7 @@ export const VERSION_CHANGES: VersionChanges[] = [
       "Ya no aparecen los mensajes para iniciar sesión en OTTO: “Buses OTTO” se conecta solo.",
       "En Detalle, “Copiar fila” está a la derecha de “Copiar información”.",
       "“Copiar información” ya no repite la calle en los semáforos con falla y otros reportes de Waze. En los semáforos tampoco dice que obstruyen una dirección.",
+      "Cuando alguien publica un incidente en X, Detalle dice “Publicado” para todos.",
     ],
   },
   {
